@@ -1,6 +1,7 @@
 {
   "+ Create “{new}”": "+ Skapa ”{new}”",
   ", ": ", ",
+  "A group named “{name}” is already there": "Det finns redan en grupp som heter ”{name}” där",
   "A profile “{name}” is already there.": "Det finns redan en profil ”{name}”.",
   "About ${usd} · {requests} request(s), billed to your {name} account": "Cirka ${usd} · {requests} begäran/begäranden, debiteras ditt {name}-konto",
   "About ${usd}, billed to your {name} account.": "Cirka ${usd}, debiteras ditt {name}-konto.",

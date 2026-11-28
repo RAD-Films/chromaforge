@@ -2,6 +2,7 @@
   " · {queued} waiting": " · в очереди: {queued}",
   "+ Create “{new}”": "+ Создать «{new}»",
   ", ": ", ",
+  "A group named “{name}” is already there": "Группа с именем «{name}» там уже есть",
   "A profile “{name}” is already there.": "Профиль «{name}» уже существует.",
   "Active: CPU · {why}": "Активно: ЦП · {why}",
   "Active: {name} (GPU accelerated)": "Активно: {name} (GPU-ускорение)",

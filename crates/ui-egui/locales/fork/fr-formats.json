@@ -1,6 +1,7 @@
 {
   "+ Create “{new}”": "+ Créer « {new} »",
   ", ": ", ",
+  "A group named “{name}” is already there": "Un groupe nommé « {name} » s’y trouve déjà",
   "A profile “{name}” is already there.": "Un profil « {name} » existe déjà.",
   "Active: CPU · {why}": "Actif : Processeur · {why}",
   "Active: {name} (GPU accelerated)": "Actif : {name} (accéléré par GPU)",

@@ -2,6 +2,7 @@
   " · {queued} waiting": " · {queued} 張等待中",
   "+ Create “{new}”": "+ 建立「{new}」",
   ", ": "、",
+  "A group named “{name}” is already there": "那裡已有名為「{name}」的群組",
   "A profile “{name}” is already there.": "描述檔「{name}」已存在。",
   "Active: CPU · {why}": "使用中：CPU · {why}",
   "Active: {name} (GPU accelerated)": "使用中：{name}（GPU 加速）",

@@ -269,10 +269,18 @@ pub(crate) fn crop_view(
                         _ => (area.width() / b.width()).min(area.height() / b.height()),
                     };
                     let k = if finite(k) { k } else { 1.0 };
-                    let size = b.size() * k;
-                    let pan = bounded_pan(area, size, pan);
-                    let shift = vec2((pan.0 - 0.5) * size.x, (pan.1 - 0.5) * size.y);
-                    (area.center() - shift - b.center().to_vec2() * k, k)
+                    match zoom {
+                        Zoom::Percent(p) if finite(p) && finite(ppp) => {
+                            let size = b.size() * k;
+                            let pan = bounded_pan(area, size, pan);
+                            let shift = vec2((pan.0 - 0.5) * size.x, (pan.1 - 0.5) * size.y);
+                            (area.center() - shift - b.center().to_vec2() * k, k)
+                        }
+                        // fitted: the crop box in the middle of the view, as in Lightroom Classic,
+                        // the photo around it running off screen where the crop leaves it; a moved
+                        // photo stays where it was dragged (test notes 28 Nov, note 4)
+                        _ => (area.center(), k),
+                    }
                 }
             };
             CanvasMap::new(&cf, Rect::from_center_size(centre, vec2(nw * k, nh * k)))
@@ -3496,7 +3504,9 @@ fn crop_overlay(app: &mut LccApp, ui: &mut egui::Ui, resp: &egui::Response, map:
     let d = &DevelopSettings { crop: lcc_develop::Crop { geometry: shown, ..d.crop }, ..d.clone() };
     let quad = frame_crop_quad(d, frame);
     let pts: Vec<Pos2> = quad.iter().map(|q| map.screen(*q)).collect();
-    let p = ui.painter();
+    // (inside the canvas: the fitted view keeps the box in the middle, so the photo around it can
+    // reach past the canvas, over the filmstrip)
+    let p = ui.painter().with_clip_rect(resp.rect.intersect(ui.clip_rect()));
     // darken outside the crop (the box's corners in screen order: a flipped photo shows its
     // top-left corner elsewhere)
     let quad = flipped_corners(&pts, frame.flip_h, frame.flip_v);

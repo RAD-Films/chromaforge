@@ -101,6 +101,8 @@ pub mod module;
 pub mod motion;
 pub mod overlay;
 pub mod panels;
+pub mod preset_order;
+
 pub mod pick;
 pub mod plate;
 mod pointer_repair;
@@ -1495,6 +1497,14 @@ impl LccApp {
         if let Ok(v) = &r {
             edit_in::after_command(self, id, v);
         }
+        // a preset group renamed or moved keeps its place in the shared order
+        if let Ok(v) = &r
+            && matches!(id, "preset.renameGroup" | "preset.moveGroup")
+            && let (Some(old), Some(new)) = (params.get("group").and_then(Value::as_str), v.get("group").and_then(Value::as_str))
+        {
+            preset_order::renamed(&mut self.ui.settings.preset_group_order, old.trim(), new);
+        }
+
         if let Ok(v) = &r
             && id == "ml.status"
             && (params.get("device").is_some() || params.get("preference").is_some())

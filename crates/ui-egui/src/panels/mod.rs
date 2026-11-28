@@ -31,6 +31,8 @@ pub mod layout_overlay;
 pub mod left;
 pub mod library_problem;
 pub mod manager_table;
+pub mod pane_size;
+
 pub mod mask_effects;
 pub mod mask_pickers;
 pub mod masking;

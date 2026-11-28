@@ -1,6 +1,7 @@
 {
   "+ Create “{new}”": "+ Utwórz „{new}”",
   ", ": ", ",
+  "A group named “{name}” is already there": "Grupa o nazwie „{name}” już tam jest",
   "A profile “{name}” is already there.": "Profil „{name}” już istnieje.",
   "About ${usd} · {requests} request(s), billed to your {name} account": "Około ${usd} · żądania: {requests}, opłata z konta {name}",
   "Active: CPU · {why}": "Aktywny: Procesor · {why}",

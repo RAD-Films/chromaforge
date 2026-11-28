@@ -5,6 +5,7 @@
   " · {n} skipped (could not be rendered)": " · {n} đã bỏ qua (không thể kết xuất)",
   "+ Create “{new}”": "+ Tạo “{new}”",
   ", ": ", ",
+  "A group named “{name}” is already there": "Đã có một nhóm tên “{name}” ở đó",
   "A profile “{name}” is already there.": "Hồ sơ “{name}” đã tồn tại.",
   "About ${usd} · {requests} request(s), billed to your {name} account": "Khoảng ${usd} · {requests} yêu cầu, tính vào tài khoản {name} của bạn",
   "About ${usd}, billed to your {name} account.": "Khoảng ${usd}, tính vào tài khoản {name} của bạn.",

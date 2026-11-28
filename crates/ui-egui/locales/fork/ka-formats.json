@@ -5,6 +5,7 @@
   " · {n} skipped (could not be rendered)": " · გამოტოვებულია: {n} (ვერ დარენდერდა)",
   "+ Create “{new}”": "+ „{new}“-ის შექმნა",
   ", ": ", ",
+  "A group named “{name}” is already there": "ჯგუფი სახელით „{name}“ უკვე არის იქ",
   "A profile “{name}” is already there.": "პროფილი „{name}“ უკვე არსებობს.",
   "About ${usd} · {requests} request(s), billed to your {name} account": "დაახლ. ${usd} · {requests} მოთხოვნა, ჩამოიჭრება თქვენი {name} ანგარიშიდან",
   "About ${usd}, billed to your {name} account.": "დაახლ. ${usd}, ჩამოიჭრება თქვენი {name} ანგარიშიდან.",
