@@ -26,6 +26,7 @@
 
 mod alloc_release;
 mod bench_cull;
+mod bench_tiers;
 mod calibrate_chart;
 mod calibrate_lightroom;
 mod catalog_migrate;
@@ -313,6 +314,7 @@ fn main() -> ExitCode {
         Some("render") => render(&args[1..]),
         Some("snapshot") => snapshot(&args[1..]),
         Some("bench-cull") => bench_cull::run(&args[1..]),
+        Some("bench-tiers") => bench_tiers::run(&args[1..]),
         Some("commands") => commands(&args[1..]),
         Some("merge") => merge(&args[1..]),
         Some("synth-merge") => synth_merge(&args[1..]),
