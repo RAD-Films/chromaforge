@@ -145,6 +145,7 @@ pub mod slideshow_export;
 pub mod smart;
 pub mod smart_masks;
 pub mod source_report;
+pub mod subject_store;
 pub mod sync;
 mod sync_same;
 pub mod template_folders;
