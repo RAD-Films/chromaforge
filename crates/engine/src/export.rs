@@ -4488,6 +4488,8 @@ fn run_batch_placing(
     cancel: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
 ) -> Option<BatchStop> {
     placer.single = items.len() == 1;
+    // both graphics cards work on the export (`lcc_gpu::export_running`)
+    let _both_cards = crate::gpu::export_running();
     let cancelled = || cancel.as_ref().is_some_and(|c| c.load(std::sync::atomic::Ordering::Relaxed));
     if cfg!(target_arch = "wasm32") || (cancel.is_none() && (lanes <= 1 || items.len() <= 1)) {
         for (i, item) in items.into_iter().enumerate() {
