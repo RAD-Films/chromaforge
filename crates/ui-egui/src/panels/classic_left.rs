@@ -225,7 +225,6 @@ fn columns(app: &mut LccApp, ui: &mut egui::Ui, viewport: Rect, side: &[PanelId]
                 } else {
                     ui.add_space(6.0);
                 }
-
             }
             PanelId::Versions => {
                 if crate::panels::classic::header(app, ui, p, side).1 {

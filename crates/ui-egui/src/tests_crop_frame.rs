@@ -154,9 +154,7 @@ fn the_crop_box_sits_in_the_middle_of_the_view() {
     // the photo's middle is off to the lower right of the box
     let img = h.app.image_rect.expect("the photo on screen");
     assert!(img.center().x > centre.x + 20.0 && img.center().y > centre.y + 20.0, "photo {img:?}, box centre {centre:?}");
-
 }
-
 
 /// Zooming in the crop tool respects the requested zoom level (PR #1699).
 #[test]

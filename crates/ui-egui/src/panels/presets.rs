@@ -692,7 +692,6 @@ fn grouped(ctx: &egui::Context, session: &lcc_engine::Session, user_first: bool,
 
     let mut roots = build_nodes(None, 0, &folder_data, order, user_first);
 
-
     fn collect_starred(nodes: &[FolderNode], presets: &PresetList) -> Vec<usize> {
         let mut starred = Vec::new();
         for node in nodes {
@@ -1157,7 +1156,14 @@ mod tests {
         assert_eq!(at("Alpha"), at("Zeta") + 1, "Zeta, then Alpha: {placed:?}");
         assert!(at("Zeta") <= 2, "the placed groups lead (after Favorites / At Import): {placed:?}");
 
-        let alpha = grouped(&ctx, &session, false, &order).iter().find(|g| g.name == "Alpha").unwrap().children.iter().map(|c| c.name.clone()).collect::<Vec<_>>();
+        let alpha = grouped(&ctx, &session, false, &order)
+            .iter()
+            .find(|g| g.name == "Alpha")
+            .unwrap()
+            .children
+            .iter()
+            .map(|c| c.name.clone())
+            .collect::<Vec<_>>();
         assert_eq!(alpha, ["Two", "One"], "inside a group too");
     }
 

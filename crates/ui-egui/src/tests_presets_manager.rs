@@ -392,7 +392,13 @@ fn user_groups(h: &Headless) -> Vec<String> {
 fn dragging_a_group_reorders_and_never_nests() {
     let mut h = manager(
         [1600.0, 1000.0],
-        vec![preset(1, "One", "Alpha"), preset(2, "Two", "Beta"), preset(3, "Three", "Gamma"), preset(4, "Four", "GTG"), preset(5, "Five", "GTG/Enhance AI")],
+        vec![
+            preset(1, "One", "Alpha"),
+            preset(2, "Two", "Beta"),
+            preset(3, "Three", "Gamma"),
+            preset(4, "Four", "GTG"),
+            preset(5, "Five", "GTG/Enhance AI"),
+        ],
     );
     assert_eq!(user_groups(&h), ["Alpha", "Beta", "Gamma", "GTG", "GTG/Enhance AI"], "A–Z at first, a group's own groups under it");
     // Gamma onto the top half of Alpha's header: Gamma first
@@ -449,7 +455,12 @@ fn the_list_scrolls_while_dragging_near_its_edge() {
         h.step();
     }
     let later = crate::panels::presets_manager::drawn_rows(&h.view.ctx).map(|r| r.0);
-    h.events.push(egui::Event::PointerButton { pos: near_bottom, button: egui::PointerButton::Primary, pressed: false, modifiers: Default::default() });
+    h.events.push(egui::Event::PointerButton {
+        pos: near_bottom,
+        button: egui::PointerButton::Primary,
+        pressed: false,
+        modifiers: Default::default(),
+    });
     h.step();
     assert!(later > first, "the list scrolled down while dragging: {first:?} → {later:?}");
 }

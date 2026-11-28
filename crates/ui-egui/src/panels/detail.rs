@@ -281,7 +281,6 @@ pub(crate) fn crop_view(
                         // photo stays where it was dragged (test notes 28 Nov, note 4)
                         _ => (area.center(), k),
                     }
-
                 }
             };
             CanvasMap::new(&cf, Rect::from_center_size(centre, vec2(nw * k, nh * k)))

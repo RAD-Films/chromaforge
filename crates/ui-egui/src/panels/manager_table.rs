@@ -331,7 +331,10 @@ pub enum GroupAction {
     DropGroup(String),
     /// Group `group` dropped on this header of a list that reorders ([`GroupHead::paths`]): before
     /// this one, or after it (`after`: the drop was in the lower half of the row).
-    PlaceGroup { group: String, after: bool },
+    PlaceGroup {
+        group: String,
+        after: bool,
+    },
 }
 
 /// A group's header row: a shaded band with the fold arrow, its name and count; Rename, Hide /
@@ -526,24 +529,21 @@ pub fn virtual_list(ui: &mut Ui, id: &str, heights: &[f32], height: f32, mut dra
         }
         ui.ctx().request_repaint();
     }
-    let out = area.show_viewport(
-        ui,
-        |ui, view| {
-            ui.set_height(total);
-            let (first, end) = rows_in_view(&tops, view.top(), view.bottom());
-            drawn = first..end;
-            let origin = ui.min_rect().top();
-            let width = ui.available_width().max(0.0);
-            for i in first..end {
-                let (Some(top), Some(h)) = (tops.get(i), heights.get(i)) else { continue };
-                let r = Rect::from_min_size(pos2(ui.min_rect().left(), origin + top), vec2(width, *h));
-                ui.scope_builder(UiBuilder::new().id_salt(("virtualRow", i)).max_rect(r).layout(egui::Layout::top_down(egui::Align::Min)), |ui| {
-                    ui.spacing_mut().item_spacing.y = 0.0;
-                    draw(ui, i);
-                });
-            }
-        },
-    );
+    let out = area.show_viewport(ui, |ui, view| {
+        ui.set_height(total);
+        let (first, end) = rows_in_view(&tops, view.top(), view.bottom());
+        drawn = first..end;
+        let origin = ui.min_rect().top();
+        let width = ui.available_width().max(0.0);
+        for i in first..end {
+            let (Some(top), Some(h)) = (tops.get(i), heights.get(i)) else { continue };
+            let r = Rect::from_min_size(pos2(ui.min_rect().left(), origin + top), vec2(width, *h));
+            ui.scope_builder(UiBuilder::new().id_salt(("virtualRow", i)).max_rect(r).layout(egui::Layout::top_down(egui::Align::Min)), |ui| {
+                ui.spacing_mut().item_spacing.y = 0.0;
+                draw(ui, i);
+            });
+        }
+    });
     ui.ctx().data_mut(|d| d.insert_temp(last_id, (out.inner_rect, out.state.offset.y)));
     drawn
 }
@@ -569,7 +569,6 @@ mod tests {
 
     #[test]
     fn rows_in_view_finds_the_band() {
-
         let tops = [0.0, 30.0, 60.0, 136.0, 166.0];
         assert_eq!(rows_in_view(&tops, 0.0, 30.0), (0, 1));
         assert_eq!(rows_in_view(&tops, 35.0, 70.0), (1, 3));

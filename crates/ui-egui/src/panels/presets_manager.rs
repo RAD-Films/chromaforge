@@ -419,7 +419,6 @@ pub fn place_group(app: &mut LccApp, moved: &str, onto: &str, after: bool) -> Re
     let target = target.to_string();
     crate::preset_order::place(&mut app.ui.settings.preset_group_order, &level, &moved, &target, after);
     Ok(None)
-
 }
 
 /// Import, Export, New Group and Restore Built-ins, wrapped to the window's width.

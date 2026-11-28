@@ -526,7 +526,6 @@ pub fn manage_body(
     let list_max = (screen_h - 200.0).max(200.0);
     let list_h = crate::panels::pane_size::height(app, "manageEffects", 380.0_f32.min(list_max), 120.0, list_max);
     egui::ScrollArea::vertical().id_salt("manageEffects").max_height(list_h).auto_shrink([false, true]).show(ui, |ui| {
-
         for (group, ix) in fx::menu_order(&effects) {
             let list: Vec<&MaskEffect> = ix
                 .iter()
