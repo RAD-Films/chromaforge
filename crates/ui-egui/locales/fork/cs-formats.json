@@ -1,6 +1,7 @@
 {
   "+ Create “{new}”": "+ Vytvořit „{new}“",
   ", ": ", ",
+  "A group named “{name}” is already there": "Skupina s názvem „{name}“ už tam je",
   "A profile “{name}” is already there.": "Profil „{name}“ už existuje.",
   "About ${usd} · {requests} request(s), billed to your {name} account": "Asi ${usd} · požadavky: {requests}, účtováno na váš účet {name}",
   "Active: CPU · {why}": "Aktivní: CPU · {why}",

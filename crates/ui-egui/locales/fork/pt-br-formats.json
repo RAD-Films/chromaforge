@@ -2,6 +2,7 @@
   " · {queued} waiting": " · {queued} aguardando",
   "+ Create “{new}”": "+ Criar “{new}”",
   ", ": ", ",
+  "A group named “{name}” is already there": "Já existe um grupo chamado “{name}” ali",
   "A profile “{name}” is already there.": "Já existe um perfil “{name}”.",
   "Active: CPU · {why}": "Ativo: CPU · {why}",
   "Active: {name} (GPU accelerated)": "Ativo: {name} (acelerado por GPU)",

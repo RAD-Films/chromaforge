@@ -1,6 +1,7 @@
 {
   "+ Create “{new}”": "+ Створити «{new}»",
   ", ": ", ",
+  "A group named “{name}” is already there": "Група з назвою «{name}» там уже є",
   "A profile “{name}” is already there.": "Профіль «{name}» уже існує.",
   "Active: CPU · {why}": "Активно: ЦП · {why}",
   "Active: {name} (GPU accelerated)": "Активно: {name} (GPU-прискорення)",

@@ -1,6 +1,7 @@
 {
   "+ Create “{new}”": "+ Buat “{new}”",
   ", ": ", ",
+  "A group named “{name}” is already there": "Grup bernama “{name}” sudah ada di sana",
   "A profile “{name}” is already there.": "Profil “{name}” sudah ada.",
   "About ${usd} · {requests} request(s), billed to your {name} account": "Sekitar ${usd} · {requests} permintaan, ditagihkan ke akun {name} Anda",
   "About ${usd}, billed to your {name} account.": "Sekitar ${usd}, ditagihkan ke akun {name} Anda.",

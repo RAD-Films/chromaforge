@@ -2,6 +2,7 @@
   " · {queued} waiting": " · 待機中 {queued}",
   "+ Create “{new}”": "+「{new}」を作成",
   ", ": "、",
+  "A group named “{name}” is already there": "「{name}」という名前のグループがすでにあります",
   "A profile “{name}” is already there.": "プロファイル「{name}」は既に存在します。",
   "Active: CPU · {why}": "アクティブ: CPU · {why}",
   "Active: {name} (GPU accelerated)": "アクティブ: {name} (GPUアクセラレーション)",

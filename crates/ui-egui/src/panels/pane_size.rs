@@ -49,7 +49,9 @@ pub fn grip(app: &mut LccApp, ui: &mut Ui, key: &str, h: f32, min: f32, max: f32
             app.ui.settings.pane_heights.insert(key.to_string(), n.round());
         }
     }
-    let _ = resp.on_hover_text(crate::i18n::tr("Drag to resize; double-click for the usual height"));
+    let tip = crate::i18n::tr("Drag to resize; double-click for the usual height");
+    crate::widgets::announce(&resp, tip);
+    let _ = resp.on_hover_text(tip);
 }
 
 #[cfg(test)]
