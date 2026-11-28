@@ -79,7 +79,6 @@ fn the_managers_eye_hides_only_its_own_group_and_a_path_rename_moves_it_out() {
 }
 
 /// Hostile parameters: never a panic, always an error.
-
 #[test]
 fn manager_commands_refuse_bad_parameters() {
     let mut s = Session::with_demo();

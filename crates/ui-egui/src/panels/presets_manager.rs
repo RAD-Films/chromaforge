@@ -409,7 +409,7 @@ pub fn place_group(app: &mut LccApp, moved: &str, onto: &str, after: bool) -> Re
             Some(p) => format!("{p}/{}", leaf(&moved)),
             None => leaf(&moved).to_string(),
         };
-        if ordered_groups(app).iter().any(|g| *g == new) {
+        if ordered_groups(app).contains(&new) {
             return Err(tr_format!("A group named “{name}” is already there", name = new));
         }
         let r = app.run("preset.moveGroup", json!({"group": moved, "parent": parent(target)}))?;
@@ -422,7 +422,6 @@ pub fn place_group(app: &mut LccApp, moved: &str, onto: &str, after: bool) -> Re
 }
 
 /// Import, Export, New Group and Restore Built-ins, wrapped to the window's width.
-
 fn toolbar(
     app: &mut LccApp,
     ui: &mut egui::Ui,

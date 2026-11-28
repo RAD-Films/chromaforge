@@ -1168,7 +1168,6 @@ mod tests {
     }
 
     /// Issue #468: Preset folders and nested subfolders.
-
     #[test]
     fn nested_preset_folders_structure_and_hierarchy() {
         let mut session = lcc_engine::Session::with_demo();
