@@ -759,7 +759,8 @@ mod imp {
         const C: &str = "faces.pump";
         // how hard the scan may work now, from what the user is doing (the app says); nothing new is started while paused,
         // and what is already running finishes
-        let pace = Pace::parse(p.get("pace").and_then(Value::as_str));
+        // (rank 3: paused while an export, an import or the photo on screen needs the machine, `crate::sched`)
+        let pace = Pace::parse(s.spare_pace(p));
         let target = target_workers(pace);
         // a model that has finished downloading is installed and switched on here, whether or not recognition was on
         finish_downloads(s);

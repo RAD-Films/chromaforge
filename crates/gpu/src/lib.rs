@@ -219,6 +219,28 @@ pub fn try_batch_turn_on(helper: bool, src_px: usize, out_px: usize) -> Option<B
     }
 }
 
+/// Held while an export runs ([`export_running`]).
+#[cfg(not(target_arch = "wasm32"))]
+pub use gate::ExportRunning;
+
+/// Held while an export runs (wasm: nothing to share).
+#[cfg(target_arch = "wasm32")]
+pub struct ExportRunning(());
+
+/// An export runs until the result is dropped: it ranks above the window's comfort, so the editing card takes its
+/// photos after the usual idle time (not the longer wait kept while a second card works) and two at a time beside the
+/// second card (test notes 2026-11-28, note 15: "full speed on both cards").
+pub fn export_running() -> ExportRunning {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        gate::export_started()
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        ExportRunning(())
+    }
+}
+
 /// Whether the second graphics card is set up and takes work now. Never blocks.
 pub fn helper_ready() -> bool {
     #[cfg(not(target_arch = "wasm32"))]

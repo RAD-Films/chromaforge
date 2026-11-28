@@ -1409,9 +1409,21 @@ impl Session {
         submitted
     }
 
+    /// The pace `ml.pump` last set (tests).
+    #[cfg(test)]
+    pub(crate) fn ml_pace_name(&self) -> &'static str {
+        match Pace::from_u8(self.ml.pace.load(Ordering::Relaxed)) {
+            Pace::Pause => "pause",
+            Pace::Light => "light",
+            Pace::Normal => "normal",
+            Pace::Full => "full",
+        }
+    }
+
     /// `ml.pump {pace?: pause | light | normal | full}`.
     pub(crate) fn ml_pump(&mut self, p: &Value) -> crate::Result<Value> {
-        let pace = Pace::parse(p.get("pace").and_then(Value::as_str));
+        // (rank 3: paused while an export, an import or the photo on screen needs the machine, `crate::sched`)
+        let pace = Pace::parse(self.spare_pace(p));
         self.ml.pace.store(pace as u8, Ordering::Relaxed);
         let (added, _) = self.drain_ml_results();
 
