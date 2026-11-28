@@ -269,10 +269,19 @@ pub(crate) fn crop_view(
                         _ => (area.width() / b.width()).min(area.height() / b.height()),
                     };
                     let k = if finite(k) { k } else { 1.0 };
-                    let size = b.size() * k;
-                    let pan = bounded_pan(area, size, pan);
-                    let shift = vec2((pan.0 - 0.5) * size.x, (pan.1 - 0.5) * size.y);
-                    (area.center() - shift - b.center().to_vec2() * k, k)
+                    match zoom {
+                        Zoom::Percent(p) if finite(p) && finite(ppp) => {
+                            let size = b.size() * k;
+                            let pan = bounded_pan(area, size, pan);
+                            let shift = vec2((pan.0 - 0.5) * size.x, (pan.1 - 0.5) * size.y);
+                            (area.center() - shift - b.center().to_vec2() * k, k)
+                        }
+                        // fitted: the crop box in the middle of the view, as in Lightroom Classic,
+                        // the photo around it running off screen where the crop leaves it; a moved
+                        // photo stays where it was dragged (test notes 28 Nov, note 4)
+                        _ => (area.center(), k),
+                    }
+
                 }
             };
             CanvasMap::new(&cf, Rect::from_center_size(centre, vec2(nw * k, nh * k)))
