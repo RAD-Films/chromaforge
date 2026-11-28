@@ -150,8 +150,50 @@ pub(crate) fn idle() -> Duration {
 /// How long the interface must be untouched before batch work uses the editing card: [`idle`],
 /// or longer while a second card takes batch work ([`HELPER_IDLE_MS`]).
 pub(crate) fn editing_idle(second_card: bool) -> Duration {
+    editing_idle_for(second_card, exporting())
+}
+
+/// [`editing_idle`] with an export running or not: while one runs the editing card waits only [`idle`] (an export
+/// ranks above the window's comfort, test notes 2026-11-28 note 15: "once I export, I don't care about the loupe"; at
+/// 8 s with the photo on screen being redrawn the editing card took no export photo at all).
+fn editing_idle_for(second_card: bool, exporting: bool) -> Duration {
     let idle = idle();
-    if second_card { idle.max(Duration::from_millis(HELPER_IDLE_MS.load(Ordering::Relaxed))) } else { idle }
+    if second_card && !exporting { idle.max(Duration::from_millis(HELPER_IDLE_MS.load(Ordering::Relaxed))) } else { idle }
+}
+
+/// Exports running now ([`export_started`]).
+static EXPORTS: AtomicUsize = AtomicUsize::new(0);
+
+/// Whether an export runs now.
+pub(crate) fn exporting() -> bool {
+    EXPORTS.load(Ordering::Relaxed) > 0
+}
+
+/// An export started: until the result is dropped, batch work on the editing card waits only [`idle`] for the
+/// interface and the card takes [`EXPORT_EDITING_JOBS`] photos at once beside the second card's.
+pub(crate) fn export_started() -> ExportRunning {
+    EXPORTS.fetch_add(1, Ordering::Relaxed);
+    CV.notify_all();
+    ExportRunning(())
+}
+
+/// Held while an export runs ([`export_started`]).
+pub struct ExportRunning(());
+
+impl Drop for ExportRunning {
+    fn drop(&mut self) {
+        // (each guard added one: never below zero)
+        EXPORTS.fetch_sub(1, Ordering::Relaxed);
+        CV.notify_all();
+    }
+}
+
+/// How many batch photos the editing card takes at once while an export runs and a second card works (one otherwise).
+pub(crate) const EXPORT_EDITING_JOBS: usize = 2;
+
+/// [`limits_of`]'s most jobs on the editing card with the interface tracked and a second card working.
+fn editing_jobs_with_second_card(jobs: usize, exporting: bool) -> usize {
+    jobs.min(if exporting { EXPORT_EDITING_JOBS } else { 1 })
 }
 
 /// Set [`HELPER_IDLE_MS`] (tests).
@@ -376,7 +418,7 @@ pub(crate) fn limits_of(helper: bool, vram: u64) -> (u64, usize) {
         0 => MAX_JOBS,
         j => j,
     };
-    let jobs = if !helper && tracking() && crate::helper::current().is_some() { jobs.min(1) } else { jobs };
+    let jobs = if !helper && tracking() && crate::helper::current().is_some() { editing_jobs_with_second_card(jobs, exporting()) } else { jobs };
     (bytes, jobs)
 }
 
@@ -614,6 +656,23 @@ const THROTTLE_TIMEOUT: Duration = Duration::from_secs(60);
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// While an export runs, the editing card takes export photos after the usual idle time and two at a time beside
+    /// the second card; otherwise it keeps the longer wait and one photo (test notes 2026-11-28, note 15).
+    #[test]
+    fn an_export_gets_the_editing_card_too() {
+        assert_eq!(editing_idle_for(true, true), idle(), "an export waits only the usual idle time");
+        assert!(editing_idle_for(true, false) >= idle());
+        assert_eq!(editing_idle_for(false, true), idle());
+        assert_eq!(editing_jobs_with_second_card(MAX_JOBS, false), 1);
+        assert_eq!(editing_jobs_with_second_card(MAX_JOBS, true), EXPORT_EDITING_JOBS.min(MAX_JOBS));
+        assert_eq!(editing_jobs_with_second_card(1, true), 1, "never more than the jobs set");
+        let before = EXPORTS.load(Ordering::Relaxed);
+        let running = export_started();
+        assert!(exporting());
+        drop(running);
+        assert_eq!(EXPORTS.load(Ordering::Relaxed), before);
+    }
 
     /// The gate's statics are shared: tests that use them take turns.
     static SERIAL: Mutex<()> = Mutex::new(());
