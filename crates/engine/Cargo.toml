@@ -115,6 +115,11 @@ own-model = ["denoise", "lcc-denoise/own-model", "lcc-denoise-core/own-model"]
 # they install a pixel filter without a file in the plug-ins folder. Never enabled by an app build.
 test-support = []
 
+[[example]]
+# the subject model's speed on the CPU and each graphics card, and its masks' agreement (`--features sam`)
+name = "subject_bench"
+required-features = ["sam"]
+
 [dev-dependencies]
 # tests record why they skip (`cargo xtask ci` lists the skips)
 lcc-testkit = { workspace = true }
