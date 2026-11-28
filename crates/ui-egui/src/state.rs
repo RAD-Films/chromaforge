@@ -670,6 +670,14 @@ pub struct AppSettings {
     /// Presets panel: list the "User Presets" group first, after Favorites (issue #476; off by
     /// default, as Lightroom Classic keeps groups in name order).
     pub user_presets_first: bool,
+    /// The preset groups in the order the user dragged them to in the Presets Manager (group
+    /// paths; the Presets panel and the Manager share it, see [`crate::preset_order`]).
+    #[serde(deserialize_with = "lenient", skip_serializing_if = "Vec::is_empty")]
+    pub preset_group_order: Vec<String>,
+    /// Panes the user made taller or shorter by their grip (pane key → height in points; see
+    /// [`crate::panels::pane_size`]).
+    #[serde(deserialize_with = "lenient", skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub pane_heights: std::collections::BTreeMap<String, f32>,
     /// View ▸ View Options: the lines the loupe's info overlay shows in Info 1 and Info 2.
     #[serde(deserialize_with = "lenient")]
     pub loupe_info: LoupeInfo,
@@ -829,7 +837,11 @@ impl Default for AppSettings {
             hide_filter_in_develop: false,
             metadata_target_only: false,
             user_presets_first: false,
+            preset_group_order: Vec::new(),
+            pane_heights: std::collections::BTreeMap::new(),
+
             loupe_info: LoupeInfo::default(),
+
             lightroom_import: LightroomImport::Ask,
             edit_in_mode: EditInMode::Ask,
         }

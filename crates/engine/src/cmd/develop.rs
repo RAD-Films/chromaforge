@@ -1863,12 +1863,14 @@ pub fn specs() -> Vec<CommandSpec> {
             "Hide Preset Group",
             [],
             None,
-            "{group, hidden?: bool}: every preset in the group (and the groups under it) out of the Presets panel and the pickers, or back → {hidden, count}",
+            "{group, hidden?: bool, own?: bool}: every preset in the group (and the groups under it; with `own`, only the group's own presets, as the Presets Manager's eye) out of the Presets panel and the pickers, or back → {hidden, count}",
             always,
             |s, p| {
                 let c = "preset.hideGroup";
                 let group = str_param(p, "group").map(str::trim).filter(|g| !g.is_empty()).ok_or_else(|| bad(c, "missing group"))?;
-                let ids: Vec<String> = s.presets.iter().filter(|q| in_group(q, group)).map(|q| q.id.clone()).collect();
+                let own = bool_or(p, "own", false);
+                let ids: Vec<String> =
+                    s.presets.iter().filter(|q| if own { q.group == group } else { in_group(q, group) }).map(|q| q.id.clone()).collect();
                 if ids.is_empty() {
                     return Err(bad(c, format!("no presets in `{group}`")));
                 }
@@ -1920,9 +1922,24 @@ pub fn specs() -> Vec<CommandSpec> {
             }
             Ok(json!({"group": group}))
         }),
-        cmd!("preset.renameGroup", "Rename Preset Folder", [], None, "{group, name}: built-in groups too", always, |s, p| {
+        cmd!("preset.renameGroup", "Rename Preset Folder", [], None, "{group, name} or {group, path} (the whole new path, `Parent/Group`: it can also move the group): built-in groups too → {group}", always, |s, p| {
             let c = "preset.renameGroup";
             let old_group = str_param(p, "group").map(str::trim).filter(|g| !g.is_empty()).ok_or_else(|| bad(c, "missing group"))?.to_string();
+            if let Some(path) = str_param(p, "path") {
+                let parts: Vec<&str> = path.split('/').map(str::trim).collect();
+                if parts.iter().any(|x| x.is_empty()) {
+                    return Err(bad(c, "each part of the group's path needs a name"));
+                }
+                let new_group = parts.join("/");
+                if new_group.starts_with(&format!("{old_group}/")) {
+                    return Err(bad(c, "a group can't go inside itself"));
+                }
+                if old_group != new_group {
+                    regroup(s, &old_group, &new_group);
+                }
+                return Ok(json!({"group": new_group}));
+            }
+
             let name = str_param(p, "name").map(str::trim).filter(|n| !n.is_empty()).ok_or_else(|| bad(c, "missing name"))?;
             if name.contains('/') {
                 return Err(bad(c, "folder name cannot contain slashes"));
