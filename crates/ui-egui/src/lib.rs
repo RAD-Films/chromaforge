@@ -131,6 +131,7 @@ pub mod space_hand;
 pub mod state;
 pub mod surface;
 pub mod surface_icons;
+pub mod surface_midi;
 pub mod surface_plugin;
 pub mod sync;
 pub mod tasks;
