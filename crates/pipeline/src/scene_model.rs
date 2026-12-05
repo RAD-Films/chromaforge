@@ -9,7 +9,7 @@
 //!
 //! Sources: own design (the same hook as the Subject model's).
 
-use std::sync::{Arc, Mutex, PoisonError, RwLock};
+use std::sync::{Arc, Condvar, Mutex, PoisonError, RwLock};
 
 use lcc_develop::DevelopSettings;
 use lcc_raster::{Plane, Rgb32f};
@@ -35,12 +35,37 @@ pub type SceneModel = dyn Fn(&[u8], usize, usize) -> Option<SceneSelection> + Se
 
 static MODEL: RwLock<Option<Arc<SceneModel>>> = RwLock::new(None);
 static CACHE: Mutex<Vec<(u64, Arc<SceneSelection>)>> = Mutex::new(Vec::new());
-/// Held while the model runs: a second render of the same photo waits and takes the cached result.
-static BUSY: Mutex<()> = Mutex::new(());
+/// The photos (keys) the model runs for now: a second render of the same photo waits and takes the cached result;
+/// other photos run beside it, one on each graphics card (the engine keeps one model per card). One lock for every
+/// photo made an export's photos queue for the model, so the editing card never ran it.
+static RUNNING: Mutex<Vec<u64>> = Mutex::new(Vec::new());
+static DONE: Condvar = Condvar::new();
 const CACHE_LEN: usize = 8;
 
 /// Long edge of the image the scene model is given (EoMT-S works at 640 px).
 pub const MODEL_EDGE: usize = 640;
+
+/// Holds a photo in [`RUNNING`] while the model runs for it.
+struct Run(u64);
+
+impl Run {
+    /// Wait while the model runs for `key` elsewhere, then hold it.
+    fn claim(key: u64) -> Run {
+        let mut running = RUNNING.lock().unwrap_or_else(PoisonError::into_inner);
+        while running.contains(&key) {
+            running = DONE.wait(running).unwrap_or_else(PoisonError::into_inner);
+        }
+        running.push(key);
+        Run(key)
+    }
+}
+
+impl Drop for Run {
+    fn drop(&mut self) {
+        RUNNING.lock().unwrap_or_else(PoisonError::into_inner).retain(|k| *k != self.0);
+        DONE.notify_all();
+    }
+}
 
 /// Install (or with `None` remove) the scene model; cached selections are dropped.
 pub fn set_scene_model(m: Option<Arc<SceneModel>>) {
@@ -67,7 +92,7 @@ pub(crate) fn selection(src: &Rgb32f, info: &SourceInfo, s: &DevelopSettings) ->
     if let Some(p) = cached() {
         return Some(p);
     }
-    let _busy = BUSY.lock().unwrap_or_else(PoisonError::into_inner);
+    let _running = Run::claim(key);
     if let Some(p) = cached() {
         return Some(p);
     }
@@ -106,6 +131,9 @@ mod tests {
         Plane { width: w, height: h, data: vec![v; w * h] }
     }
 
+    /// The tests that install a model take turns.
+    static INSTALL: Mutex<()> = Mutex::new(());
+
     #[test]
     fn the_model_replaces_sky_landscape_and_people_and_keeps_subject() {
         let mut a = crate::auto_mask::analyze(&Rgb32f::new(16, 12));
@@ -132,6 +160,7 @@ mod tests {
     #[test]
     fn installing_a_model_moves_the_keys_of_masks_on_automatic_selections_only() {
         use lcc_develop::{Mask, MaskComponent};
+        let _one_at_a_time = INSTALL.lock().unwrap_or_else(PoisonError::into_inner);
         let mask = |shape| {
             vec![Mask {
                 id: 1,
@@ -156,5 +185,43 @@ mod tests {
         assert!(!usable(&plane(0, 0, 0.0)));
         assert!(!usable(&plane(2, 2, f32::NAN)));
         assert!(usable(&plane(2, 2, 0.5)));
+    }
+
+    /// Two photos' selections are found at once (a model on each graphics card): the model here
+    /// gives an answer only once both photos are in it, which one lock for every photo never
+    /// allowed.
+    #[test]
+    fn two_photos_run_the_model_at_the_same_time() {
+        let _one_at_a_time = INSTALL.lock().unwrap_or_else(PoisonError::into_inner);
+        // (a shape no other test's photo has: the model installed here answers only for these)
+        let input = (MODEL_EDGE, MODEL_EDGE * 18 / 48);
+        let inside = Arc::new((Mutex::new(0usize), Condvar::new()));
+        set_scene_model(Some(Arc::new(move |_: &[u8], w: usize, h: usize| {
+            if (w, h) != input {
+                return None;
+            }
+            let (n, cv) = &*inside;
+            let mut n = n.lock().unwrap();
+            *n += 1;
+            cv.notify_all();
+            let (_n, waited) = cv.wait_timeout_while(n, std::time::Duration::from_secs(10), |n| *n < 2).unwrap();
+            (!waited.timed_out()).then(|| SceneSelection {
+                sky: plane(w, h, 1.0),
+                water: plane(w, h, 0.0),
+                vegetation: plane(w, h, 0.0),
+                person: plane(w, h, 0.0),
+                terrain: Vec::new(),
+            })
+        })));
+        let photo = |seed: f32| Rgb32f::from_fn(48, 18, |x, _| [0.1 + 0.8 * x as f32 / 48.0 + 0.001 * seed, 0.3, 0.3]);
+        let (info, s) = (SourceInfo::default(), DevelopSettings::default());
+        let (a, b) = (photo(60.0), photo(61.0));
+        let (a, b) = std::thread::scope(|t| {
+            let a = t.spawn(|| selection(&a, &info, &s));
+            let b = t.spawn(|| selection(&b, &info, &s));
+            (a.join().unwrap(), b.join().unwrap())
+        });
+        set_scene_model(None);
+        assert!(a.is_some() && b.is_some(), "the second photo waited for the first one's run");
     }
 }
