@@ -2607,6 +2607,7 @@
   "The chart photo isn't read yet": "Fotografie terče ještě není načtená",
   "The checked settings of the active photo are copied to its master photo and virtual copies": "Zaškrtnutá nastavení aktivní fotografie se zkopírují do její hlavní fotografie a virtuálních kopií",
   "The checked settings of the current edit are applied to each snapshot of the photo": "Zaškrtnutá nastavení aktuální úpravy se použijí na každý snímek stavu fotografie",
+  "The control covers this part of the value's range, for finer steps. Put the first number above the second to turn it round.": "Ovladač pokrývá tuto část rozsahu hodnoty, pro jemnější kroky. Zadejte první číslo vyšší než druhé a směr se obrátí.",
   "The corners are too far from the chart to align: drag them closer": "Rohy jsou od terče příliš daleko, aby šly zarovnat: přetáhněte je blíž",
   "The crop guides that Cycle Crop Overlay steps through.": "Pomocné linie oříznutí, kterými prochází „Přepnout překryv oříznutí“.",
   "The desktop app keeps a log file: `logs/{cli}.log` in its settings folder (Linux `~/.config/<settings_dir>/logs/`),": "Desktopová aplikace vede soubor protokolu: `logs/{cli}.log` ve své složce nastavení (Linux `~/.config/<settings_dir>/logs/`),",
