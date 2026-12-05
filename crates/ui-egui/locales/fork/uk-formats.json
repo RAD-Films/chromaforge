@@ -157,7 +157,7 @@
   "{name} added": "{name} додано",
   "{name} added to {n} photos": "{name} додано до фото: {n}",
   "{name} is already on the selected photos": "{name} уже є на вибраних фото",
-  "{name} is set up: its knobs, fader and buttons are ready to use.": "{name} налаштовано: ручки, фейдер і кнопки готові до роботи.",
+  "{name} is set up and ready to use.": "{name} налаштовано, можна користуватися.",
   "{name} {version} is already installed": "{name} {version} уже встановлено",
   "{name} · {all} not imported · {picks} picks": "{name} · не імпортовано: {all} · відібрано: {picks}",
   "{name}: click to open this photo": "{name}: натисніть, щоб відкрити це фото",

@@ -188,7 +188,7 @@
   "{name} added": "{name} lisätty",
   "{name} added to {n} photos": "{name} lisätty kuviin: {n}",
   "{name} is already on the selected photos": "{name} on jo valituissa kuvissa",
-  "{name} is set up: its knobs, fader and buttons are ready to use.": "{name} on valmis: sen nupit, liukusäädin ja painikkeet ovat käytössä.",
+  "{name} is set up and ready to use.": "{name} on määritetty ja valmis käyttöön.",
   "{name} {version} is already installed": "{name} {version} on jo asennettu",
   "{name} · {all} not imported · {picks} picks": "{name} · {all} tuomatta · {picks} valintaa",
   "{name}: click to open this photo": "{name}: avaa tämä kuva napsauttamalla",

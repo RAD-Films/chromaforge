@@ -166,7 +166,7 @@
   "{name} added": "{name}: добавлено",
   "{name} added to {n} photos": "{name}: добавлено к фото ({n})",
   "{name} is already on the selected photos": "{name}: уже есть на выбранных фото",
-  "{name} is set up: its knobs, fader and buttons are ready to use.": "{name} настроен: ручки, фейдер и кнопки готовы к работе.",
+  "{name} is set up and ready to use.": "{name} настроен и готов к работе.",
   "{name} {version} is already installed": "{name} {version} уже установлен",
   "{name} · {all} not imported · {picks} picks": "{name} · не импортировано: {all} · отобрано: {picks}",
   "{name}: click to open this photo": "{name}: нажмите, чтобы открыть это фото",

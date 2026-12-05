@@ -239,7 +239,7 @@
   "{name} asks to control {app}: see Settings, Controls": "{name} ითხოვს {app} აპის მართვას: იხილეთ პარამეტრები, მართვის ელემენტები",
   "{name} asks to pair. Code: {code}": "{name} დაწყვილებას ითხოვს. კოდი: {code}",
   "{name} is already on the selected photos": "{name} უკვე არის მონიშნულ ფოტოებზე",
-  "{name} is set up: its knobs, fader and buttons are ready to use.": "{name} მზადაა: მისი სახელურები, ფეიდერი და ღილაკები გამოსაყენებლად მზადაა.",
+  "{name} is set up and ready to use.": "{name} მორგებულია და მზადაა გამოსაყენებლად.",
   "{name} {version} is already installed": "{name} {version} უკვე დაყენებულია",
   "{name} · {all} not imported · {picks} picks": "{name} · {all} არ არის იმპორტირებული · {picks} რჩეული",
   "{name}: click to open this photo": "{name}: დააწკაპუნეთ ამ ფოტოს გასახსნელად",

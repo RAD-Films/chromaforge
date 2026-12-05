@@ -223,7 +223,7 @@
   "{name} added": "Đã thêm {name}",
   "{name} added to {n} photos": "Đã thêm {name} vào {n} ảnh",
   "{name} is already on the selected photos": "{name} đã có trên các ảnh đã chọn",
-  "{name} is set up: its knobs, fader and buttons are ready to use.": "{name} đã sẵn sàng: núm xoay, fader và nút có thể dùng ngay.",
+  "{name} is set up and ready to use.": "{name} đã được thiết lập và sẵn sàng dùng.",
   "{name} {version} is already installed": "{name} {version} đã được cài đặt",
   "{name} · {all} not imported · {picks} picks": "{name} · {all} chưa nhập · {picks} ảnh chọn",
   "{name}: click to open this photo": "{name}: nhấp để mở ảnh này",

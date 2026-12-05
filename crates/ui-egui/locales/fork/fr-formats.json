@@ -157,7 +157,7 @@
   "{name} added": "{name} ajouté",
   "{name} added to {n} photos": "{name} ajouté à {n} photos",
   "{name} is already on the selected photos": "{name} figure déjà sur les photos sélectionnées",
-  "{name} is set up: its knobs, fader and buttons are ready to use.": "{name} est prêt : ses boutons rotatifs, son fader et ses touches sont prêts à l'emploi.",
+  "{name} is set up and ready to use.": "{name} est configuré et prêt à l'emploi.",
   "{name} {version} is already installed": "{name} {version} est déjà installé",
   "{name} · {all} not imported · {picks} picks": "{name} · {all} non importées · {picks} retenues",
   "{name}: click to open this photo": "{name} : cliquez pour ouvrir cette photo",

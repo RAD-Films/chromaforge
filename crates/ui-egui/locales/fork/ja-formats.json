@@ -165,7 +165,7 @@
   "{name} added": "{name} を追加しました",
   "{name} added to {n} photos": "{name} を {n} 枚の写真に追加しました",
   "{name} is already on the selected photos": "{name} は選択中の写真にすでに付いています",
-  "{name} is set up: its knobs, fader and buttons are ready to use.": "{name} の設定ができました。ノブ、フェーダー、ボタンをすぐに使えます。",
+  "{name} is set up and ready to use.": "{name} の設定が済み、すぐに使えます。",
   "{name} {version} is already installed": "{name} {version} はすでにインストールされています",
   "{name} · {all} not imported · {picks} picks": "{name} · 未読み込み {all} 枚 · 採用 {picks} 枚",
   "{name}: click to open this photo": "{name}：クリックしてこの写真を開く",

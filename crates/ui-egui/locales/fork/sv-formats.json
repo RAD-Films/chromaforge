@@ -193,7 +193,7 @@
   "{name} added": "{name} har lagts till",
   "{name} added to {n} photos": "{name} har lagts till på {n} foton",
   "{name} is already on the selected photos": "{name} finns redan på de markerade fotona",
-  "{name} is set up: its knobs, fader and buttons are ready to use.": "{name} är klar: rattar, regel och knappar är redo att användas.",
+  "{name} is set up and ready to use.": "{name} är konfigurerad och redo att användas.",
   "{name} {version} is already installed": "{name} {version} är redan installerat",
   "{name} · {all} not imported · {picks} picks": "{name} · {all} inte importerade · {picks} valda",
   "{name}: click to open this photo": "{name}: klicka för att öppna det här fotot",
