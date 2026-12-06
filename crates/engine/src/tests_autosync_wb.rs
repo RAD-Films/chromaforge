@@ -236,3 +236,36 @@ fn auto_sync_temp_is_the_same_kelvin_on_a_large_mixed_selection() {
     s.execute("develop.endInteraction", &json!({})).unwrap();
     check(&s, 2750.0, "dragged");
 }
+
+/// A raw file imported as preview-only (its header could not be read when it was probed, so its facts say "not a
+/// raw") and a photo still holding an old relative-scale value are raws like the rest of a bulk selection: a typed
+/// Temp gives them the same number, not the active photo's move on top of their own.
+#[test]
+fn auto_sync_temp_reaches_preview_only_raws_and_old_scale_photos_as_the_same_number() {
+    use lcc_catalog::{MediaKind, Op, Photo, Source};
+    let (mut s, [a, b, c]) = three_raws();
+    let id = s.catalog.alloc_photo_id();
+    let mut p = Photo::new(id, Source::File { path: "/no/such/place/X0001.CR3".into() }, "X0001.CR3", "CR3", 600, 400, "2026-10-01T00:00:00");
+    p.kind = MediaKind::Raw;
+    p.set_preview_only(Some("CR3 unsupported variant".into()));
+    s.commit("Add", Op::AddPhoto { photo: Box::new(p) }).unwrap();
+    assert!(!s.source_info(id).raw, "its facts say it is no raw");
+    s.execute("library.select", &json!({"ids": [a.0, b.0, c.0, id.0], "active": a.0})).unwrap();
+    s.execute("develop.autoSync", &json!({"on": true})).unwrap();
+    s.execute("develop.wb", &json!({"mode": "asShot"})).unwrap();
+    let own_tint = wb(&s, id).1;
+    s.execute("develop.set", &json!({"control": "wb.temp", "value": 2890.0})).unwrap();
+    for photo in [a, b, c, id] {
+        assert!((wb(&s, photo).0 - 2890.0).abs() < 1.0, "photo {}: {:?}", photo.0, wb(&s, photo));
+    }
+    assert!((wb(&s, id).1 - own_tint).abs() < 0.5, "the preview-only raw keeps its own tint");
+    // a drag
+    s.execute("develop.beginInteraction", &json!({"label": "Temp"})).unwrap();
+    for v in [3000.0, 2600.0] {
+        s.execute("develop.set", &json!({"control": "wb.temp", "value": v})).unwrap();
+    }
+    s.execute("develop.endInteraction", &json!({})).unwrap();
+    for photo in [a, b, c, id] {
+        assert!((wb(&s, photo).0 - 2600.0).abs() < 1.0, "after the drag, photo {}: {:?}", photo.0, wb(&s, photo));
+    }
+}

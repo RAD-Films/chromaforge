@@ -43,7 +43,9 @@ fn wb_of_mode(info: &SourceInfo, mode: WbMode) -> Option<(f64, f64)> {
 /// `synced.wb` for a photo (source `oinfo`, settings `own` before the sync) when the active
 /// photo's white balance went from `old` to `new` (source `ainfo`). `auto`: the photo's own Auto
 /// white balance, when `new` is Auto (`None`: it couldn't be worked out, and the photo keeps its
-/// white balance).
+/// white balance). `raws`: whether the active photo and this one are raw FILES: a raw shown from
+/// its embedded preview (`preview_only`, or one its header cannot read) is one too, whatever its
+/// facts say, and takes the typed number like any other raw.
 pub(crate) fn synced_wb(
     ainfo: &SourceInfo,
     old: &DevelopSettings,
@@ -51,6 +53,7 @@ pub(crate) fn synced_wb(
     oinfo: &SourceInfo,
     own: &DevelopSettings,
     auto: Option<(f64, f64)>,
+    raws: (bool, bool),
     synced: &mut DevelopSettings,
 ) {
     use lcc_pipeline::local::{effective_wb, normalize_wb};
@@ -76,7 +79,7 @@ pub(crate) fn synced_wb(
             let (at0, ati0) = effective_wb(ainfo, old);
             let (at, ati) = effective_wb(ainfo, new);
             // (two raws: the same number, on whichever scale the photo is read; see the module notes)
-            let same_scale = (ainfo.raw && oinfo.raw) || kelvin(ainfo) == kelvin(oinfo);
+            let same_scale = (raws.0 && raws.1) || kelvin(ainfo) == kelvin(oinfo);
             // only what moved: a Temp move leaves each photo's own tint
             let pick = |own: f64, was: f64, now: f64| {
                 if (now - was).abs() < 1e-9 {
