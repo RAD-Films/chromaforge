@@ -866,6 +866,8 @@ pub struct LccApp {
     pub(crate) sync_hold: bool,
     /// When the pause after the last click-style synced edit ends (`ctx` time).
     pub(crate) sync_hold_until: f64,
+    /// A slider drag carried its edits to other photos in the last frame (the release of it ends the hold at once).
+    pub(crate) sync_dragging: bool,
     /// [`lcc_engine::Session::synced_edits`] as of the last frame.
     pub(crate) sync_edits_seen: u64,
     /// The selected photos whose thumbnails Auto Sync's last edits made out of date and nothing on screen has asked for
@@ -1302,6 +1304,7 @@ impl LccApp {
             paint_hold: false,
             sync_hold: false,
             sync_hold_until: f64::NEG_INFINITY,
+            sync_dragging: false,
             sync_edits_seen: 0,
             sync_catchup: std::collections::VecDeque::new(),
             sync_catchup_armed: false,
@@ -2333,6 +2336,11 @@ impl LccApp {
             self.sync_hold_until = now + panels::grid::SYNC_SETTLE_SECS;
         }
         let dragging = self.session.interaction.as_ref().is_some_and(|i| !i.others.is_empty() || !i.along.is_empty());
+        // the release of a drag commits its edit to every photo: that is the end of the edits, no pause follows it
+        if synced_now && self.sync_dragging && !dragging {
+            self.sync_hold_until = f64::NEG_INFINITY;
+        }
+        self.sync_dragging = dragging;
         // (a clock that went back never holds for longer than the pause)
         let pausing = now < self.sync_hold_until && self.sync_hold_until - now <= 2.0 * panels::grid::SYNC_SETTLE_SECS;
         self.sync_hold = dragging || pausing;
