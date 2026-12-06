@@ -448,7 +448,12 @@ fn generate(app: &mut LccApp, ctx: &egui::Context, index: usize, provider: &Valu
     }
     app.ui.genfill_provider = pid.clone();
     let (prompt, variations) = (app.ui.genfill.prompt.clone(), app.ui.genfill_variations.clamp(1, 4));
-    // Remove with text is an instruction edit; without text it erases
+    // Remove always uses the chosen service: text is an instruction edit, an empty box a plain generative erase (the local
+    // fill is the Content-Aware tool). Generate paints what the text describes, so it needs text.
+    if !remove && prompt.trim().is_empty() {
+        app.toast(ctx, crate::i18n::tr("Describe what to paint, or use Remove to erase."));
+        return;
+    }
     let prompt = if remove && !prompt.trim().is_empty() { format!("{}{}", lcc_engine::genfill::EDIT_MARK, prompt.trim()) } else { prompt };
     if provider["consented"] != true {
         app.ui.genfill.preview = None;

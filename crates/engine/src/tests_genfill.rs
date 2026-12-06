@@ -471,6 +471,14 @@ fn remove_with_an_instruction_edits_by_instruction_and_generate_paints_inpaint()
     let paths: Vec<String> = mock2.seen().into_iter().map(|x| x.path).collect();
     assert!(paths.iter().any(|p| p.contains("fill")), "Generate is the inpaint request: {paths:?}");
     assert!(!paths.iter().any(|p| p.contains("kontext")), "{paths:?}");
+    // Remove with an empty box is the service's own erase, never the local fill
+    let (mut s3, mock3) = session(&dir, blue());
+    s3.execute("genfill.setKey", &json!({"provider": "bfl", "key": KEY})).unwrap();
+    s3.execute("genfill.consent", &json!({"provider": "bfl", "accept": true})).unwrap();
+    s3.execute("spot.add", &json!({"mode": "generate", "points": [[0.5, 0.5]], "size": 0.04})).unwrap();
+    s3.execute("spot.generate", &json!({"provider": "bfl", "prompt": ""})).unwrap();
+    let paths: Vec<String> = mock3.seen().into_iter().map(|x| x.path).collect();
+    assert!(paths.iter().any(|p| p.contains("erase")), "an empty Remove is the service's erase: {paths:?}");
     // a service with no instruction edit says so before anything is sent
     let e = s.execute("spot.generate", &json!({"provider": "stability", "prompt": words, "instruction": true}));
     assert!(e.is_err());
