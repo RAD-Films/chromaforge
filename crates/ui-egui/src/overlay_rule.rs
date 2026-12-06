@@ -160,7 +160,10 @@ pub(crate) fn mask_overlay_draw(app: &LccApp, d: &DevelopSettings) -> Option<Ove
         return Some(Overlay::AllMasks { view, color, opacity });
     }
     // the pointer on a mask's row or pin shows what that mask selects
-    if !gesture && let Some(m) = app.ui.mask_hover.or(app.ui.mask_pin_hover).and_then(|id| d.masks.iter().find(|m| m.id == id)) && !m.components.is_empty() {
+    if !gesture
+        && let Some(m) = app.ui.mask_hover.or(app.ui.mask_pin_hover).and_then(|id| d.masks.iter().find(|m| m.id == id))
+        && !m.components.is_empty()
+    {
         return Some(one(m));
     }
     // the selected mask: by the user's choice, or the short peek of a mask just picked
