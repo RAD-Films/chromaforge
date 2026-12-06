@@ -346,10 +346,28 @@ pub(crate) fn tone_without_profile(
         trace.tone = ToneSource::None;
         return crate::files::dng_tone_curve(curve);
     }
+    // the same photo's fit is kept (`tone_cache`): previews, 1:1 views and exports fitted it again each time
+    let mode = crate::tone_cache::mode();
+    let timer = web_time::Instant::now();
+    let cached_key = (mode != crate::tone_cache::Mode::Off).then(|| crate::tone_cache::key(raw, &own, bytes, lens, embedded, colour, fit_gen()));
+    let kept = cached_key.and_then(crate::tone_cache::get);
+    if let Some(tone) = kept.filter(|_| mode == crate::tone_cache::Mode::On) {
+        if lcc_pipeline::profiling() {
+            eprintln!("[profile] kept photo tone read from the cache in {:.1} ms", timer.elapsed().as_secs_f64() * 1e3);
+        }
+        return tone;
+    }
     let profiled = std::mem::replace(&mut raw.color, own);
     let (_, _, look) = starting_colour_traced(raw, bytes, lens, embedded, colour, false, trace);
     raw.color = profiled;
-    look.map(|l| l.tone).or_else(|| file_curve.as_ref().and_then(crate::files::dng_tone_curve))
+    let tone = look.map(|l| l.tone).or_else(|| file_curve.as_ref().and_then(crate::files::dng_tone_curve));
+    if let Some(key) = cached_key {
+        match kept {
+            Some(kept) => crate::tone_cache::verify(key, &kept, &tone),
+            None => crate::tone_cache::put(key, &tone),
+        }
+    }
+    tone
 }
 
 /// Whether a camera database entry gives matrices from the model's measured spectral sensitivities.
@@ -5661,6 +5679,58 @@ mod tests {
         let mut identity = dcp;
         identity.color.profile.tone_curve = lcc_raw::profile::ToneCurve::from_tag(&[0.0, 0.0, 1.0, 1.0]);
         assert!(keeps_photo_tone(&identity), "an identity curve is no tone of its own");
+    }
+
+    /// The kept fit is the fit: the second fit of a photo comes from the cache, and is bit for bit the fresh one; a
+    /// change to any input is another key (the photo is fitted again).
+    #[test]
+    fn a_kept_tone_fit_is_the_fresh_fit_and_follows_its_inputs() {
+        use crate::tone_cache::{key, stats};
+        let (w, h) = (192usize, 128usize);
+        // a scene of its own, so no other test's photo shares the key
+        let level = |x: usize, y: usize| 0.013 + 0.47 * (x as f32 / w as f32).powf(1.1) * (0.35 + 0.65 * y as f32 / h as f32);
+        let (raw, bytes) = grey_raw_with_jpeg((w, h), level, level, [1.0; 3]);
+        let own = raw.color.clone();
+        let bits = |t: &Option<CameraTone>| t.as_ref().map(|t| (t.knots().iter().flatten().map(|v| v.to_bits()).collect::<Vec<_>>(), t.chroma().iter().map(|v| v.to_bits()).collect::<Vec<_>>()));
+        // the fit with no cache in the way
+        let fresh = {
+            let mut copy = raw.clone();
+            let (_, _, look) = starting_colour_traced(&mut copy, &bytes, None, None, CameraColour::Auto, false, &mut StartTrace::default());
+            look.map(|l| l.tone)
+        };
+        assert!(fresh.is_some(), "the scene gives a tone");
+        let fit = |raw: &RawImage| tone_without_profile(&mut raw.clone(), own.clone(), &bytes, None, None, CameraColour::Auto, &mut StartTrace::default());
+        let first = fit(&raw);
+        let hits = stats().memory_hits;
+        let second = fit(&raw);
+        assert!(stats().memory_hits > hits, "the second fit is read from the cache");
+        assert_eq!(bits(&first), bits(&fresh), "the first fit is the fresh one");
+        assert_eq!(bits(&second), bits(&fresh), "the kept fit is the fresh one, bit for bit");
+        // every input is in the key
+        let k = |raw: &RawImage, bytes: &[u8], colour: CameraColour, fit_gen: FitGen| key(raw, &own, bytes, None, None, colour, fit_gen);
+        let base = k(&raw, &bytes, CameraColour::Auto, FitGen::Current);
+        assert_eq!(base, k(&raw.clone(), &bytes, CameraColour::Auto, FitGen::Current));
+        assert_ne!(base, k(&raw, &bytes, CameraColour::Auto, FitGen::V8), "the process's fit");
+        assert_ne!(base, k(&raw, &bytes, CameraColour::Colorimetric, FitGen::Current), "the Profile option");
+        let mut other_bytes = bytes.clone();
+        if let Some(b) = other_bytes.last_mut() {
+            *b ^= 1;
+        }
+        assert_ne!(base, k(&raw, &other_bytes, CameraColour::Auto, FitGen::Current), "the file");
+        let mut other = raw.clone();
+        match &mut other.data {
+            lcc_raw::RawData::U16(v) => v.last_mut().map(|s| *s ^= 1),
+            lcc_raw::RawData::F32(v) => v.last_mut().map(|s| *s = f32::from_bits(s.to_bits() ^ 1)),
+        };
+        assert_ne!(base, k(&other, &bytes, CameraColour::Auto, FitGen::Current), "one sample of the mosaic");
+        let mut other = raw.clone();
+        other.wb_multipliers = Some([2.0, 1.0, 1.5]);
+        assert_ne!(base, k(&other, &bytes, CameraColour::Auto, FitGen::Current), "the as-shot white");
+        let mut other = raw.clone();
+        other.white = other.white.iter().map(|w| w * 0.99).collect();
+        assert_ne!(base, k(&other, &bytes, CameraColour::Auto, FitGen::Current), "the white level");
+        let geometry = LensGeometry { k: [0.97, 0.0, 0.0, 0.0], center: [0.5, 0.5] };
+        assert_ne!(base, key(&raw, &own, &bytes, Some(&geometry), None, CameraColour::Auto, FitGen::Current), "the lens warp");
     }
 
     /// A vignette and its gain at a pixel of a `w`x`h` image, for the fit tests below.

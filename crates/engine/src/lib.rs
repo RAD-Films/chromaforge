@@ -147,6 +147,7 @@ pub mod smart;
 pub mod smart_masks;
 pub mod source_report;
 pub mod subject_store;
+pub mod tone_cache;
 pub mod sync;
 mod sync_same;
 pub mod template_folders;
