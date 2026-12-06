@@ -82,6 +82,13 @@ impl Look {
         let color = (0..2).all(|i| d(self.color[i], want.color[i]) <= 60.0);
         light && wb && color
     }
+
+    /// Whether the as-shot picture of a photo (what the loupe showed a frame ago) may stand in for the photo's first
+    /// edit while that edit's own render is made: the same profile, preset look, masks and retouching, whatever the
+    /// sliders now say. Only the as-shot picture of this photo does: an edited picture never stands in for another look.
+    pub fn close_to_after_first_edit(&self, want: &Look) -> bool {
+        self.as_shot && !want.as_shot && self.family == want.family
+    }
 }
 
 /// FNV-1a of `bytes` into `h`.
@@ -222,6 +229,19 @@ mod tests {
 
     fn near(a: [f64; 2], b: [f64; 2]) -> bool {
         (a[0] - b[0]).abs() < 1e-9 && (a[1] - b[1]).abs() < 1e-9
+    }
+
+    #[test]
+    fn the_as_shot_picture_stands_in_for_the_first_edit_only() {
+        let base = Look::of(&DevelopSettings::default());
+        let as_shot = Look { as_shot: true, ..base };
+        let mut edited = DevelopSettings::default();
+        edited.light.exposure = 3.0;
+        let edit = Look::of(&edited);
+        assert!(!as_shot.close_to(&edit), "a far edit is no close look");
+        assert!(as_shot.close_to_after_first_edit(&edit), "the as-shot picture of this photo covers its first edit");
+        assert!(!edit.close_to_after_first_edit(&base), "an edited picture never stands in for another look");
+        assert!(!as_shot.close_to_after_first_edit(&Look { family: edit.family.wrapping_add(1), ..edit }), "nor across another profile or preset look");
     }
 
     #[test]

@@ -94,10 +94,17 @@ fn create_new_mask_menu_items_start_the_tiles_tools() {
     assert!(h.app.ui.people_pick.is_none(), "one picker or tool at a time");
     assert_eq!((h.app.ui.tool.as_str(), h.app.ui.mask_new.as_ref().map(|(_, k)| k.as_str())), ("colorRange", Some("colorRange")));
     let before = develop(&h).masks.len();
+    // armed like the Colour Range: the first click on the photo makes the mask (a press of the key makes none)
     exec(&mut h, "tool.luminanceRange", json!({}));
+    exec(&mut h, "tool.luminanceRange", json!({}));
+    assert_eq!(develop(&h).masks.len(), before, "the tool key makes no mask by itself");
+    assert_eq!((h.app.ui.tool.as_str(), h.app.ui.mask_new.as_ref().map(|(_, k)| k.as_str())), ("luminanceRange", Some("luminanceRange")));
+    let r = h.request("ui.pointer", json!({"events": [{"kind": "down", "x": 0.5, "y": 0.5}, {"kind": "up", "x": 0.5, "y": 0.5}]}), T);
+    assert_eq!(r["ok"], true, "{r}");
     let d = develop(&h);
-    assert_eq!(d.masks.len(), before + 1);
+    assert_eq!(d.masks.len(), before + 1, "the click made the mask");
     assert!(matches!(d.masks.last().map(|m| &m.components[0].shape), Some(MaskShape::LuminanceRange { .. })));
+    assert_eq!(h.app.ui.tool, "lumRange", "its picker is on");
 }
 
 /// Tools ▸ Point Color Selector opens Color Mixer ▸ Point Color with its picker armed.

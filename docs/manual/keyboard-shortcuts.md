@@ -102,7 +102,7 @@ Alternative keymap set. Keys that work without a menu item (ratings `0`–`5`, l
 | `Cmd+-` | Zoom Out |  | `view.zoomOut` |
 | `J` | Show Clipping |  | `view.clipping` |
 | `S` | Soft Proofing |  | `view.softProof` |
-| `Cmd+Shift+H` | Histogram |  | `view.histogram` |
+| `Cmd+Alt+Shift+H` | Histogram |  | `view.histogram` |
 | `O` | Show Mask Overlay |  | `view.maskOverlay` |
 | `Cmd+Shift+O` | Show All Mask Overlays |  | `view.maskOverlayAll` |
 | `A` | Visualize Spots |  | `view.visualizeSpots` |

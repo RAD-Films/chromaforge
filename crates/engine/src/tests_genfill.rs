@@ -251,14 +251,14 @@ fn posts(mock: &MockServer) -> usize {
     mock.seen().iter().filter(|x| x.method == "POST").count()
 }
 
-/// Test note 5: the brush size changed with the generated spot still selected resized it, and a nudge moved it, and
-/// either hid the paid fill. Now the spot keeps its stroke; the fill stays.
+/// Test note 5: the brush size changed with the generated spot still selected resized it and hid the paid fill. Now
+/// the spot keeps its size; the fill stays.
 #[test]
-fn a_brush_size_or_a_nudge_never_hides_a_generated_fill() {
+fn a_brush_size_never_hides_a_generated_fill() {
     let (mut s, _mock, dir) = generated("keep", "stability");
     let id0 = shown(&s, 0).expect("generated");
     let blue_px = pixel(&mut s, 0.5, 0.5);
-    for p in [json!({"index": 0, "size": 0.004}), json!({"index": 0, "move": [0.003, -0.002]}), json!({"size": 0.01, "feather": 20})] {
+    for p in [json!({"index": 0, "size": 0.004}), json!({"size": 0.01, "feather": 20})] {
         let e = s.execute("spot.update", &p).unwrap_err().to_string();
         assert!(e.contains("stays where it was made"), "{e}");
     }
@@ -266,6 +266,25 @@ fn a_brush_size_or_a_nudge_never_hides_a_generated_fill() {
     assert_eq!(pixel(&mut s, 0.5, 0.5), blue_px);
     // opacity and feather alone still apply
     s.execute("spot.update", &json!({"index": 0, "opacity": 80})).unwrap();
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// Dragging a generated spot's pin moves it on purpose: its fill shows as stale, nothing is generated or paid
+/// for again, and Put Back shows the fill where it was made.
+#[test]
+fn a_generated_spot_moved_on_purpose_shows_its_fill_as_stale_and_pays_nothing() {
+    let (mut s, mock, dir) = generated("stale", "stability");
+    let id0 = shown(&s, 0).expect("generated");
+    let paid = posts(&mock);
+    s.execute("spot.update", &json!({"index": 0, "move": [0.1, 0.0]})).unwrap();
+    assert_eq!(shown(&s, 0), None, "the fill is stale where the spot now is");
+    assert_eq!(posts(&mock), paid, "nothing was sent to the service");
+    let d = s.develop_of(s.active().unwrap()).unwrap();
+    assert!((d.spots[0].points[0].x - 0.6).abs() < 1e-9, "the spot moved");
+    assert!(d.spots[0].generated.is_some(), "the paid result is kept");
+    s.execute("spot.putBack", &json!({"index": 0})).unwrap();
+    assert_eq!(shown(&s, 0), Some(id0), "Put Back shows it again where it was made");
+    assert_eq!(posts(&mock), paid);
     let _ = std::fs::remove_dir_all(dir);
 }
 

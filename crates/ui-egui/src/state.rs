@@ -1195,6 +1195,21 @@ pub enum KeywordChips {
 /// shown in, if any.
 pub type Toast = (String, f64, Option<lcc_catalog::ColorLabel>);
 
+/// A command's refusal as a person reads it: the engine's prefix ("invalid parameters for `spot.update`: ",
+/// "command `x` is not available right now: ") names a command, which means nothing to the user, so only the reason is shown.
+pub fn plain_toast_text(text: String) -> String {
+    for (head, tail) in [("invalid parameters for `", "`: "), ("command `", "` is not available right now: ")] {
+        if let Some(rest) = text.strip_prefix(head)
+            && let Some((_, reason)) = rest.split_once(tail)
+            && !reason.trim().is_empty()
+        {
+            let mut chars = reason.trim().chars();
+            return chars.next().map(|c| c.to_uppercase().chain(chars).collect()).unwrap_or_default();
+        }
+    }
+    text
+}
+
 /// A toast with a button (Undo…): its text, the button's label, the command the button runs and
 /// its parameters, and when it goes (app time, s). One at a time; a newer one replaces it.
 #[derive(Clone, Debug)]
@@ -1397,9 +1412,9 @@ pub struct UiState {
     /// between sessions, so the overlay never comes back by itself.
     #[serde(skip)]
     pub mask_overlay_all: bool,
-    /// The overlay (on, mode) to go back to when Show Luminance Map is turned off.
+    /// The overlay's choice (pinned, hidden) and look to go back to when Show Luminance Map is turned off.
     #[serde(skip)]
-    pub luminance_map_restore: Option<(bool, String)>,
+    pub luminance_map_restore: Option<(bool, bool, String)>,
     /// The mask overlay was switched on with O or the eye by the Masks title: it stays on through
     /// edits (it only hides while a slider is at work). Off, the overlay shows by itself only for a
     /// mask without settings ([`crate::panels::detail::mask_has_settings`]).
@@ -1413,6 +1428,9 @@ pub struct UiState {
     /// judging by its effect takes over again (the overlay auto rule, upstream PR 2920).
     #[serde(skip)]
     pub mask_peek_until: Option<std::time::Instant>,
+    /// The (photo, mask) the peek is for: another photo or mask ends it.
+    #[serde(skip)]
+    pub mask_peek_for: Option<(u64, u32)>,
     /// The mask whose row in the Masks list is under the pointer: its overlay shows while nothing is
     /// being adjusted.
     #[serde(skip)]
@@ -1603,6 +1621,9 @@ pub struct UiState {
     /// The People picker under Create New Mask, while open: (person, 0 = everyone; parts).
     #[serde(skip)]
     pub people_pick: Option<(u32, Vec<String>)>,
+    /// The photo whose faces `people_pick` counts them on: the person picked is back to Everyone on another photo.
+    #[serde(skip)]
+    pub people_pick_photo: Option<lcc_catalog::PhotoId>,
     /// The photo whose faces the People picker asked the AI worker for (asked once), and when.
     #[serde(skip)]
     pub people_asked: Option<(lcc_catalog::PhotoId, web_time::Instant)>,
@@ -2518,6 +2539,7 @@ impl Default for UiState {
             mask_overlay_pinned: false,
             mask_adjusting_until: None,
             mask_peek_until: None,
+            mask_peek_for: None,
             mask_pin_hover: None,
             mask_menu_for: None,
             mask_hover: None,
@@ -2638,6 +2660,7 @@ impl Default for UiState {
             roles_window: false,
             role_draft: None,
             people_pick: None,
+            people_pick_photo: None,
             people_asked: None,
             concept_pick: false,
             quit: false,
@@ -2787,6 +2810,7 @@ impl UiState {
     /// Past [`MAX_TOASTS`] the oldest goes.
     pub fn show_toast(&mut self, toast: Toast) {
         let (text, until, label) = toast;
+        let text = plain_toast_text(text);
         let until = match self.toasts.iter().position(|t| t.0 == text && t.2 == label) {
             Some(at) => self.toasts.remove(at).1.max(until),
             None => until,
@@ -3178,7 +3202,19 @@ mod loupe_info_tests {
 
 #[cfg(test)]
 mod toast_tests {
-    use super::{MAX_TOASTS, UiState};
+    use super::{MAX_TOASTS, UiState, plain_toast_text};
+
+    /// A refused command reaches the user as its reason, never as the command's name and parameters.
+    #[test]
+    fn a_toast_never_shows_the_command_that_refused() {
+        assert_eq!(
+            plain_toast_text("invalid parameters for `spot.update`: a generated fill stays where it was made".into()),
+            "A generated fill stays where it was made"
+        );
+        assert_eq!(plain_toast_text("command `edit.undo` is not available right now: nothing to undo".into()), "Nothing to undo");
+        assert_eq!(plain_toast_text("Nothing to undo".into()), "Nothing to undo");
+        assert_eq!(plain_toast_text("invalid parameters for `x`: ".into()), "invalid parameters for `x`: ", "no reason: left alone");
+    }
 
     /// Two messages close together both stay on screen; the same one again is not shown twice; past the limit the
     /// oldest goes; each expires at its own time.
