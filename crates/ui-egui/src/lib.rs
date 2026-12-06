@@ -209,6 +209,8 @@ mod tests_crop_frame;
 #[cfg(test)]
 mod tests_crop_lock_kept;
 #[cfg(test)]
+mod tests_crop_synced_open;
+#[cfg(test)]
 mod tests_crop_rotate;
 #[cfg(test)]
 mod tests_crop_tool;
@@ -1199,6 +1201,18 @@ impl LccApp {
             .is_some_and(|d| d.masks.iter().any(|m| m.id == id && panels::detail::mask_has_settings(m)))
     }
 
+    /// Whether a brush stroke or a tool just armed may leave the mask overlay on: only while it is
+    /// pinned (O), or automatic and the mask has nothing to judge yet. A selected mask with settings,
+    /// or a new one that will start with the next-mask settings, is judged by its effect, so nothing
+    /// forces its overlay on.
+    pub(crate) fn overlay_may_show(&self) -> bool {
+        let judged = match self.session.active_mask {
+            Some(_) => self.active_mask_has_settings(),
+            None => self.session.mask_next != lcc_develop::LocalAdjustments::default(),
+        };
+        self.ui.mask_overlay_pinned || (self.ui.mask_overlay_auto && !judged && !self.ui.mask_overlay_hidden)
+    }
+
     /// A mask was just picked (created, duplicated, selected, an AI click): with the overlay on
     /// automatic it shows by itself while the mask has nothing to judge yet; one with settings
     /// arms a short peek of its overlay instead ([`MASK_SELECT_PEEK_MS`], issue #1109), so the
@@ -1206,9 +1220,9 @@ impl LccApp {
     /// over again. Never latches the overlay on: `mask_overlay` keeps the rule it had.
     fn mask_pick_overlay(&mut self) {
         let has_settings = self.active_mask_has_settings();
-        self.ui.mask_peek_until = (self.ui.mask_overlay_auto && !self.ui.mask_overlay_pinned && has_settings)
+        self.ui.mask_peek_until = (self.ui.mask_overlay_auto && !self.ui.mask_overlay_hidden && !self.ui.mask_overlay_pinned && has_settings)
             .then(|| std::time::Instant::now() + std::time::Duration::from_millis(MASK_SELECT_PEEK_MS));
-        self.ui.mask_overlay = self.ui.mask_overlay_pinned || (self.ui.mask_overlay_auto && !has_settings);
+        self.ui.mask_overlay = self.ui.mask_overlay_pinned || (self.ui.mask_overlay_auto && !has_settings && !self.ui.mask_overlay_hidden);
     }
 
     /// How panel sliders are laid out: always pills in the Modern layout, else as Settings say.
@@ -1625,9 +1639,10 @@ impl LccApp {
                 self.ui.tool.clear();
             }
         }
-        if r.is_ok() && id == "mask.brushStroke" && self.ui.mask_overlay_auto {
+        if r.is_ok() && id == "mask.brushStroke" && self.ui.mask_overlay_auto && self.overlay_may_show() {
             // a released stroke leaves what the mask now covers on show, so the painted area can be judged
-            // (#1042); the next mask slider hides it again (`mask.adjust` below)
+            // (#1042); the next mask slider hides it again (`mask.adjust` below). A mask with settings is
+            // judged by its effect instead: the stroke never switches its overlay on
             self.ui.mask_overlay = true;
         }
         if r.is_ok() && id == "mask.adjust" {
@@ -1638,6 +1653,10 @@ impl LccApp {
                 self.ui.mask_adjusting_until = Some(std::time::Instant::now() + std::time::Duration::from_millis(MASK_ADJUST_HIDE_MS));
             }
             self.ui.mask_overlay = self.ui.mask_overlay_pinned;
+        }
+        if r.is_ok() && (matches!(id, "mask.add" | "mask.addComponent" | "mask.duplicate") || (id == "mask.select" && params.get("id").is_some_and(|v| !v.is_null()))) {
+            // a mask picked or made on purpose is no longer one the photo came with
+            self.mask_landing.auto = None;
         }
         if r.is_ok() && matches!(id, "mask.add" | "mask.addComponent" | "mask.duplicate" | "mask.select") {
             // A new or picked mask shows its overlay by itself while it has no settings; one with
@@ -2080,6 +2099,25 @@ impl LccApp {
             if sent > 0 {
                 let _ = self.run("develop.endInteraction", serde_json::json!({}));
             }
+        }
+    }
+
+    /// End a slider or histogram drag whose end the window never saw (the pointer released over the window menu a
+    /// lone Alt opens, or another window took the focus): its interaction would stay open with the control still
+    /// "dragged", and with Alt down (or seen stuck) the black and white threshold view would stay on the photo, in
+    /// any module. A drag has its pointer button down; one without it for a few frames, or a window that lost the
+    /// focus, is over.
+    fn end_lost_drag(&mut self, ctx: &egui::Context) {
+        let open = self.ui.dragging_control.is_some() && self.session.interaction.is_some();
+        let (down, focused) = ctx.input(|i| (i.pointer.any_down(), i.focused));
+        self.ui.drag_idle_frames = if open && !down { self.ui.drag_idle_frames.saturating_add(1) } else { 0 };
+        if open && (self.ui.drag_idle_frames >= 3 || !focused) {
+            self.ui.drag_idle_frames = 0;
+            self.ui.dragging_control = None;
+            if matches!(self.gesture, Some(panels::detail::Gesture::HistogramDrag { .. })) {
+                self.gesture = None;
+            }
+            let _ = self.run("develop.endInteraction", serde_json::json!({}));
         }
     }
 
@@ -2602,6 +2640,9 @@ impl LccApp {
         eye_strip::reject_pump(self);
         self.faces_detect_pump();
         panels::masking::put_tools_away(self);
+        self.end_lost_drag(ctx);
+        // the crop tool's remembered "free" decides whether Constrain Crop's first fit locks the crop
+        self.session.crop_default_free = self.ui.crop_default_aspect == Some(serde_json::json!("free"));
         enhance_pump::pump(self, ctx);
         self.collect_screenshots(ctx);
         self.issue_screenshots(ctx);
