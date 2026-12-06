@@ -1868,7 +1868,9 @@ pub fn show(app: &mut LccApp, ui: &mut egui::Ui) {
     if !matches!(right, RightPanel::Crop | RightPanel::Masking | RightPanel::Remove | RightPanel::RedEye) {
         general_cursor(app, ui, &resp, img_rect, main_area);
     }
-    if !navigating {
+    // (the White Balance Selector's wheel steps its sample size, not the view: its loupe is drawn on those frames too,
+    // so the grid shows the new size at once instead of vanishing for a frame on each notch)
+    if !navigating || app.ui.tool == "wbPicker" {
         match right {
             RightPanel::Crop => crop_overlay(app, ui, &resp, &map, &frame, &d, id),
             RightPanel::Masking => mask_overlay(app, ui, &resp, &map, &d),
