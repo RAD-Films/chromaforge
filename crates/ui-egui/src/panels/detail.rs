@@ -5016,9 +5016,9 @@ fn draw_new_gradient(app: &mut LccApp, ui: &egui::Ui, resp: &egui::Response, map
     }
     let kind = app.ui.tool.clone();
     let mmap = map.for_mask_id(d, None);
-    // a click or a Radial's drag beside the photo makes no mask (a Linear may be dragged in from
-    // beside the photo, its start off the edge)
-    if (resp.clicked() || (resp.drag_started() && kind != "linear")) && !press_on_photo(ui, resp, map) {
+    // a press beside the photo makes no mask, whatever the tool (a dead zone: existing pins and handles may be moved
+    // past the edge, nothing is created there)
+    if (resp.clicked() || resp.drag_started()) && !press_on_photo(ui, resp, map) {
         return;
     }
     if resp.clicked()

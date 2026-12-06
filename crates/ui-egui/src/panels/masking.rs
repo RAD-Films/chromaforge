@@ -2339,14 +2339,6 @@ pub(crate) fn start_new(app: &mut LccApp, ctx: &egui::Context, kind: &str) {
     }
 }
 
-/// Whether the selected mask only came selected with the photo (Masks landed on it, or the engine carried the linked
-/// copy of the mask selected on the photo before), not one the user picked or made on this photo.
-pub(crate) fn mask_came_with_photo(app: &LccApp) -> bool {
-    app.mask_landing
-        .auto
-        .is_some_and(|(photo, m)| app.session.active().map(|id| id.0) == Some(photo) && app.session.active_mask == Some(m))
-}
-
 pub(crate) fn is_mask_tool(tool: &str) -> bool {
     matches!(
         tool,
