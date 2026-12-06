@@ -1175,7 +1175,12 @@ pub const SYNC_SETTLE_SECS: f64 = 0.4;
 /// Whether photo `id` is one Auto Sync is changing right now, for the photo on screen: another selected photo
 /// while a synced edit goes on ([`crate::LccApp::sync_hold`]). Its picture keeps what it shows until the edits pause.
 pub(crate) fn synced_hold(app: &LccApp, id: PhotoId) -> bool {
-    app.sync_hold && app.session.auto_sync && app.session.active() != Some(id) && app.session.selection.contains(id)
+    // (an edit the frame has not seen yet holds too: a command that runs after the frame's own check would otherwise
+    // let this frame's cells ask for the photo's thumbnail at once)
+    (app.sync_hold || app.session.synced_edits != app.sync_edits_seen)
+        && app.session.auto_sync
+        && app.session.active() != Some(id)
+        && app.session.selection.contains(id)
 }
 
 /// During a slider drag, whether a photo it edits skips asking for a new thumbnail this frame:
@@ -2095,6 +2100,20 @@ pub fn context_menu(app: &mut LccApp, ui: &mut egui::Ui, id: PhotoId) {
             let _ = app.run("photo.rotateRight", json!({}));
         }
     });
+    // the original moved or its drive is gone: point the photo at the file again
+    // (a cached answer, checked off the UI thread)
+    let missing = matches!(&app.session.catalog.photo(id).map(|p| p.source.clone()), Some(lcc_catalog::Source::File { path }) if app.session.media.availability.is_offline(path));
+    if missing && ui.button(crate::i18n::tr("Auto Locate This Photo")).clicked() {
+        if let Err(e) = app.run("photo.autoLocate", json!({"id": id.0})) {
+            app.toast_error(ui.ctx(), e);
+        }
+    }
+    if missing && ui.button(crate::i18n::tr("Locate Missing File…")).clicked() {
+        let _ = app.run("photo.locate", json!({}));
+    }
+    if missing && ui.button(crate::i18n::tr("Find Missing Photos…")).clicked() {
+        let _ = app.run("file.findMissing", json!({}));
+    }
     crate::widgets::menu_button(ui, crate::i18n::tr("File"), |ui| {
         if ui.button(crate::i18n::tr("Rename…")).clicked() {
             let _ = app.run("dialog.rename", json!({}));
@@ -2120,20 +2139,6 @@ pub fn context_menu(app: &mut LccApp, ui: &mut egui::Ui, id: PhotoId) {
             if let Err(e) = app.run("photo.reload", json!({})) {
                 app.toast_error(ui.ctx(), e);
             }
-        }
-        // the original moved or its drive is gone: point the photo at the file again
-        // (a cached answer, checked off the UI thread)
-        let missing = matches!(&app.session.catalog.photo(id).map(|p| p.source.clone()), Some(lcc_catalog::Source::File { path }) if app.session.media.availability.is_offline(path));
-        if missing && ui.button(crate::i18n::tr("Auto Locate This Photo")).clicked() {
-            if let Err(e) = app.run("photo.autoLocate", json!({"id": id.0})) {
-                app.toast_error(ui.ctx(), e);
-            }
-        }
-        if missing && ui.button(crate::i18n::tr("Locate Missing File…")).clicked() {
-            let _ = app.run("photo.locate", json!({}));
-        }
-        if missing && ui.button(crate::i18n::tr("Find Missing Photos…")).clicked() {
-            let _ = app.run("file.findMissing", json!({}));
         }
         if ui
             .add_enabled(crate::menus::ui_enabled(app, "app.showInFinder"), egui::Button::new(crate::i18n::tr(crate::menus::reveal_label())))

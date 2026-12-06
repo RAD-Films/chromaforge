@@ -136,7 +136,8 @@ fn the_loupe_is_drawn_on_every_frame_of_a_wheel_sizing() {
     assert!(loupe(&h), "the loupe is up before the wheel");
     let start = h.app.ui.wb_sample;
     let mut sizes = vec![start];
-    for notch in 1..=3 {
+    // (5 -> 9 -> 15: the size stops at the largest sample, so two notches each change it)
+    for notch in 1..=2 {
         h.app.synthetic.push(egui::Event::MouseWheel {
             unit: egui::MouseWheelUnit::Line,
             delta: egui::vec2(0.0, 1.0),
