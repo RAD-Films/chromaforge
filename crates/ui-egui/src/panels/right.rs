@@ -866,12 +866,23 @@ fn remove(app: &mut LccApp, ui: &mut egui::Ui, id: PhotoId) {
         divider(ui);
         padded(ui, |ui| super::genfill::remove_section(app, ui, sel.clone().filter(|_| generative)));
     }
-    // "Area from mask": masks are listed by name and picked here, so Remove never acts on a mask that was only
-    // selected in Masking. Nothing is picked when a photo opens.
-    app.ui.remove_mask_hover = None;
-    if !d.masks.is_empty() {
-        divider(ui);
-        padded(ui, |ui| remove_mask_picker(app, ui, d));
+    // a mask (an Object selection, a brushed area) can become a spot
+    if let Some(mid) = app.session.active_mask.filter(|m| d.masks.iter().any(|x| x.id == *m)) {
+        padded(ui, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                if text_button(ui, "spotFromMaskFill", crate::i18n::tr("Fill Selected Mask"), false)
+                    .on_hover_text(crate::i18n::tr(
+                        "Remove what the selected mask covers (an Object selection made with a click, a brushed area) with a content-aware fill",
+                    ))
+                    .clicked()
+                {
+                    let _ = app.run("spot.fromMask", json!({"mask": mid, "mode": "fill"}));
+                }
+                if text_button(ui, "spotFromMaskGenerate", crate::i18n::tr("Generate into Selected Mask"), false).clicked() {
+                    let _ = app.run("spot.fromMask", json!({"mask": mid, "mode": "generate"}));
+                }
+            });
+        });
     }
 
     // --- Dedicated Selected Spot Section ---
@@ -1777,54 +1788,4 @@ mod tests {
         assert_eq!(super::short_time("2026-09-30T12:00:05"), "Sep 30, 2026, 12:00 PM");
         assert_eq!(super::short_time("2026-01-02"), "Jan 2, 2026");
     }
-}
-
-/// The name a mask goes by in lists: its own, or "Mask N".
-pub(crate) fn remove_mask_label(m: &lcc_develop::Mask, index: usize) -> String {
-    if m.name.trim().is_empty() { format!("{} {}", crate::i18n::tr("Mask"), index + 1) } else { m.name.clone() }
-}
-
-/// The two button labels for the picked mask.
-pub(crate) fn remove_mask_buttons(name: &str) -> (String, String) {
-    (crate::i18n::tr_format!("Fill '{name}'", name = name), crate::i18n::tr_format!("Generate into '{name}'", name = name))
-}
-
-fn remove_mask_picker(app: &mut LccApp, ui: &mut egui::Ui, d: &lcc_develop::DevelopSettings) {
-    let Some(photo) = app.session.active() else { return };
-    let picked = app.ui.remove_mask_pick.filter(|(p, _)| *p == photo).map(|(_, m)| m);
-    let picked_index = picked.and_then(|id| d.masks.iter().position(|m| m.id == id));
-    let shown = picked_index.map_or_else(|| crate::i18n::tr("None").to_string(), |i| remove_mask_label(&d.masks[i], i));
-    ui.horizontal(|ui| {
-        ui.label(crate::i18n::tr("Area from mask"));
-        egui::ComboBox::from_id_salt("removeMaskPick").selected_text(shown).show_ui(ui, |ui| {
-            if ui.selectable_label(picked.is_none(), crate::i18n::tr("None")).clicked() {
-                app.ui.remove_mask_pick = None;
-            }
-            for (i, m) in d.masks.iter().enumerate() {
-                let r = ui.selectable_label(picked == Some(m.id), remove_mask_label(m, i));
-                if r.hovered() {
-                    app.ui.remove_mask_hover = Some(m.id);
-                }
-                if r.clicked() {
-                    app.ui.remove_mask_pick = Some((photo, m.id));
-                }
-            }
-        });
-    });
-    let (Some(i), Some(mid)) = (picked_index, picked) else { return };
-    let (fill, generate) = remove_mask_buttons(&remove_mask_label(&d.masks[i], i));
-    ui.horizontal_wrapped(|ui| {
-        if text_button(ui, "spotFromMaskFill", &fill, false)
-            .on_hover_text(crate::i18n::tr("Free, on this computer: removes what the mask covers with a content-aware fill"))
-            .clicked()
-        {
-            let _ = app.run("spot.fromMask", json!({"mask": mid, "mode": "fill"}));
-        }
-        if text_button(ui, "spotFromMaskGenerate", &generate, false)
-            .on_hover_text(crate::i18n::tr("Sent to your generative fill service"))
-            .clicked()
-        {
-            let _ = app.run("spot.fromMask", json!({"mask": mid, "mode": "generate"}));
-        }
-    });
 }
