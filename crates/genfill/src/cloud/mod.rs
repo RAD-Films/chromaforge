@@ -567,11 +567,14 @@ pub fn generate(p: Provider, key: &str, at: &Endpoint, r: &Request, ctl: &Contro
 /// says it does not exist: the next one is tried.
 pub const OPENAI_MODELS: [&str; 4] = ["gpt-image-2.6-sunburst", "gpt-image-2.5-sunburst", "gpt-image-2", "gpt-image-1.5"];
 
-static MODEL_NOTE: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+thread_local! {
+    /// Per thread: a generation runs start to finish on one thread, so another area's (or test's) note is never taken by mistake.
+    static MODEL_NOTE: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+}
 
-/// What to tell the user after a generation that fell back to another model (taken once).
+/// What to tell the user after a generation that fell back to another model (taken once, on the thread that made it).
 pub fn take_model_note() -> Option<String> {
-    MODEL_NOTE.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take()
+    MODEL_NOTE.with(|n| n.borrow_mut().take())
 }
 
 /// Whether `e` is the provider saying the model is not there for this account.
@@ -593,7 +596,7 @@ fn openai(key: &str, at: &Endpoint, r: &Request, n: u32, ctl: &Control) -> Resul
             Ok(v) => {
                 if !skipped.is_empty() {
                     let note = format!("OpenAI did not offer '{}' to your account, so '{model}' made this one.", skipped.join("', '"));
-                    *MODEL_NOTE.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(note);
+                    MODEL_NOTE.with(|n| *n.borrow_mut() = Some(note));
                 }
                 return Ok(v);
             }
