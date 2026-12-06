@@ -1605,6 +1605,7 @@ pub fn specs() -> Vec<CommandSpec> {
                     source_offset: point(p, "source"),
                     generated: None,
                     auto: None,
+                    selection: None,
                 };
                 let id = s.active().ok_or_else(|| bad("spot.add", "no active photo"))?;
                 let mut dd = (*s.develop_of(id).unwrap_or_default()).clone();
