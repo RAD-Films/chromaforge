@@ -1006,10 +1006,14 @@ mod tests {
         let mid = FILLS_SOLVED.lock().unwrap().len();
         let mut b = striped_with_blot(w, h, 9);
         apply(&mut b, &[fill_spot()], &frame, frame.px_per_long(w));
-        let again = FILLS_SOLVED.lock().unwrap().len();
+        // other tests solve fills at the same time: only the keys kept in this folder count
+        let kept: Vec<u128> = std::fs::read_dir(&dir)
+            .map(|r| r.flatten().filter_map(|e| u128::from_str_radix(e.path().file_stem()?.to_str()?, 16).ok()).collect())
+            .unwrap_or_default();
+        let solved_again: Vec<u128> = FILLS_SOLVED.lock().unwrap()[mid..].iter().copied().filter(|k| kept.contains(k)).collect();
         set_fill_cache_dir(None);
         let _ = std::fs::remove_dir_all(&dir);
-        assert_eq!(mid, again, "the fill was solved again instead of read from disk");
+        assert!(solved_again.is_empty(), "the fill was solved again instead of read from disk");
         assert_eq!(a.data, b.data);
     }
 
