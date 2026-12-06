@@ -70,3 +70,26 @@ fn range_masks_keep_their_ends_and_feathers_inside_zero_to_one() {
         assert!((0.0..=1.0).contains(&v), "{v}");
     }
 }
+
+/// Audit ENG-10: the commands refuse the mask or part past the limits, in plain words, instead of the catalog silently
+/// cutting the newest one later.
+#[test]
+fn masks_and_parts_past_the_limits_are_refused_not_cut() {
+    let mut s = Session::with_demo();
+    for _ in 0..lcc_develop::MAX_MASKS {
+        s.execute("mask.add", &json!({"kind": "radial"})).unwrap();
+    }
+    let before = state(&s);
+    let e = s.execute("mask.add", &json!({"kind": "radial"})).unwrap_err().to_string();
+    assert!(e.contains("at most"), "{e}");
+    assert_eq!(state(&s), before, "nothing changed");
+    s.execute("mask.deleteAll", &json!({})).unwrap();
+    s.execute("mask.add", &json!({"kind": "radial"})).unwrap();
+    for _ in 1..lcc_develop::MAX_MASK_COMPONENTS {
+        s.execute("mask.addComponent", &json!({"op": "add", "kind": "radial"})).unwrap();
+    }
+    let before = state(&s);
+    let e = s.execute("mask.addComponent", &json!({"op": "add", "kind": "radial"})).unwrap_err().to_string();
+    assert!(e.contains("at most"), "{e}");
+    assert_eq!(state(&s), before);
+}
