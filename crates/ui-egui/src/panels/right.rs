@@ -866,8 +866,24 @@ fn remove(app: &mut LccApp, ui: &mut egui::Ui, id: PhotoId) {
         divider(ui);
         padded(ui, |ui| super::genfill::remove_section(app, ui, sel.clone().filter(|_| generative)));
     }
-    // (No buttons here act on a mask: masks are shown and managed in the Masking panel, so Remove never
-    // fills or generates into one the user cannot see from this panel.)
+    // a mask (an Object selection, a brushed area) can become a spot
+    if let Some(mid) = app.session.active_mask.filter(|m| d.masks.iter().any(|x| x.id == *m)) {
+        padded(ui, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                if text_button(ui, "spotFromMaskFill", crate::i18n::tr("Fill Selected Mask"), false)
+                    .on_hover_text(crate::i18n::tr(
+                        "Remove what the selected mask covers (an Object selection made with a click, a brushed area) with a content-aware fill",
+                    ))
+                    .clicked()
+                {
+                    let _ = app.run("spot.fromMask", json!({"mask": mid, "mode": "fill"}));
+                }
+                if text_button(ui, "spotFromMaskGenerate", crate::i18n::tr("Generate into Selected Mask"), false).clicked() {
+                    let _ = app.run("spot.fromMask", json!({"mask": mid, "mode": "generate"}));
+                }
+            });
+        });
+    }
 
     // --- Dedicated Selected Spot Section ---
     if let Some((i, sp)) = sel {
