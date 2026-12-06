@@ -2766,6 +2766,8 @@ mod tests_fuji;
 #[cfg(test)]
 mod tests_genfill;
 #[cfg(test)]
+mod tests_remove_sel;
+#[cfg(test)]
 mod tests_history_cursor;
 #[cfg(test)]
 mod tests_history_groups;
