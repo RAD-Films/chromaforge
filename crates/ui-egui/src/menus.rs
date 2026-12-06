@@ -1658,6 +1658,8 @@ pub fn run_ui_command(app: &mut LccApp, id: &str, p: &Value) -> Option<Result<Va
                 app.ui.mask_overlay_auto = auto;
                 if !auto {
                     app.ui.mask_peek_until = None;
+                } else {
+                    app.ui.mask_overlay_hidden = false;
                 }
             }
             // O always turns off whatever overlay shows, All Mask Overlays included: one key to know
@@ -1665,6 +1667,8 @@ pub fn run_ui_command(app: &mut LccApp, id: &str, p: &Value) -> Option<Result<Va
             if let Some(show) = p.get("show").and_then(Value::as_bool).or(toggle) {
                 app.ui.mask_overlay = show;
                 app.ui.mask_overlay_pinned = show;
+                // (an O that turns it off is a choice the automatic rule respects; turning it on ends the choice)
+                app.ui.mask_overlay_hidden = !show;
                 // an explicit O / checkbox overrides a picked mask's peek (issue #1109)
                 app.ui.mask_peek_until = None;
                 if !show {
@@ -1732,7 +1736,7 @@ pub fn run_ui_command(app: &mut LccApp, id: &str, p: &Value) -> Option<Result<Va
             let on = p.get("on").and_then(Value::as_bool).unwrap_or(!app.ui.brush_erase);
             if on && app.ui.tool != "brush" {
                 // erasing needs the brush: pick it up on the selected mask
-                if let Err(e) = app.run("tool.brush", json!({})) {
+                if let Err(e) = app.run("tool.brush", json!({"selected": true})) {
                     return Some(Err(e));
                 }
             }
@@ -1761,6 +1765,7 @@ pub fn run_ui_command(app: &mut LccApp, id: &str, p: &Value) -> Option<Result<Va
         }
         "view.maskOverlayAuto" => {
             app.ui.mask_overlay_auto = p.get("auto").and_then(Value::as_bool).unwrap_or(!app.ui.mask_overlay_auto);
+            app.ui.mask_overlay_hidden = false;
             Ok(json!({"auto": app.ui.mask_overlay_auto}))
         }
         "view.maskUnselectedPins" => {
@@ -1781,9 +1786,12 @@ pub fn run_ui_command(app: &mut LccApp, id: &str, p: &Value) -> Option<Result<Va
             Ok(json!({"mode": mode.name()}))
         }
         "view.visualizeSpots" => {
-            // like Lightroom's A: opens the Remove tool with the view on, or toggles it there
+            // opens the Remove tool with the view on, or toggles it there; with the view on anywhere else it
+            // turns it off (it is a view of the Remove tool, never one the user is stuck in)
             if app.ui.right == RightPanel::Remove {
                 app.ui.visualize_spots = !app.ui.visualize_spots;
+            } else if app.ui.visualize_spots {
+                app.ui.visualize_spots = false;
             } else {
                 app.ui.right = RightPanel::Remove;
                 app.ui.visualize_spots = true;
@@ -2050,14 +2058,24 @@ pub fn run_ui_command(app: &mut LccApp, id: &str, p: &Value) -> Option<Result<Va
                         crate::panels::masking::disarm(app);
                         return Some(Ok(json!({"disarmed": "brush"})));
                     }
+                    // A mask that only came selected with the photo (landed on, or carried from the photo before) is
+                    // not one the brush was asked to paint into: the key arms a new mask, as a tile does. `selected`
+                    // ({selected: true}) keeps the selection, for what picks the brush up on purpose (Erase).
+                    let came_with_photo = p.get("selected").and_then(Value::as_bool) != Some(true)
+                        && p.get("op").is_none()
+                        && app.ui.tool != "brush"
+                        && app
+                            .mask_landing
+                            .auto
+                            .is_some_and(|(photo, m)| app.session.active().map(|id| id.0) == Some(photo) && app.session.active_mask == Some(m));
                     // A new mask is armed: the first stroke makes it. Add/Subtract are selection
                     // operations, not the brush's Erase mode: paint positively into a new component.
-                    if p.get("new").and_then(Value::as_bool) == Some(true) {
+                    if p.get("new").and_then(Value::as_bool) == Some(true) || came_with_photo {
                         if let Err(e) = crate::panels::masking::arm_new(app, "brush") {
                             return Some(Err(e));
                         }
                         app.ui.brush_erase = false;
-                        app.ui.mask_overlay = true;
+                        app.ui.mask_overlay = app.overlay_may_show();
                         return Some(Ok(json!({"armed": "brush"})));
                     }
                     if let Some(op) = p.get("op") {
@@ -2065,7 +2083,7 @@ pub fn run_ui_command(app: &mut LccApp, id: &str, p: &Value) -> Option<Result<Va
                             return Some(Err(e));
                         }
                         app.ui.brush_erase = false;
-                        app.ui.mask_overlay = true;
+                        app.ui.mask_overlay = app.overlay_may_show();
                         if let Some(d) = app.session.active().and_then(|id| app.session.develop_of(id))
                             && let Some(m) = d.masks.iter().find(|m| Some(m.id) == app.session.active_mask)
                         {

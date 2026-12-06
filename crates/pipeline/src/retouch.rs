@@ -16,7 +16,8 @@ use lcc_geom::Point;
 use lcc_raster::{Plane, Rgb32f, par_rows};
 
 use crate::geometry::Frame;
-use crate::masks::SegGrid;
+use crate::local::log_lum;
+use crate::masks::{SegGrid, refine_seg_logits};
 use crate::skin::{fast_exp2, shifted, to_lab};
 
 /// Pixels with less coverage than this are left alone.
@@ -89,7 +90,7 @@ pub fn apply(img: &mut Rgb32f, s: &DevelopSettings, frame: &Frame, ppl: f64) {
     let r = s.retouch;
     for (req, seg) in parts(s) {
         let Some(grid) = SegGrid::new(seg) else { continue };
-        let Some((x0, y0, cover)) = coverage(&grid, frame, w, h) else { continue };
+        let Some((x0, y0, cover)) = coverage(&grid, frame, img, w, h) else { continue };
         let cw = cover.width;
         let end = y0.saturating_add(cover.height).min(h).saturating_mul(w);
         let Some(rows) = img.data.get_mut(y0.saturating_mul(w)..end) else { continue };
@@ -113,8 +114,9 @@ pub fn apply(img: &mut Rgb32f, s: &DevelopSettings, frame: &Frame, ppl: f64) {
 
 /// The coverage of `grid` over the output pixels it touches: the box's top-left corner and the
 /// coverage there (`None` when it covers nothing of the output).
-fn coverage(grid: &SegGrid, frame: &Frame, w: usize, h: usize) -> Option<(usize, usize, Plane)> {
-    let b = grid.bounds_above(MIN_LOGIT)?;
+pub(crate) fn coverage(grid: &SegGrid, frame: &Frame, img: &Rgb32f, w: usize, h: usize) -> Option<(usize, usize, Plane)> {
+    // (grown by the edge refinement's window: the contour may move out to the photo's edge there)
+    let b = grid.bounds_above_padded(MIN_LOGIT, 2.0)?;
     let to_out = frame.norm_to_out(w, h);
     let corners = [Point::new(b[0], b[1]), Point::new(b[2], b[1]), Point::new(b[0], b[3]), Point::new(b[2], b[3])].map(|c| to_out.apply(c));
     let (bx0, bx1) = corners.iter().fold((f64::MAX, f64::MIN), |(lo, hi), c| (lo.min(c.x), hi.max(c.x)));
@@ -134,8 +136,19 @@ fn coverage(grid: &SegGrid, frame: &Frame, w: usize, h: usize) -> Option<(usize,
         let (dx, dy) = (p1.x - p0.x, p1.y - p0.y);
         for (x, v) in row.iter_mut().enumerate() {
             let n = Point::new(p0.x + dx * x as f64, p0.y + dy * x as f64);
-            *v = if grid.contains(n) { 1.0 / (1.0 + fast_exp2(-grid.logit(n) * std::f32::consts::LOG2_E)) } else { 0.0 };
+            *v = if grid.contains(n) { grid.logit(n) } else { -16.0 };
         }
     });
+    // the model's grid is much coarser than the output: its logits follow the photo's edges (the
+    // tooth's, not the grid's cells) as an AI mask's do, then the sigmoid makes the coverage
+    let mut guide = Plane::new(mw, mh);
+    for y in 0..mh {
+        let Some(row) = img.data.get((y0 + y) * w + x0..(y0 + y) * w + x1) else { continue };
+        for (g, px) in guide.data[y * mw..(y + 1) * mw].iter_mut().zip(row) {
+            *g = log_lum(*px);
+        }
+    }
+    refine_seg_logits(grid, frame, w, &guide, &mut cover);
+    cover.map_in_place(|l| 1.0 / (1.0 + fast_exp2(-l * std::f32::consts::LOG2_E)));
     Some((x0, y0, cover))
 }

@@ -1386,6 +1386,9 @@ pub struct UiState {
     /// Automatically toggle mask overlay while adjusting or editing.
     #[serde(default = "yes")]
     pub mask_overlay_auto: bool,
+    /// O turned the overlay off while the automatic rule was on: it stays off (no stroke or new mask brings it
+    /// back) until O, the checkbox or the automatic rule is turned on again.
+    pub mask_overlay_hidden: bool,
     /// When the Remove tool's spot pins and the mask pins show (Shift+H cycles). Mask pins also
     /// need [`mask_pins`](Self::mask_pins).
     pub tool_overlay: ToolOverlay,
@@ -1568,6 +1571,9 @@ pub struct UiState {
     /// The develop control whose slider is being dragged (geometry sliders show a grid).
     #[serde(skip)]
     pub dragging_control: Option<String>,
+    /// Frames a dragged control's interaction has stayed open with no pointer button down (a drag whose end the
+    /// window never saw: see [`LccApp::end_lost_drag`]).
+    pub drag_idle_frames: u8,
     pub search: String,
     /// Search box uses natural-language (semantic) search (`library.filter {"semantic": …}`) instead of text match.
     #[serde(skip)]
@@ -2576,6 +2582,7 @@ impl Default for UiState {
             mask_pins: true,
             mask_unselected_pins: true,
             mask_overlay_auto: true,
+            mask_overlay_hidden: false,
             tool_overlay: ToolOverlay::Auto,
             mask_overlay_all: false,
             crop_overlay: CropOverlay::Thirds,
@@ -2612,6 +2619,7 @@ impl Default for UiState {
             person_assign_focus: false,
             hidden_locations: Vec::new(),
             dragging_control: None,
+            drag_idle_frames: 0,
             external_edits: Vec::new(),
             was_focused: true,
             auto_import_at: 0.0,

@@ -1550,6 +1550,8 @@ pub fn show(app: &mut LccApp, ui: &mut egui::Ui) {
     let as_shot = lcc_engine::import::looks_as_shot(&photo);
     let truthful = |t: &&crate::render::Tex| as_shot || t.quick != Some(lcc_engine::media::QuickSource::Embedded);
     let drawn = std::cell::Cell::new(None);
+    // this photo had a picture on the loupe in the last frame (before this frame's edit, if any)
+    let shown_before = app.loupe_shown.is_some_and(|(p, s)| p == id && !matches!(s, "none" | "hover" | "hdr"));
     let draw = |slot: Slot, r: Rect, clip: Rect| -> &'static str {
         // (headless screenshots: the HDR texture is GPU-only, so they show the 8-bit render)
         let hdr = match slot {
@@ -1579,7 +1581,9 @@ pub fn show(app: &mut LccApp, ui: &mut egui::Ui) {
             // a picture with another look (the as-shot preview of a photo with a preset since)
             // never stands in; the view's own render is always shown while the next one is made
             // (an edit in progress: a brush stroke, a curve)
-            if !own && !have.look.close_to(&want.look) {
+            // (the one exception: the as-shot picture on screen a frame ago, for the photo's first
+            // edit; the first render of an edit takes a while and the loupe is never black meanwhile)
+            if !own && !have.look.close_to(&want.look) && !(shown_before && have.look.close_to_after_first_edit(&want.look)) {
                 return None;
             }
             // another warp (an Optics drag) can't be mapped: the view's own render is drawn as it is
@@ -3235,7 +3239,7 @@ pub(crate) fn view_overlay(app: &LccApp, d: &DevelopSettings, alt_held: bool) ->
             opacity: app.ui.mask_overlay_opacity.clamp(0.0, 100.0).round() as u8,
         };
     }
-    if shown && app.ui.right == RightPanel::Remove && app.ui.visualize_spots {
+    if shown && app.ui.right == RightPanel::Remove && app.ui.module == crate::module::ModuleId::Develop && app.ui.visualize_spots {
         return Overlay::Spots(app.ui.spots_threshold.clamp(0.0, 100.0).round() as u8);
     }
     let edit = app.ui.right == RightPanel::Edit;
@@ -4620,6 +4624,7 @@ fn mask_overlay(app: &mut LccApp, ui: &mut egui::Ui, resp: &egui::Response, map:
     // and the tool then picks or selects there as usual
     if let Some((_, kind)) = app.ui.mask_new.clone().filter(|(_, k)| (k == "colorRange" || k == "object") && app.ui.tool == *k)
         && (resp.clicked() || resp.drag_started())
+        && press_on_photo(ui, resp, map)
     {
         match app.run_typed("mask.add", json!({"kind": kind})) {
             Ok(_) => {
@@ -4668,6 +4673,7 @@ fn mask_overlay(app: &mut LccApp, ui: &mut egui::Ui, resp: &egui::Response, map:
         }
         if resp.clicked()
             && let Some(q) = resp.interact_pointer_pos()
+            && (map.rect.contains(q) || other_pin_at(&grips, app.session.active_mask, q).is_some())
         {
             if let Some(mid) = other_pin_at(&grips, app.session.active_mask, q) {
                 let _ = app.run("mask.select", json!({"id": mid}));
@@ -4694,8 +4700,16 @@ fn mask_overlay(app: &mut LccApp, ui: &mut egui::Ui, resp: &egui::Response, map:
         }
         return;
     }
+    // A press that starts on a mask's pin grabs the pin: it never starts a stroke, and the drag moves the mask (below,
+    // with the other grips). The pin is looked for at where the press began; a drag already moving a mask goes on.
+    let on_pin = matches!(app.gesture, Some(Gesture::MaskHandle { .. }))
+        || ((resp.drag_started() || resp.clicked())
+            && ui
+                .input(|i| i.pointer.press_origin())
+                .or(resp.interact_pointer_pos())
+                .is_some_and(|q| grips.iter().any(|g| g.2 == 0 && g.3.distance(q) < 10.0)));
     // brush tool
-    if app.ui.tool == "brush" {
+    if app.ui.tool == "brush" && !on_pin {
         // ⌥ / Alt switches painting and erasing, read every frame; the panel and the [ / ] keys
         // follow it to the eraser's own settings
         app.ui.brush_alt = ui.input(|i| i.modifiers.alt);
@@ -4741,6 +4755,9 @@ fn mask_overlay(app: &mut LccApp, ui: &mut egui::Ui, resp: &egui::Response, map:
                 // another mask or photo (`LccApp::cancel_brush_gesture`) paints nothing more until
                 // the button is let go
                 _ if !(resp.drag_started() || resp.clicked()) => {}
+                // a press beside the photo (the grey around it) starts no stroke; one that starts on
+                // the photo may run off its edge
+                _ if !press_on_photo(ui, resp, map) => {}
                 _ => {
                     let mut pressure = Vec::new();
                     record_pressure(&mut pressure, 0, force);
@@ -4752,13 +4769,17 @@ fn mask_overlay(app: &mut LccApp, ui: &mut egui::Ui, resp: &egui::Response, map:
         // stroke's dab spacing, feather and flow (issue #517)
         // a mask with settings and Auto Mask off shows the stroke's effect while it is painted (the
         // stroke goes to the mask live); the red stroke is for a mask without settings, or with the
-        // overlay on
+        // overlay on. A tool armed for a new mask counts as one with settings when the new mask will
+        // start with some (dialed in or a mask effect applied before the first stroke): the first
+        // live send makes the mask, and the rest of the stroke goes into it
         let target = if app.ui.mask_new.is_some() { None } else { d.masks.iter().find(|m| Some(m.id) == active) };
-        let live = !app.ui.brush_auto_mask && target.is_some_and(mask_has_settings);
+        let new_with_settings = app.ui.mask_new.is_some() && app.session.mask_next != lcc_develop::LocalAdjustments::default();
+        let live = !app.ui.brush_auto_mask && (new_with_settings || target.is_some_and(mask_has_settings));
+        // (sent from the press on: the stroke never shows in the overlay colour first)
         if live
             && resp.dragged()
             && let Some(Gesture::Brush { points, pressure, erase, sent }) = &app.gesture
-            && points.len() > 1
+            && !points.is_empty()
         {
             let (points, pressure, erase, sent) = (points.clone(), pressure.clone(), erase.clone(), *sent);
             if sent == 0 {
@@ -4770,9 +4791,18 @@ fn mask_overlay(app: &mut LccApp, ui: &mut egui::Ui, resp: &egui::Response, map:
                 && let Some(Gesture::Brush { sent, .. }) = &mut app.gesture
             {
                 *sent = n;
+                // the first send of a tool armed for a new mask made it: the rest goes into it
+                if app.ui.mask_new.take().is_some() {
+                    app.ui.active_mask_component = Some(0);
+                }
             }
         }
-        if let Some(Gesture::Brush { points, pressure, sent: 0, .. }) = &app.gesture {
+        // the stroke is drawn in the overlay's colour only while the overlay is on: with it off the stroke shows
+        // nothing of its own (a mask with settings shows its effect, sent live)
+        if !live
+            && app.ui.mask_overlay
+            && let Some(Gesture::Brush { points, pressure, sent: 0, .. }) = &app.gesture
+        {
             let screen: Vec<Pos2> = {
                 let mmap = map.for_mask_id(d, active);
                 points.iter().map(|q| mmap.screen(*q)).collect()
@@ -4941,6 +4971,12 @@ fn mask_overlay(app: &mut LccApp, ui: &mut egui::Ui, resp: &egui::Response, map:
     }
 }
 
+/// Whether the press of `resp`'s click or drag was on the photo, not on the grey around it: a mask
+/// tool starts nothing there.
+fn press_on_photo(ui: &egui::Ui, resp: &egui::Response, map: &CanvasMap) -> bool {
+    ui.input(|i| i.pointer.press_origin()).or(resp.interact_pointer_pos()).is_some_and(|q| map.rect.contains(q))
+}
+
 /// The erasing brush's centre: a minus (dark under light, so it reads on any photo).
 fn brush_minus(p: &egui::Painter, c: Pos2) {
     for (w, col) in [(3.5, Color32::from_black_alpha(140)), (1.5, Color32::WHITE)] {
@@ -4966,6 +5002,11 @@ fn draw_new_gradient(app: &mut LccApp, ui: &egui::Ui, resp: &egui::Response, map
     }
     let kind = app.ui.tool.clone();
     let mmap = map.for_mask_id(d, None);
+    // a click or a Radial's drag beside the photo makes no mask (a Linear may be dragged in from
+    // beside the photo, its start off the edge)
+    if (resp.clicked() || (resp.drag_started() && kind != "linear")) && !press_on_photo(ui, resp, map) {
+        return;
+    }
     if resp.clicked()
         && app.ui.mask_drawing.is_none()
         && let Some(q) = resp.interact_pointer_pos()
@@ -5276,11 +5317,12 @@ fn frame_long_norm(map: &CanvasMap) -> (f64, f64) {
 }
 
 /// Auto's condition for the Tool Overlay (Shift+H): the pointer is over the photo, or a pin is
-/// being dragged.
+/// being dragged, or (Remove) the Size or Feather slider that shapes the spots' outlines is being dragged. The
+/// pointer on the rest of the Remove panel hides them, so the result of a setting can be judged.
 fn pins_live(app: &LccApp, resp: &egui::Response, map: &CanvasMap) -> bool {
     let hover_pos = resp.hover_pos().or_else(|| resp.ctx.input(|i| i.pointer.hover_pos()));
     hover_pos.is_some_and(|q| map.rect.contains(q))
-        || (app.ui.right == RightPanel::Remove && hover_pos.is_some_and(|q| app.right_panel_rect.is_some_and(|r| r.contains(q))))
+        || (app.ui.right == RightPanel::Remove && app.ui.dragging_control.as_deref().is_some_and(|c| matches!(c, "ui.removeSize" | "ui.removeFeather")))
         || matches!(app.gesture, Some(Gesture::SpotMove { .. } | Gesture::MaskHandle { .. }))
         // a handle moved with the keyboard stays shown while it has the focus
         || crate::canvas_keys::has_focus(&resp.ctx)
