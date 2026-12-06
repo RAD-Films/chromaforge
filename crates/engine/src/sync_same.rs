@@ -5,9 +5,13 @@
 //!
 //! A typed or dragged Temp or Tint is set on each photo's own scale: a raw edited in Kelvin gets
 //! the same Kelvin (an old relative-scale value converted first, never read as Kelvin), and only
-//! the slider that moved changes (a Temp move keeps each photo's own tint). A photo on another
-//! scale than the active one (a JPEG next to a raw) has no "same" number and moves by as much as
-//! the active photo instead.
+//! the slider that moved changes (a Temp move keeps each photo's own tint). Every raw gets the
+//! active photo's number, whichever scale each one's facts say it is on: a selection of hundreds
+//! reads most photos' scale from their headers and the active photo's from its decoder, and a
+//! disagreement between the two must never turn "the same value" into "the same move" (the
+//! selection then spread over a few hundred Kelvin). Only a photo that is not a raw, or an active
+//! photo that is not (a JPEG next to raws), has no "same" number and moves by as much as the
+//! active photo instead.
 
 use std::collections::HashMap;
 
@@ -71,7 +75,8 @@ pub(crate) fn synced_wb(
             let (ot, oti) = effective_wb(oinfo, own);
             let (at0, ati0) = effective_wb(ainfo, old);
             let (at, ati) = effective_wb(ainfo, new);
-            let same_scale = kelvin(ainfo) == kelvin(oinfo);
+            // (two raws: the same number, on whichever scale the photo is read; see the module notes)
+            let same_scale = (ainfo.raw && oinfo.raw) || kelvin(ainfo) == kelvin(oinfo);
             // only what moved: a Temp move leaves each photo's own tint
             let pick = |own: f64, was: f64, now: f64| {
                 if (now - was).abs() < 1e-9 {
