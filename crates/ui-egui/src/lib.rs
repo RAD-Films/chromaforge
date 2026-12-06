@@ -11,6 +11,7 @@ pub mod advanced_search;
 pub mod album_picker;
 pub mod book;
 pub mod brush_live;
+pub(crate) mod overlay_rule;
 pub mod button;
 pub mod camera_roll;
 pub mod canvas_keys;
@@ -343,6 +344,8 @@ mod tests_mask_effects;
 mod tests_mask_landing;
 #[cfg(test)]
 mod tests_mask_menus;
+#[cfg(test)]
+mod tests_mask_overlay_rule;
 #[cfg(test)]
 mod tests_mask_pins;
 #[cfg(test)]
@@ -1157,30 +1160,6 @@ impl LccApp {
             .is_some_and(|d| d.masks.iter().any(|m| m.id == id && panels::detail::mask_has_settings(m)))
     }
 
-    /// Whether a brush stroke or a tool just armed may leave the mask overlay on: only while it is
-    /// pinned (O), or automatic and the mask has nothing to judge yet. A selected mask with settings,
-    /// or a new one that will start with the next-mask settings, is judged by its effect, so nothing
-    /// forces its overlay on.
-    pub(crate) fn overlay_may_show(&self) -> bool {
-        let judged = match self.session.active_mask {
-            Some(_) => self.active_mask_has_settings(),
-            None => self.session.mask_next != lcc_develop::LocalAdjustments::default(),
-        };
-        self.ui.mask_overlay_pinned || (self.ui.mask_overlay_auto && !judged && !self.ui.mask_overlay_hidden)
-    }
-
-    /// A mask was just picked (created, duplicated, selected, an AI click): with the overlay on
-    /// automatic it shows by itself while the mask has nothing to judge yet; one with settings
-    /// arms a short peek of its overlay instead ([`MASK_SELECT_PEEK_MS`], issue #1109), so the
-    /// user still sees which mask the program has selected before judging by its effect takes
-    /// over again. Never latches the overlay on: `mask_overlay` keeps the rule it had.
-    fn mask_pick_overlay(&mut self) {
-        let has_settings = self.active_mask_has_settings();
-        self.ui.mask_peek_until = (self.ui.mask_overlay_auto && !self.ui.mask_overlay_hidden && !self.ui.mask_overlay_pinned && has_settings)
-            .then(|| std::time::Instant::now() + std::time::Duration::from_millis(MASK_SELECT_PEEK_MS));
-        self.ui.mask_overlay = self.ui.mask_overlay_pinned || (self.ui.mask_overlay_auto && !has_settings && !self.ui.mask_overlay_hidden);
-    }
-
     /// How panel sliders are laid out: always pills in the Modern layout, else as Settings say.
     pub(crate) fn slider_layout(&self) -> theme::SliderLayout {
         if self.ui.modern.enabled {
@@ -1589,31 +1568,21 @@ impl LccApp {
                 self.ui.tool.clear();
             }
         }
-        if r.is_ok() && id == "mask.brushStroke" && self.ui.mask_overlay_auto && self.overlay_may_show() {
-            // a released stroke leaves what the mask now covers on show, so the painted area can be judged
-            // (#1042); the next mask slider hides it again (`mask.adjust` below). A mask with settings is
-            // judged by its effect instead: the stroke never switches its overlay on
-            self.ui.mask_overlay = true;
-        }
-        if r.is_ok() && id == "mask.adjust" {
+        if r.is_ok() && id == "mask.adjust" && self.ui.mask_overlay_auto {
             // Judge local adjustments on the photo: while a slider is at work nothing covers it, not even
-            // an overlay switched on with O (it comes back when the slider rests); one that showed by
-            // itself goes, as the mask now has settings (upstream PR 2920's overlay rule).
-            if self.ui.mask_overlay_auto {
-                self.ui.mask_adjusting_until = Some(std::time::Instant::now() + std::time::Duration::from_millis(MASK_ADJUST_HIDE_MS));
-            }
-            self.ui.mask_overlay = self.ui.mask_overlay_pinned;
+            // an overlay switched on with O (it comes back when the slider rests)
+            self.ui.mask_adjusting_until = Some(std::time::Instant::now() + std::time::Duration::from_millis(MASK_ADJUST_HIDE_MS));
         }
         if r.is_ok() && (matches!(id, "mask.add" | "mask.addComponent" | "mask.duplicate") || (id == "mask.select" && params.get("id").is_some_and(|v| !v.is_null()))) {
             // a mask picked or made on purpose is no longer one the photo came with
             self.mask_landing.auto = None;
         }
         if r.is_ok() && matches!(id, "mask.add" | "mask.addComponent" | "mask.duplicate" | "mask.select") {
-            // A new or picked mask shows its overlay by itself while it has no settings; one with
-            // settings is judged by its effect (O, the eye or hovering its row shows the overlay),
-            // but still peeks it for a moment so the user sees which mask is on (issue #1109).
+            // A picked mask with settings peeks its overlay for a moment so the user sees which mask is on (#1109)
             self.mask_pick_overlay();
         }
+        // whatever the command changed, the overlay is settled in one place (`overlay_rule`)
+        self.sync_overlay();
         if r.is_ok() {
             // These commands finish synchronously, so their completion would otherwise
             // be invisible once the activity stack is gone. Never show success on error.
@@ -2574,6 +2543,7 @@ impl LccApp {
         eye_strip::reject_pump(self);
         self.faces_detect_pump();
         panels::masking::put_tools_away(self);
+        self.sync_overlay();
         self.end_lost_drag(ctx);
         // the crop tool's remembered "free" decides whether Constrain Crop's first fit locks the crop
         self.session.crop_default_free = self.ui.crop_default_aspect == Some(serde_json::json!("free"));
