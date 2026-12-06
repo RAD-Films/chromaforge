@@ -11,7 +11,6 @@ pub mod advanced_search;
 pub mod album_picker;
 pub mod book;
 pub mod brush_live;
-pub(crate) mod overlay_rule;
 pub mod button;
 pub mod camera_roll;
 pub mod canvas_keys;
@@ -25,6 +24,7 @@ pub mod color_readout;
 mod command_error;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod comments_ui;
+pub(crate) mod overlay_rule;
 /// Review Comments needs the publish services, which the browser build doesn't have.
 #[cfg(target_arch = "wasm32")]
 pub mod comments_ui {
@@ -1578,7 +1578,10 @@ impl LccApp {
             // an overlay switched on with O (it comes back when the slider rests)
             self.ui.mask_adjusting_until = Some(std::time::Instant::now() + std::time::Duration::from_millis(MASK_ADJUST_HIDE_MS));
         }
-        if r.is_ok() && (matches!(id, "mask.add" | "mask.addComponent" | "mask.duplicate") || (id == "mask.select" && params.get("id").is_some_and(|v| !v.is_null()))) {
+        if r.is_ok()
+            && (matches!(id, "mask.add" | "mask.addComponent" | "mask.duplicate")
+                || (id == "mask.select" && params.get("id").is_some_and(|v| !v.is_null())))
+        {
             // a mask picked or made on purpose is no longer one the photo came with
             self.mask_landing.auto = None;
         }
