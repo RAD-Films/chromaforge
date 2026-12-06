@@ -3315,7 +3315,7 @@ fn the_brush_key_on_a_photo_with_a_gradient_arms_a_new_mask_and_leaves_the_gradi
         h.step();
         let before = develop(&h).masks.clone();
         assert_eq!(before.len(), 1, "{what}");
-        assert_eq!(h.app.session.active_mask, Some(before[0].id), "{what}: the gradient is selected on arrival");
+        assert_eq!(h.app.session.active_mask, None, "{what}: nothing is selected on arrival");
         exec(&mut h, "tool.brush", json!({}));
         h.step();
         assert_eq!(h.app.session.active_mask, None, "{what}: no old mask is selected, so no handles or guide lines");
