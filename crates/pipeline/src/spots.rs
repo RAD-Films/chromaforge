@@ -738,7 +738,9 @@ pub fn apply_skipping(img: &mut Rgb32f, spots: &[Spot], frame: &Frame, ppl: f64,
             if cancelled_fills().contains(&key) {
                 continue;
             }
-            let cached = fills().get(key).or_else(|| {
+            // the memory lock is released before the disk is read (a held guard would deadlock the put)
+            let in_memory = fills().get(key);
+            let cached = in_memory.or_else(|| {
                 let v = std::sync::Arc::new(fill_from_disk(key, bw * bh)?);
                 fills().put(key, v.clone());
                 Some(v)
