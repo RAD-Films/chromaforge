@@ -38,7 +38,7 @@ pub mod filters;
 mod focus;
 pub mod folder_metadata;
 pub mod folders;
-mod genfill;
+pub(crate) mod genfill;
 pub mod geocode;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod immich;
