@@ -3202,7 +3202,7 @@ mod loupe_info_tests {
 
 #[cfg(test)]
 mod toast_tests {
-    use super::{MAX_TOASTS, UiState};
+    use super::{MAX_TOASTS, UiState, plain_toast_text};
 
     /// A refused command reaches the user as its reason, never as the command's name and parameters.
     #[test]
