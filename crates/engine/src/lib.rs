@@ -334,6 +334,10 @@ pub struct Session {
     /// Auto Sync: edits to the active photo also change the other selected photos (the settings
     /// that changed, nothing else).
     pub auto_sync: bool,
+    /// How many edits Auto Sync has carried to the other selected photos outside a slider drag (a
+    /// click on a slider track, a typed value, a key step). A frontend that sees it change knows the
+    /// other photos' pictures are out of date and waits for the edits to pause before rendering them.
+    pub synced_edits: u64,
     /// The values Auto (`develop.auto`) last set on each photo this session: while a photo's tone
     /// sliders still hold them, Auto is shown as applied ([`Session::auto_is_current`]). Not saved.
     pub auto_applied: std::collections::HashMap<PhotoId, [f64; 8]>,
@@ -791,6 +795,7 @@ impl Session {
             auto_applied: Default::default(),
             catalog: Catalog::new(),
             source: LibrarySource::All,
+            synced_edits: 0,
             source_history: Default::default(),
             filter: Filter::default(),
             shelved_filter: None,
@@ -1706,7 +1711,11 @@ impl Session {
         self.commit(label, op)?;
         // AI masks Auto Sync carried over are computed on each photo from its own pixels
         for x in compute {
+        let carried = ops.len() > 1;
             let _ = if self.segmenter.background { self.compute_masks_later(x, false).map(|_| ()) } else { self.compute_masks(x, false).map(|_| ()) };
+        }
+        if carried {
+            self.synced_edits = self.synced_edits.wrapping_add(1);
         }
         Ok(())
     }
