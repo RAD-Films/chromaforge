@@ -29,6 +29,7 @@ fn fast_edits_keep_at_most_two_renders_of_the_loupe_and_drop_the_ones_in_between
     h.settle(T);
     open_photo(&mut h);
     let done = h.app.renderer.completed;
+    let log_from = h.app.renderer.completed_log.len();
     const EDITS: usize = 60;
     for i in 0..EDITS {
         h.app.run("develop.set", json!({"control": "light.exposure", "value": (i % 20) as f64 / 10.0 - 1.0})).unwrap();
@@ -40,7 +41,16 @@ fn fast_edits_keep_at_most_two_renders_of_the_loupe_and_drop_the_ones_in_between
     }
     h.settle(T);
     let rendered = h.app.renderer.completed - done;
-    assert!(rendered < EDITS as u64, "{rendered} renders for {EDITS} edits: the superseded ones should have been dropped");
+    // the loupe's own renders are the ones the edits could pile up; the rest (the thumbnails of the neighbouring photos, which
+    // the loupe makes ahead) is one render of each photo at its key, never a repeat
+    let log = &h.app.renderer.completed_log[log_from..];
+    let loupe = log.iter().filter(|(s, ..)| matches!(s, Slot::Main | Slot::Window(..))).count();
+    assert!(loupe < EDITS, "{loupe} loupe renders for {EDITS} edits: the superseded ones should have been dropped ({rendered} renders in all: {log:?})");
+    let mut others: Vec<_> = log.iter().filter(|(s, ..)| !matches!(s, Slot::Main | Slot::Window(..))).map(|(s, p, k)| format!("{s:?} {p:?} {k}")).collect();
+    let all = others.len();
+    others.sort();
+    others.dedup();
+    assert_eq!(others.len(), all, "no photo is rendered twice at the same key: {log:?}");
     // what is shown is the last edit
     let key = h.app.renderer.textures.get(&Slot::Main).map(|t| t.key);
     assert_eq!(h.app.renderer.wanted(Slot::Main), key);

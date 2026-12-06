@@ -516,6 +516,9 @@ pub struct Renderer {
     pub last_main_ms: f64,
     /// Jobs finished since start (for inspect/perf).
     pub completed: u64,
+    /// Every finished job since start, in order: its slot, photo and job key (tests check that nothing renders twice).
+    #[cfg(test)]
+    pub(crate) completed_log: Vec<(Slot, PhotoId, u64)>,
     /// Loupe ([`Slot::Main`]) renders asked for since start (a kept view shown again is none).
     pub main_requested: u64,
     /// Finished jobs thrown away because a newer request for their slot had replaced them.
@@ -736,6 +739,8 @@ impl Renderer {
             hdr_view_ms: HashMap::new(),
             last_main_ms: 0.0,
             completed: 0,
+            #[cfg(test)]
+            completed_log: Vec::new(),
             main_requested: 0,
             discarded: 0,
             keep_pixels: false,
@@ -2101,6 +2106,8 @@ impl Renderer {
                 self.big_upload_frame = Some(self.frame);
             }
             self.completed += 1;
+            #[cfg(test)]
+            self.completed_log.push((slot, r.photo, r.key));
             let main_draft = slot == Slot::Main && self.main_drafts.remove(&r.request_id);
             // made for another display profile than the one in use: obsolete
             if r.display.is_some_and(|id| Some(id) != self.display_id()) {
