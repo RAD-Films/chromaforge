@@ -289,7 +289,9 @@ fn a_thumbnail_on_screen_holds_background_work_until_the_larger_picture_is_in() 
     let delay = Arc::new(AtomicU64::new(SLOW_MS));
     // (the raw decodes slowly: no render overtakes the thumbnail)
     let mut h = browsed(3, delay, Profile::BodyDefault);
-    // its thumbnail first (the Import tab's grid and the filmstrip make them before the loupe opens)
+    // its thumbnail first (the Import tab's grid and the filmstrip make them before the loupe opens). The app starts
+    // in the loupe, whose own render would be made beside the thumbnail: the grid for now
+    h.app.ui.view = crate::state::ViewMode::SquareGrid;
     exec(&mut h, "library.select", json!({"ids": [1]}));
     let t0 = Instant::now();
     while h.app.renderer.thumb(PhotoId(1)).is_none() && t0.elapsed() < T {
@@ -302,11 +304,13 @@ fn a_thumbnail_on_screen_holds_background_work_until_the_larger_picture_is_in() 
     // larger picture is a render that takes a while)
     h.app.session.media.rendered.clear();
     h.app.session.media.clear_sources();
+    // (nor a render the loupe asked for before the grid was up)
+    h.app.renderer.forget(Slot::Main);
     let r = h.request("ui.set", json!({"view": "detail"}), T);
     assert_eq!(r["ok"], true, "{r}");
     // the thumbnail up in the loupe, its larger picture still coming
     let thumb_up = |h: &Headless| shown(h, 1) == Some("thumb") && h.app.renderer.is_pending(Slot::Preview);
-    assert!(frames(&mut h, T, |_| {}, thumb_up), "the thumbnail first: {:?}", h.app.loupe_shown);
+    assert!(frames(&mut h, T, |_| {}, thumb_up), "the thumbnail first: {:?}, waiting for {:?}", h.app.loupe_shown, h.app.renderer.pending_slots());
     // (whatever held it back so far: from here, the loupe alone)
     h.app.pictures_missing_pass = None;
     let mut held = false;
