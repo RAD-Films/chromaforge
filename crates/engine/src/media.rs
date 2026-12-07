@@ -3460,33 +3460,6 @@ mod thumbnail_hash_tests {
         assert_eq!(reads.load(std::sync::atomic::Ordering::SeqCst), 0, "the camera JPEG is never read for a view");
     }
 
-    /// Upstream #4389 (issue #4255): a raw imported before Remove Hot Pixels existed has the box off, one
-    /// imported since has it on: either way it has the look it was imported with (what its face tiles may cut from
-    /// the camera JPEG for), and an edit has not.
-    #[test]
-    fn remove_hot_pixels_on_or_off_keeps_the_import_look() {
-        let mut s = crate::Session::new();
-        s.media.preview_loader =
-            Some(Arc::new(|_: &str, edge: usize| Some(Rgba8 { width: edge.min(64), height: 2, data: vec![[9, 8, 7, 255]; edge.min(64) * 2] })));
-        let mut raw = Photo::new(PhotoId(1), Source::File { path: "a.arw".into() }, "a.arw", "ARW", 6000, 4000, "2026-10-01");
-        raw.kind = MediaKind::Raw;
-        let imported_now = raw.camera_defaults();
-        assert!(imported_now.detail.nr_outliers, "a raw imported now has the box on");
-        let mut imported_before = imported_now.clone();
-        imported_before.detail.nr_outliers = false;
-        s.catalog.apply(Op::AddPhoto { photo: Box::new(raw) }).unwrap();
-        for (settings, what) in [(imported_before, "imported before the box"), (imported_now, "imported now")] {
-            s.catalog.apply(Op::SetDevelop { id: PhotoId(1), settings: Arc::new(settings.clone()), label: "set".into(), edited: None }).unwrap();
-            let p = s.catalog.photo(PhotoId(1)).unwrap();
-            assert!(crate::import::has_import_look(p), "{what}");
-            assert!(!s.embedded_thumb_is_final(p), "{what}: its thumbnail is rendered");
-            let mut edited = settings;
-            edited.light.exposure = 1.0;
-            s.catalog.apply(Op::SetDevelop { id: PhotoId(1), settings: Arc::new(edited), label: "edit".into(), edited: None }).unwrap();
-            assert!(!crate::import::has_import_look(s.catalog.photo(PhotoId(1)).unwrap()), "{what}: an edit");
-        }
-    }
-
     #[test]
     fn hashes_match_uncached_keys_and_are_not_recomputed_for_sizes_metadata_or_before() {
         let _keys = crate::sensor_maps::keep_generation();
@@ -3789,33 +3762,6 @@ mod thumbnail_hash_tests {
         assert_eq!((r.request_id, r.key), (7, 9));
         assert_eq!(r.rendered.err().as_deref(), Some("the render failed unexpectedly: preview reader bug"));
     }
-
-    /// A raw imported on the relative white balance scale (6500 / 0 meaning as shot) before its camera was edited in
-    /// Kelvin still looks as the camera rendered it, whether or not its as-shot white has been read since: the numbers
-    /// As Shot stores don't change how it renders. (Its thumbnail is rendered, as every raw's is.)
-    #[test]
-    fn as_shot_on_the_old_relative_scale_keeps_the_import_look() {
-        let mut s = crate::Session::new();
-        s.media.preview_loader =
-            Some(Arc::new(|_: &str, edge: usize| Some(Rgba8 { width: edge.min(64), height: 2, data: vec![[9, 8, 7, 255]; edge.min(64) * 2] })));
-        let mut raw = Photo::new(PhotoId(1), Source::File { path: "IMG_1370.CR3".into() }, "IMG_1370.CR3", "CR3", 6000, 4000, "2026-10-01");
-        raw.kind = MediaKind::Raw;
-        raw.meta.camera = "Canon Canon EOS R8".into();
-        assert!(!raw.relative_wb(), "the R8 is edited in Kelvin");
-        assert_eq!(raw.camera_defaults().wb.scale, lcc_develop::WbScale::Kelvin, "its defaults are on the Kelvin scale");
-        raw.develop = Arc::new(lcc_develop::DevelopSettings::for_raw(6500.0, 0.0));
-        s.catalog.apply(Op::AddPhoto { photo: Box::new(raw) }).unwrap();
-        for as_shot in [None, Some((3109.0, 2.0))] {
-            s.catalog.apply(Op::SetAsShotWb { id: PhotoId(1), wb: as_shot }).unwrap();
-            let p = s.catalog.photo(PhotoId(1)).unwrap();
-            assert!(crate::import::has_import_look(p), "as-shot white {as_shot:?}");
-            assert!(!s.embedded_thumb_is_final(p), "as-shot white {as_shot:?}: its thumbnail is rendered");
-        }
-        let mut custom = (*s.catalog.photo(PhotoId(1)).unwrap().develop).clone();
-        custom.wb.mode = lcc_develop::WbMode::Custom;
-        s.catalog.apply(Op::SetDevelop { id: PhotoId(1), settings: Arc::new(custom), label: "wb".into(), edited: None }).unwrap();
-        assert!(!crate::import::has_import_look(s.catalog.photo(PhotoId(1)).unwrap()), "a white balance of one's own");
-    }
 }
 
 #[cfg(test)]
@@ -3917,13 +3863,23 @@ mod tests {
             let (a, b) = rayon::join(|| edge.min(64), || 2);
             Some(Rgba8 { width: a, height: b, data: vec![[9, 8, 7, 255]; a * b] })
         }));
-        let mut raw = Photo::new(PhotoId(1), Source::File { path: "a.cr3".into() }, "a.cr3", "CR3", 6000, 4000, "2026-01-01");
-        raw.kind = MediaKind::Raw;
-        // (browsed, not imported: only those stand in with their camera JPEG)
-        raw.local = true;
-        raw.develop = Arc::new(raw.camera_defaults());
-        s.catalog.apply(Op::AddPhoto { photo: Box::new(raw) }).unwrap();
-        let q = s.quick_view_job(PhotoId(1), 48, true).unwrap();
+        // (no view of a photo shows its camera JPEG first; a job that reads one is built by hand)
+        let loader = s.media.preview_loader.clone().unwrap();
+        let q = QuickJob {
+            request_id: 0,
+            photo: PhotoId(1),
+            key: 1,
+            cached: Vec::new(),
+            embedded: Some(("a.cr3".into(), loader, 48)),
+            embedded_cache: None,
+            embedded_on_disk: false,
+            small: None,
+            latest: Vec::new(),
+            fit: None,
+            draft: None,
+            want: None,
+            kept: None,
+        };
         // every shared thread busy for 3 s
         let busy = rayon::current_num_threads();
         let started = Arc::new(std::sync::atomic::AtomicUsize::new(0));
