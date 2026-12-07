@@ -45,8 +45,12 @@ fn fast_edits_keep_at_most_two_renders_of_the_loupe_and_drop_the_ones_in_between
     // the loupe makes ahead) is one render of each photo at its key, never a repeat
     let log = &h.app.renderer.completed_log[log_from..];
     let loupe = log.iter().filter(|(s, ..)| matches!(s, Slot::Main | Slot::Window(..))).count();
-    assert!(loupe < EDITS, "{loupe} loupe renders for {EDITS} edits: the superseded ones should have been dropped ({rendered} renders in all: {log:?})");
-    let mut others: Vec<_> = log.iter().filter(|(s, ..)| !matches!(s, Slot::Main | Slot::Window(..))).map(|(s, p, k)| format!("{s:?} {p:?} {k}")).collect();
+    assert!(
+        loupe < EDITS,
+        "{loupe} loupe renders for {EDITS} edits: the superseded ones should have been dropped ({rendered} renders in all: {log:?})"
+    );
+    let mut others: Vec<_> =
+        log.iter().filter(|(s, ..)| !matches!(s, Slot::Main | Slot::Window(..))).map(|(s, p, k)| format!("{s:?} {p:?} {k}")).collect();
     let all = others.len();
     others.sort();
     others.dedup();
