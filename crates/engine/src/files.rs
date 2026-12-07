@@ -1184,6 +1184,35 @@ pub fn repair_pixels(raw: &mut lcc_raw::RawImage, opts: &RawOptions) -> lcc_pipe
     lcc_pipeline::PixelRepair { on: true, from_map: from_map as u32, found: strict.len() as u32, ..base }
 }
 
+/// [`lcc_raw::Method::AhdBlend`] on a graphics card, finished as [`lcc_raw::RawImage::develop`] finishes it. `None`
+/// when the cards are off or can't do this one (not a Bayer mosaic, too big for a card, a device error): the processor
+/// does it then. `LCC_GPU_DEMOSAIC=0` keeps it on the processor (for comparisons).
+fn develop_on_card(raw: &lcc_raw::RawImage) -> Option<Rgb32f> {
+    if !lcc_gpu::enabled() || std::env::var_os("LCC_GPU_DEMOSAIC").is_some_and(|v| v == "0") {
+        return None;
+    }
+    let t0 = web_time::Instant::now();
+    let n = raw.normalized().ok()?;
+    let cfa = n.cfa.as_ref().filter(|c| n.cpp == 1 && c.is_bayer())?;
+    let pattern = [cfa.color_at(0, 0), cfa.color_at(1, 0), cfa.color_at(0, 1), cfa.color_at(1, 1)];
+    let job = lcc_gpu::demosaic::Job { mosaic: &n.data, width: n.width, height: n.height, cfa: pattern, blend: true, clip_aware: true };
+    match lcc_gpu::demosaic::ahd(&job) {
+        Ok(rgb) => {
+            if lcc_pipeline::profiling() {
+                eprintln!("[profile] demosaic on a graphics card: {:.1} ms", t0.elapsed().as_secs_f64() * 1e3);
+            }
+            drop(n);
+            Some(raw.finish_demosaiced(rgb))
+        }
+        Err(why) => {
+            if lcc_pipeline::profiling() {
+                eprintln!("[profile] demosaic stays on the processor: {why}");
+            }
+            None
+        }
+    }
+}
+
 /// The denoised camera RGB of `raw` from its cached product, as the plain development would have it: the default
 /// crop, and `factor` × `factor` blocks averaged into one pixel when the plain one was binned (plain means: the
 /// plain development's clip mask tells highlight reconstruction which of them held clipped samples). `None` when
@@ -1363,7 +1392,12 @@ fn load_bytes_now(
                         (false, true) => lcc_raw::Method::AhdBlend,
                         (false, false) => lcc_raw::Method::Ahd,
                     };
-                    (raw.develop(method).map_err(|e| e.to_string())?, None)
+                    let on_card = (method == lcc_raw::Method::AhdBlend).then(|| develop_on_card(&raw)).flatten();
+                    let img = match on_card {
+                        Some(img) => img,
+                        None => raw.develop(method).map_err(|e| e.to_string())?,
+                    };
+                    (img, None)
                 }
             };
             // the same development from the denoised mosaic, when the photo has been denoised
