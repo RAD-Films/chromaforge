@@ -436,9 +436,8 @@ fn fill_box(src: &mut [[f32; 3]], tgt: &[[f32; 3]], alpha: &[f32], exclude: &[bo
     let guide = lcc_inpaint::Guide { exclude: exclude.iter().any(|e| *e).then_some(exclude.as_slice()) };
     let params = lcc_inpaint::CompleteParams { seed, ..Default::default() };
     let stop = fill_cancel();
-    let out = lcc_inpaint::complete_guided(bw, bh, 3, &flat, &hole, &guide, &params, &|| stop.load(std::sync::atomic::Ordering::Relaxed))
-        .ok()
-        .flatten();
+    let out =
+        lcc_inpaint::complete_guided(bw, bh, 3, &flat, &hole, &guide, &params, &|| stop.load(std::sync::atomic::Ordering::Relaxed)).ok().flatten();
     if stop.load(std::sync::atomic::Ordering::Relaxed) {
         return false;
     }

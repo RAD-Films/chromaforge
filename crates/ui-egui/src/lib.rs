@@ -352,8 +352,6 @@ mod tests_mask_overlay_rule;
 #[cfg(test)]
 mod tests_mask_pins;
 #[cfg(test)]
-mod tests_remove_no_mask_buttons;
-#[cfg(test)]
 mod tests_mask_range_pick;
 #[cfg(test)]
 mod tests_mask_sections;
@@ -423,6 +421,8 @@ mod tests_rating;
 mod tests_recheck;
 #[cfg(test)]
 mod tests_remote_render;
+#[cfg(test)]
+mod tests_remove_no_mask_buttons;
 #[cfg(test)]
 mod tests_rename_person;
 #[cfg(test)]

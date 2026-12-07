@@ -463,7 +463,11 @@ fn every_selected_area_is_generated_not_only_the_first() {
     assert!(e.contains("paid requests"), "two areas are confirmed first: {e}");
     s.execute("spot.generate", &json!({"provider": "stability", "index": 0, "all": true, "confirm": true})).unwrap();
     let d = s.develop_of(id).unwrap();
-    assert!(d.spots.iter().all(|sp| sp.shown_gen().is_some()), "both areas should show a generated fill: {:?}", d.spots.iter().map(|sp| sp.generated.is_some()).collect::<Vec<_>>());
+    assert!(
+        d.spots.iter().all(|sp| sp.shown_gen().is_some()),
+        "both areas should show a generated fill: {:?}",
+        d.spots.iter().map(|sp| sp.generated.is_some()).collect::<Vec<_>>()
+    );
     let sent = mock.seen().into_iter().filter(|x| x.path.starts_with("/v2beta/")).count();
     assert!(sent >= 2, "one request per area, saw {sent}");
 }
