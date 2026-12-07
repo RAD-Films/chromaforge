@@ -10,7 +10,8 @@
 //! The user's rules, one test each, with a camera profile picked in the Import panel:
 //! 1. back to a photo already visited: its picture shows at once, with no render;
 //! 2. once the preview build is done: every step shows a finished picture at once;
-//! 3. before that: the cheapest picture (the camera JPEG) at once, never an empty canvas.
+//! 3. before that: only a render of its own (never the camera JPEG, whose colour and framing the
+//!    render would then change), and once it has a picture, never an empty canvas.
 //!
 //! Each also for a body with a default profile of its own (set in the app).
 
@@ -148,22 +149,25 @@ fn at_once(seen: &[(Duration, &'static str, bool)], ok: impl Fn(&str) -> bool) -
     seen.iter().position(|(_, w, own)| *own && ok(w)).is_some_and(|i| seen[i].0 <= AT_ONCE && seen[i..].iter().all(|(_, _, own)| *own))
 }
 
-/// Rule 3: a browsed raw never seen in the loupe shows its camera JPEG at once, whatever profile
-/// the Import panel picked, and the canvas is never empty until its render replaces it.
+/// Rule 3: a browsed raw never seen in the loupe shows only a render of its own, whatever profile
+/// the Import panel picked: never its camera JPEG nor a draft of it, and after its first picture
+/// never an empty canvas.
 #[test]
-fn a_browsed_raw_shows_its_camera_jpeg_at_once() {
+fn a_browsed_raw_shows_only_its_own_renders() {
     let failed: Vec<_> =
-        [Profile::ImportPanel, Profile::BodyDefault].into_iter().filter(|p| std::panic::catch_unwind(|| camera_jpeg_at_once(*p)).is_err()).collect();
+        [Profile::ImportPanel, Profile::BodyDefault].into_iter().filter(|p| std::panic::catch_unwind(|| only_renders(*p)).is_err()).collect();
     assert!(failed.is_empty(), "failed for {failed:?}");
 }
 
-fn camera_jpeg_at_once(profile: Profile) {
+fn only_renders(profile: Profile) {
     let delay = Arc::new(AtomicU64::new(0));
     let mut h = browsed(3, delay.clone(), profile);
     visit(&mut h, 1);
-    delay.store(SLOW_MS, Ordering::Relaxed);
-    let seen = step_to(&mut h, 3, Duration::from_millis(1500));
-    assert!(at_once(&seen, |w| w == "embedded"), "{profile:?}: the camera JPEG at once, then always a picture: {seen:?}");
+    delay.store(300, Ordering::Relaxed);
+    let seen = step_to(&mut h, 3, Duration::from_millis(3000));
+    assert!(seen.iter().all(|(_, w, _)| !matches!(*w, "embedded" | "draft")), "{profile:?}: the camera JPEG stood in: {seen:?}");
+    let first = seen.iter().position(|(_, w, _)| *w != "none");
+    assert!(first.is_some_and(|i| seen[i..].iter().all(|(_, w, own)| *w != "none" && *own)), "{profile:?}: its picture, then always one: {seen:?}");
     delay.store(0, Ordering::Relaxed);
 }
 
@@ -275,13 +279,13 @@ fn on_a_profiled_monitor_the_loupe_renders_nothing_it_already_has() {
     let _ = std::fs::remove_dir_all(profile_dir);
 }
 
-/// While the loupe shows only a photo's thumbnail and its full-size camera JPEG is on its way,
+/// While the loupe shows only a photo's thumbnail and its larger picture is on its way,
 /// background work waits for it (OneSlips PERF-CULL-TIERS: the photo on screen comes first, at its
 /// cheapest first). Before (2026-11-23), only an empty loupe held it back: the first photos after
 /// the loupe opened decoded their camera JPEG beside the background build's raw decodes, 0.13-1.8 s
 /// instead of 28 ms, and a step went without its full-size picture.
 #[test]
-fn a_thumbnail_on_screen_holds_background_work_until_the_camera_jpeg_is_in() {
+fn a_thumbnail_on_screen_holds_background_work_until_the_larger_picture_is_in() {
     let delay = Arc::new(AtomicU64::new(SLOW_MS));
     // (the raw decodes slowly: no render overtakes the stand-ins)
     let mut h = browsed(3, delay, Profile::BodyDefault);
@@ -305,7 +309,7 @@ fn a_thumbnail_on_screen_holds_background_work_until_the_camera_jpeg_is_in() {
     assert!(h.app.renderer.thumb(PhotoId(1)).is_some(), "the thumbnail is made");
     let r = h.request("ui.set", json!({"view": "detail"}), T);
     assert_eq!(r["ok"], true, "{r}");
-    // the thumbnail up in the loupe, its camera JPEG still coming
+    // the thumbnail up in the loupe, its larger picture still coming
     let thumb_up = |h: &Headless| shown(h, 1) == Some("thumb") && h.app.renderer.is_pending(Slot::Preview);
     assert!(frames(&mut h, T, |_| {}, thumb_up), "the thumbnail first: {:?}", h.app.loupe_shown);
     // (whatever held it back so far: from here, the loupe alone)
