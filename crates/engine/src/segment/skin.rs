@@ -152,6 +152,76 @@ pub(crate) struct SkinDone {
     result: Result<SkinFound, String>,
 }
 
+/// The one skin worker's queue, shared by the whole app: requests wait here and run one at a time.
+#[cfg(feature = "sam")]
+mod skin_worker {
+    use std::collections::VecDeque;
+    use std::sync::{Mutex, PoisonError};
+
+    pub(super) type Job = Box<dyn FnOnce() + Send>;
+
+    struct Queue {
+        jobs: VecDeque<((u64, bool), Job)>,
+        running: bool,
+    }
+
+    static QUEUE: Mutex<Queue> = Mutex::new(Queue { jobs: VecDeque::new(), running: false });
+
+    /// Queue `job` for `photo` (`smooth`: Smooth Skin's request, else Find Blemishes'), replacing one
+    /// of the same kind still waiting for that photo. → (it replaced one, no worker runs: start one).
+    pub(super) fn push(photo: u64, smooth: bool, job: Job) -> (bool, bool) {
+        let mut q = QUEUE.lock().unwrap_or_else(PoisonError::into_inner);
+        let before = q.jobs.len();
+        q.jobs.retain(|(k, _)| *k != (photo, smooth));
+        let replaced = q.jobs.len() != before;
+        q.jobs.push_back(((photo, smooth), job));
+        let start = !q.running;
+        q.running = true;
+        (replaced, start)
+    }
+
+    /// The worker: run the queued jobs, oldest first, until none is left.
+    pub(super) fn drain() {
+        loop {
+            let job = {
+                let mut q = QUEUE.lock().unwrap_or_else(PoisonError::into_inner);
+                match q.jobs.pop_front() {
+                    Some((_, j)) => j,
+                    None => {
+                        q.running = false;
+                        return;
+                    }
+                }
+            };
+            job();
+        }
+    }
+
+    /// The worker could not be started: the next request starts one.
+    pub(super) fn stopped() {
+        QUEUE.lock().unwrap_or_else(PoisonError::into_inner).running = false;
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use std::sync::{Arc, Mutex, PoisonError};
+
+        #[test]
+        fn a_newer_request_replaces_the_waiting_one() {
+            let ran = Arc::new(Mutex::new(Vec::new()));
+            let job = |n: u32| -> super::Job {
+                let ran = ran.clone();
+                Box::new(move || ran.lock().unwrap_or_else(PoisonError::into_inner).push(n))
+            };
+            assert_eq!(super::push(u64::MAX, true, job(1)), (false, true), "the first request starts the worker");
+            assert_eq!(super::push(u64::MAX, true, job(2)), (true, false), "a newer one replaces it and starts no second worker");
+            assert_eq!(super::push(u64::MAX, false, job(3)), (false, false), "Find Blemishes waits beside Smooth Skin");
+            super::drain();
+            assert_eq!(*ran.lock().unwrap_or_else(PoisonError::into_inner), vec![2, 3]);
+        }
+    }
+}
+
 /// The session's skin requests: queued, failed (asked again only on request), kept results.
 #[derive(Default)]
 pub(crate) struct SkinJobs {
@@ -351,9 +421,7 @@ impl Session {
                 SkinPurpose::Smooth => "Finding skin",
                 SkinPurpose::Blemishes(_) => "Finding blemishes",
             };
-            let task = self.activity.start("retouch", label, crate::activity::Cancel::No);
-            let spawned = std::thread::Builder::new().name("skin".into()).spawn(move || {
-                let _task = task;
+            let work: skin_worker::Job = Box::new(move || {
                 let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                     let img = job.run().rendered?.image;
                     let rgb: Vec<u8> = img.data.iter().flat_map(|p| [p[0], p[1], p[2]]).collect();
@@ -362,7 +430,26 @@ impl Session {
                 .unwrap_or_else(|_| Err("the AI model failed unexpectedly".into()));
                 let _ = tx.send(SkinDone { key, look, purpose, result });
             });
-            spawned.map(|_| ()).map_err(|e| crate::EngineError::Other(format!("could not start finding the skin: {e}")))
+            // One worker for every skin request, one row while it runs; a newer request for the same
+            // photo replaces the one still waiting (an Auto Sync slider drag over 748 photos started a
+            // thread and a row per photo, and froze the app).
+            let smooth = purpose == SkinPurpose::Smooth;
+            let (replaced, start) = skin_worker::push(key.photo.0, smooth, work);
+            if replaced && smooth {
+                self.segmenter.skin.pending.retain(|k| k.photo != key.photo);
+            }
+            if !start {
+                return Ok(());
+            }
+            let task = self.activity.start("retouch", label, crate::activity::Cancel::No);
+            let spawned = std::thread::Builder::new().name("skin".into()).spawn(move || {
+                let _task = task;
+                skin_worker::drain();
+            });
+            spawned.map(|_| ()).map_err(|e| {
+                skin_worker::stopped();
+                crate::EngineError::Other(format!("could not start finding the skin: {e}"))
+            })
         }
         #[cfg(not(feature = "sam"))]
         {
