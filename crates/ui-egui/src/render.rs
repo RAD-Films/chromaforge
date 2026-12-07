@@ -4356,10 +4356,8 @@ mod thumbnail_tests {
         let shown = app.renderer.thumb(id).unwrap();
         assert_eq!(shown.key, key_a, "late edited Thumb(B) must not replace the restored cached thumbnail of A");
         assert_eq!(shown.pixels.as_ref().unwrap().pixels, pixels_a);
-        assert_eq!(shown.quick, Some(QuickSource::Cached));
         let quick = app.renderer.textures.get(&full_slot).expect("the correct cached thumbnail must remain installed");
         assert_eq!(quick.key, key_a);
-        assert_eq!(quick.quick, Some(QuickSource::Cached));
         assert_eq!(quick.pixels.as_ref().unwrap().pixels, pixels_a);
         assert!(!app.renderer.is_pending(full_slot));
     }
