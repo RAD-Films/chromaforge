@@ -287,17 +287,8 @@ fn on_a_profiled_monitor_the_loupe_renders_nothing_it_already_has() {
 #[test]
 fn a_thumbnail_on_screen_holds_background_work_until_the_larger_picture_is_in() {
     let delay = Arc::new(AtomicU64::new(SLOW_MS));
-    // (the raw decodes slowly: no render overtakes the stand-ins)
+    // (the raw decodes slowly: no render overtakes the thumbnail)
     let mut h = browsed(3, delay, Profile::BodyDefault);
-    // the full-size camera JPEG takes a while; the small one a thumbnail is made from comes at once
-    h.app.session.media.preview_loader = Some(Arc::new(|_: &str, edge: usize| {
-        if edge > 512 {
-            std::thread::sleep(Duration::from_millis(1500));
-        }
-        let w = edge.clamp(1, 2000);
-        let h = (w * 2 / 3).max(1);
-        Some(lcc_raster::Rgba8 { width: w, height: h, data: vec![[200, 60, 200, 255]; w * h] })
-    }));
     // its thumbnail first (the Import tab's grid and the filmstrip make them before the loupe opens)
     exec(&mut h, "library.select", json!({"ids": [1]}));
     let t0 = Instant::now();
@@ -307,8 +298,10 @@ fn a_thumbnail_on_screen_holds_background_work_until_the_larger_picture_is_in() 
         std::thread::sleep(Duration::from_millis(5));
     }
     assert!(h.app.renderer.thumb(PhotoId(1)).is_some(), "the thumbnail is made");
-    // (nothing cached for the loupe to take at once: its larger picture is a render that takes a while)
+    // (nothing kept for the loupe to take at once, not even the raw the thumbnail decoded: its
+    // larger picture is a render that takes a while)
     h.app.session.media.rendered.clear();
+    h.app.session.media.clear_sources();
     let r = h.request("ui.set", json!({"view": "detail"}), T);
     assert_eq!(r["ok"], true, "{r}");
     // the thumbnail up in the loupe, its larger picture still coming
