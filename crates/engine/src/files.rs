@@ -3819,6 +3819,15 @@ pub(crate) mod tests {
         // (new photos start with Constrain Crop on, which is not an edit)
         assert!(p.develop.is_unedited() && p.develop.geometry.constrain_crop, "{:?}", p.develop);
         assert!(s.render_job(id, 48, 48, false, true).unwrap().run().rendered.is_ok());
+        // browsed or imported, its grid cell and the loupe get pictures too, rendered from that preview (no view reads a
+        // camera JPEG as a stand-in)
+        for local in [true, false] {
+            s.catalog.apply(lcc_catalog::Op::SetLocal { id, local }).unwrap();
+            let cell = s.thumb_job(id, 256).unwrap().run();
+            assert!(cell.rendered.is_ok(), "the cell (browsed {local}): {:?}", cell.rendered.err());
+            let first = s.quick_view_job(id, 48, true).unwrap().run();
+            assert!(first.rendered.is_ok(), "the loupe's first picture (browsed {local}): {:?}", first.rendered.err());
+        }
         // agents see it
         let q = s.execute("catalog.query", &json!({"filter": {}})).unwrap();
         assert_eq!(q["photos"][0]["previewOnly"], json!(why), "{q}");

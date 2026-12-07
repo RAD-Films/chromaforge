@@ -307,6 +307,8 @@ fn a_thumbnail_on_screen_holds_background_work_until_the_larger_picture_is_in() 
         std::thread::sleep(Duration::from_millis(5));
     }
     assert!(h.app.renderer.thumb(PhotoId(1)).is_some(), "the thumbnail is made");
+    // (nothing cached for the loupe to take at once: its larger picture is a render that takes a while)
+    h.app.session.media.rendered.clear();
     let r = h.request("ui.set", json!({"view": "detail"}), T);
     assert_eq!(r["ok"], true, "{r}");
     // the thumbnail up in the loupe, its larger picture still coming
