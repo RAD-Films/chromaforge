@@ -106,12 +106,18 @@ fn a_mouse_drag_started_inside_the_midi_idle_window_stays_one_undo_step() {
     let spec = lcc_develop::controls::find("light.contrast").unwrap();
     let set = |app: &mut LccApp, v: f64| app.run("develop.set", json!({"control": "light.contrast", "value": v}));
     apply_slider_out(&mut h.app, spec, SliderOut { value: Some(10.0), drag_started: true, ..Default::default() }, set);
+    // (the mouse button is down for the whole drag: a drag whose button is up is a lost one, which the app ends)
+    let at = egui::pos2(5.0, 5.0);
+    let button = egui::PointerButton::Primary;
+    h.app.synthetic.push(egui::Event::PointerButton { pos: at, button, pressed: true, modifiers: egui::Modifiers::NONE });
     let held_from = h.time();
     while h.time() - held_from < 0.6 {
         h.step();
     }
     apply_slider_out(&mut h.app, spec, SliderOut { value: Some(20.0), ..Default::default() }, set);
     apply_slider_out(&mut h.app, spec, SliderOut { value: Some(30.0), drag_stopped: true, ..Default::default() }, set);
+    h.app.synthetic.push(egui::Event::PointerButton { pos: at, button, pressed: false, modifiers: egui::Modifiers::NONE });
+    h.step();
     assert_eq!(value(&h, "light.contrast"), 30.0);
 
     h.app.run("edit.undo", json!({})).unwrap();

@@ -84,10 +84,19 @@ impl Look {
     }
 
     /// Whether the as-shot picture of a photo (what the loupe showed a frame ago) may stand in for the photo's first
-    /// edit while that edit's own render is made: the same profile, preset look, masks and retouching, whatever the
-    /// sliders now say. Only the as-shot picture of this photo does: an edited picture never stands in for another look.
+    /// edit while that edit's own render is made: the same profile, preset look, masks and retouching, and the basic
+    /// sliders moved only a little (a first slider drag; a preset's look is a bigger step and never has it). Only the
+    /// as-shot picture of this photo does: an edited picture never stands in for another look.
     pub fn close_to_after_first_edit(&self, want: &Look) -> bool {
-        self.as_shot && !want.as_shot && self.family == want.family
+        if !self.as_shot || want.as_shot || self.family != want.family || self.wb[0] != want.wb[0] {
+            return false;
+        }
+        let d = |a: f32, b: f32| (a - b).abs();
+        d(self.light[0], want.light[0]) < 0.5
+            && (1..6).all(|i| d(self.light[i], want.light[i]) <= 20.0)
+            && d(self.wb[1], want.wb[1]) <= 300.0
+            && d(self.wb[2], want.wb[2]) <= 10.0
+            && (0..2).all(|i| d(self.color[i], want.color[i]) <= 20.0)
     }
 }
 
@@ -236,12 +245,22 @@ mod tests {
         let base = Look::of(&DevelopSettings::default());
         let as_shot = Look { as_shot: true, ..base };
         let mut edited = DevelopSettings::default();
-        edited.light.exposure = 3.0;
+        edited.light.exposure = 0.3;
         let edit = Look::of(&edited);
-        assert!(!as_shot.close_to(&edit), "a far edit is no close look");
-        assert!(as_shot.close_to_after_first_edit(&edit), "the as-shot picture of this photo covers its first edit");
+        assert!(!as_shot.close_to(&edit), "the as-shot picture is no close look to any edit");
+        assert!(as_shot.close_to_after_first_edit(&edit), "the as-shot picture of this photo covers its first slider move");
+        let mut preset = DevelopSettings::default();
+        preset.light.exposure = 0.9;
+        preset.light.contrast = 30.0;
+        assert!(
+            !as_shot.close_to_after_first_edit(&Look::of(&preset)),
+            "a preset's look is no first slider move: the as-shot picture never stands in"
+        );
         assert!(!edit.close_to_after_first_edit(&base), "an edited picture never stands in for another look");
-        assert!(!as_shot.close_to_after_first_edit(&Look { family: edit.family.wrapping_add(1), ..edit }), "nor across another profile or preset look");
+        assert!(
+            !as_shot.close_to_after_first_edit(&Look { family: edit.family.wrapping_add(1), ..edit }),
+            "nor across another profile or preset look"
+        );
     }
 
     #[test]

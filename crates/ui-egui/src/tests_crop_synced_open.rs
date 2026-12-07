@@ -103,7 +103,8 @@ fn opening_the_crop_tool_after_a_synced_upright_and_crop_shows_the_photos_own_cr
     exec(&mut h, "develop.autoSync", json!({"on": true}));
     exec(&mut h, "develop.merge", json!({"settings": {"geometry": {"constrain_crop": true}}, "label": "Constrain Crop"}));
     exec(&mut h, "geometry.upright", json!({"mode": "vertical"}));
-    let landed = |h: &Headless| raw.iter().all(|i| h.app.session.develop_of(lcc_catalog::PhotoId(*i)).is_some_and(|d| d.geometry.upright_transform.is_some()));
+    let landed =
+        |h: &Headless| raw.iter().all(|i| h.app.session.develop_of(lcc_catalog::PhotoId(*i)).is_some_and(|d| d.geometry.upright_transform.is_some()));
     assert!(h.step_until(SETTLE, landed), "Upright reached every photo");
     h.settle(SETTLE);
     exec(&mut h, "panel.crop", json!({}));
@@ -130,4 +131,3 @@ fn opening_the_crop_tool_after_a_synced_upright_and_crop_shows_the_photos_own_cr
     }
     h.settle(SETTLE);
 }
-
