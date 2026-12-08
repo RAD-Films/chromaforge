@@ -124,6 +124,50 @@ fn a_slider_drag_on_an_edited_photo_never_shows_the_camera_jpeg() {
     assert!(blank <= 3, "{blank} frames without a picture");
 }
 
+/// Landing on a photo whose built preview is on screen and moving a slider on the very first
+/// frame turned the loupe black ("rendering") until the first edited render arrived: the as-shot
+/// preview was refused as a stand-in for the edit, and the photo had no render of its own yet.
+#[test]
+fn a_first_slider_move_on_a_just_landed_photo_never_blanks_the_loupe() {
+    // Exposure, and Temperature (its first move also leaves the as-shot white balance)
+    for (control, start, step) in [("light.exposure", 0.3, 0.1), ("wb.temp", 6800.0, 150.0)] {
+        for local in [false, true] {
+            first_slider_move_keeps_the_picture(control, start, step, local);
+        }
+    }
+}
+
+fn first_slider_move_keeps_the_picture(control: &str, start: f64, step: f64, local: bool) {
+    {
+        let mut h = raws_where(6, Duration::from_millis(600), local);
+        let id = PhotoId(3);
+        exec(&mut h, "library.select", json!({"ids": [3]}));
+        let r = h.request("ui.set", json!({"view": "detail"}), T);
+        assert_eq!(r["ok"], true, "{r}");
+        // the photo's built preview is up (as shot), its own render is not
+        let mut seen = Vec::new();
+        let landed = frames(&mut h, T, &mut seen, |h| {
+            h.app.loupe_shown.is_some_and(|(p, s)| p == id && !matches!(s, "none" | "render")) && !h.app.renderer.is_pending(Slot::Preview)
+        });
+        assert!(landed, "a built preview is on screen: {:?} (local {local})", h.app.loupe_shown);
+        assert!(h.app.renderer.textures.get(&Slot::Main).is_none_or(|t| t.photo != id), "its own render is not there yet (local {local})");
+        // the first slider move, in the very next frame
+        h.app.run("develop.beginInteraction", json!({"label": "Exposure"})).unwrap();
+        exec(&mut h, "develop.set", json!({"values": {control: start}}));
+        seen.clear();
+        for i in 0..6 {
+            exec(&mut h, "develop.set", json!({"values": {control: start + f64::from(i) * step}}));
+            frames(&mut h, Duration::from_millis(60), &mut seen, |_| false);
+        }
+        h.app.run("develop.endInteraction", json!({})).unwrap();
+        assert!(frames(&mut h, T, &mut seen, |h| rendered(h, id)), "the edit is rendered (local {local})");
+        let blank = seen.iter().filter(|(p, s)| *p == id && *s == "none").count();
+        assert_eq!(blank, 0, "frames without a picture: {blank} of {} (local {local})", seen.len());
+        let camera = seen.iter().filter(|(p, s)| *p == id && *s == "embedded").count();
+        assert_eq!(camera, 0, "frames that showed the camera JPEG (local {local})");
+    }
+}
+
 /// "Land on any photo that I just edited and you see the camera JPG".
 #[test]
 fn coming_back_to_an_edited_photo_shows_its_edit_first() {
