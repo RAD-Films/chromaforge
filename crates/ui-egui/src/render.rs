@@ -1992,6 +1992,13 @@ impl Renderer {
         self.textures.keys().filter(|s| matches!(s, Slot::Thumb(_) | Slot::ThumbQuick(_))).count()
     }
 
+    /// Keep the pictures on screen through a clear of the render cache (which otherwise drops them all at the next
+    /// [`Self::poll`]): a test that wants a thumbnail up with nothing cached behind it.
+    #[cfg(test)]
+    pub(crate) fn keep_through_cache_clear(&mut self) {
+        self.preview_generation = None;
+    }
+
     /// Collect finished jobs into textures. Returns true if anything changed.
     pub fn poll(&mut self, ctx: &egui::Context, session: &mut Session) -> bool {
         let cache = &session.media.rendered;
