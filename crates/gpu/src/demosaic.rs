@@ -476,6 +476,14 @@ mod tests {
         let count = std::env::var("LCC_DEMOSAIC_N").ok().and_then(|v| v.parse().ok()).unwrap_or(20usize);
         let mut files: Vec<_> = std::fs::read_dir(dir).unwrap().filter_map(|e| e.ok().map(|e| e.path())).filter(|p| p.is_file()).collect();
         files.sort();
+        if std::env::var_os("LCC_DEMOSAIC_SCAN").is_some() {
+            // how much of each file is clipped, to pick bright skies and white cloth for the highlight sheets
+            for file in &files {
+                let n = lcc_raw::decode(&std::fs::read(file).unwrap()).unwrap().normalized().unwrap();
+                let clipped = n.data.iter().filter(|&&v| v >= 0.99).count() as f64 / n.data.len() as f64;
+                eprintln!("scan {:.4} {}", clipped * 100.0, file.display());
+            }
+        }
         let step = (files.len() / count.max(1)).max(1);
         let (mut all_worst, mut all_sum, mut all_px) = ([0f32; 3], [0f64; 3], 0f64);
         for (i, file) in files.iter().step_by(step).take(count).enumerate() {
@@ -484,6 +492,29 @@ mod tests {
             let cfa = n.cfa.clone().unwrap();
             assert!(cfa.is_bayer());
             let pattern = [cfa.color_at(0, 0), cfa.color_at(1, 0), cfa.color_at(0, 1), cfa.color_at(1, 1)];
+            if std::env::var_os("LCC_DEMOSAIC_CARDS").is_some() {
+                // each card against itself and against the other, bit for bit
+                let job = Job { mosaic: &n.data, width: n.width, height: n.height, cfa: pattern, blend: true, clip_aware: true };
+                let apart = |a: &[[f32; 3]], b: &[[f32; 3]]| {
+                    let (mut values, mut worst) = (0usize, 0f32);
+                    for (x, y) in a.iter().flatten().zip(b.iter().flatten()) {
+                        values += usize::from(x.to_bits() != y.to_bits());
+                        worst = worst.max((x - y).abs());
+                    }
+                    (values, worst)
+                };
+                let first = ahd_on(Card::Editing, &job).unwrap();
+                let second = ahd_on(Card::Second, &job).unwrap();
+                let first_again = ahd_on(Card::Editing, &job).unwrap();
+                let second_again = ahd_on(Card::Second, &job).unwrap();
+                eprintln!(
+                    "cards {i}: card to card {:?}, first card twice {:?}, second card twice {:?} (values that differ, largest difference)",
+                    apart(&first.data, &second.data),
+                    apart(&first.data, &first_again.data),
+                    apart(&second.data, &second_again.data),
+                );
+                continue;
+            }
             for blend in [true, false] {
                 let job = Job { mosaic: &n.data, width: n.width, height: n.height, cfa: pattern, blend, clip_aware: blend };
                 let t = std::time::Instant::now();
@@ -503,6 +534,23 @@ mod tests {
                     }
                     over += usize::from(most > 1e-4);
                     over12 += usize::from(most > 1.0 / 4096.0);
+                }
+                if blend && let Ok(out) = std::env::var("LCC_DEMOSAIC_SPOTS") {
+                    // 64 px of each around the pixel where the two are furthest apart, for a comparison sheet
+                    const S: usize = 64;
+                    let apart = |g: &[f32; 3], c: &[f32; 3]| (0..3).map(|k| (g[k] - c[k]).abs()).fold(0f32, f32::max);
+                    let (at, most) = gpu.data.iter().zip(&cpu.data).enumerate().map(|(j, (g, c))| (j, apart(g, c))).max_by(|a, b| a.1.total_cmp(&b.1)).unwrap();
+                    let (x0, y0) = ((at % n.width).saturating_sub(S / 2).min(n.width - S), (at / n.width).saturating_sub(S / 2).min(n.height - S));
+                    let mut bytes = Vec::new();
+                    for img in [&cpu.data, &gpu.data] {
+                        for y in y0..y0 + S {
+                            bytes.extend(img[y * n.width + x0..y * n.width + x0 + S].iter().flatten().flat_map(|v| v.to_le_bytes()));
+                        }
+                    }
+                    let out = std::path::Path::new(&out);
+                    std::fs::write(out.join(format!("spot-{i}.bin")), bytes).unwrap();
+                    let wb = raw.wb_multipliers.unwrap_or([1.0; 3]);
+                    std::fs::write(out.join(format!("spot-{i}.txt")), format!("{most} {x0} {y0} {} {} {}\n", wb[0], wb[1], wb[2])).unwrap();
                 }
                 let px = gpu.data.len() as f64;
                 for k in 0..3 {
