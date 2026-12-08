@@ -303,6 +303,7 @@ fn a_thumbnail_on_screen_holds_background_work_until_the_larger_picture_is_in() 
     // nothing kept for the loupe to take at once (no render, no decoded raw), and from here a raw decode takes a
     // while: its larger picture is a render that doesn't overtake the thumbnail
     h.app.session.media.rendered.clear();
+    h.app.renderer.keep_through_cache_clear();
     h.app.session.media.clear_sources();
     h.app.renderer.forget(Slot::Main);
     h.app.renderer.forget(Slot::Preview);
