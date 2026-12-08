@@ -103,6 +103,7 @@ pub mod module;
 pub mod motion;
 pub mod overlay;
 pub mod panels;
+pub mod popup_guard;
 pub mod preset_order;
 
 pub mod pick;
@@ -203,6 +204,8 @@ mod tests_colour_export;
 mod tests_compact_layout;
 #[cfg(test)]
 mod tests_compare;
+#[cfg(test)]
+mod tests_context_menus;
 #[cfg(test)]
 mod tests_copy_paste_dialogs;
 #[cfg(test)]
@@ -3142,6 +3145,12 @@ impl LccApp {
 
     /// Lay out the whole window.
     pub fn ui(&mut self, ui: &mut egui::Ui) {
+        let ctx = ui.ctx().clone();
+        self.ui_frame(ui);
+        popup_guard::end(self, &ctx);
+    }
+
+    fn ui_frame(&mut self, ui: &mut egui::Ui) {
         i18n::set_language(self.ui.language);
         let ctx = ui.ctx().clone();
         widgets::sync_section_folds(&ctx, &mut self.ui.section_open);
