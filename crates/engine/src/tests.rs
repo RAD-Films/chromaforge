@@ -1625,6 +1625,8 @@ fn a_masks_local_curve_through_the_curve_commands() {
 #[test]
 fn ai_masks_without_the_model_explain_themselves() {
     let mut s = demo();
+    // SAM 3 chosen: Automatic is SAM 2.1, which has its own test (segment::models)
+    s.segmenter.set_object_model(crate::segment::models::ObjectModel::Sam3).unwrap();
     let id = s.active().unwrap();
     // an Object mask that could never be computed is refused, not left empty
     let e = s.execute("mask.add", &json!({"kind": "object"})).unwrap_err().to_string();

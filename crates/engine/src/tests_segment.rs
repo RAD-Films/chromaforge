@@ -139,6 +139,8 @@ fn a_failing_download_ends_with_an_error_and_never_blocks() {
 fn background_requests_never_wait_and_failures_come_back_as_messages() {
     let mut s = Session::with_demo();
     s.segmenter.background = true;
+    // SAM 3 chosen: Automatic is SAM 2.1 until SAM 3's files are in place
+    s.segmenter.set_object_model(crate::segment::models::ObjectModel::Sam3).unwrap();
     let id = s.active().unwrap();
     s.segmenter.dir = Some(tmp("missing"));
     for (cmd, p) in [("mask.add", json!({"kind": "object"})), ("mask.add", json!({"kind": "prompt", "text": "sky"})), ("segment.prepare", json!({}))]
