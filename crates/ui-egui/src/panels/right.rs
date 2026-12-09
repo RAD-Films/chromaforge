@@ -867,8 +867,16 @@ fn remove(app: &mut LccApp, ui: &mut egui::Ui, id: PhotoId) {
         padded(ui, |ui| super::genfill::remove_section(app, ui, sel.clone().filter(|_| generative)));
     }
     // Remove's own selection (never a mask: masks are shown and managed in the Masking panel)
-    divider(ui);
-    padded(ui, |ui| remove_selection_section(app, ui, sel.as_ref().map(|(i, sp)| (*i, sp))));
+    // Heal and Clone keep their own tools: the selection is for Remove, Content-Aware and Generate
+    use lcc_develop::SpotMode;
+    let selectable = match sel.as_ref() {
+        Some((_, sp)) => matches!(sp.mode, SpotMode::Remove | SpotMode::Fill | SpotMode::Generate),
+        None => matches!(app.ui.remove_tool.as_str(), "remove" | "fill" | "generate"),
+    };
+    if selectable {
+        divider(ui);
+        padded(ui, |ui| remove_selection_section(app, ui, sel.as_ref().map(|(i, sp)| (*i, sp))));
+    }
 
     // --- Dedicated Selected Spot Section ---
     if let Some((i, sp)) = sel {
