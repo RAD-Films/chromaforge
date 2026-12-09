@@ -6022,6 +6022,13 @@ fn remove_overlay(app: &mut LccApp, ui: &mut egui::Ui, resp: &egui::Response, ma
             _ => "remove",
         };
         let pts: Vec<[f64; 2]> = points.iter().map(|q| [q.x, q.y]).collect();
+        // Special ▸ Cable Brush: the stroke snaps onto the cable it follows and becomes a Cable spot
+        if app.ui.tool == "cable" {
+            if pts.len() >= 2 {
+                let _ = app.run("spot.cableSnap", json!({"points": pts}));
+            }
+            return;
+        }
         // The selection row's tool takes the stroke or click: Object and Colour key always select; the brush adds to
         // (or subtracts from) the selected spot, and starts a new spot when none is selected (+ New). Heal and Clone
         // make a spot of every stroke.
