@@ -105,6 +105,7 @@
   "Remove {n} Photo{}": "Supprimer {n} photo{}",
   "Remove {what} from the catalog for good?": "Retirer définitivement {what} du catalogue ?",
   "Removed {n} photo{} to Recently Deleted": "Photos déplacées vers Éléments supprimés récemment : {n}{:.0}",
+  "Removing {n} cable{}": "Retrait de {n} câble{}",
   "Restore Built-in Looks ({n})": "Restaurer les looks intégrés ({n})",
   "Second graphics card not used: {why}": "Deuxième carte graphique non utilisée : {why}",
   "Select {n} look-alikes": "Sélectionner {n} visages semblables",

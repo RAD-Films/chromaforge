@@ -109,6 +109,7 @@
   "Remove {n} Photo{}": "{n} 枚の写真を削除{:.0}",
   "Remove {what} from the catalog for good?": "{what}をカタログから完全に削除しますか？",
   "Removed {n} photo{} to Recently Deleted": "{n} 枚の写真を「最近削除した項目」へ移動しました{:.0}",
+  "Removing {n} cable{}": "ケーブル{n}本を除去中{:.0}",
   "Restore Built-in Looks ({n})": "内蔵ルックを復元（{n}）",
   "Running on the processor: {}.": "プロセッサーで実行中：{}。",
   "Running on {}.": "{}で実行中。",

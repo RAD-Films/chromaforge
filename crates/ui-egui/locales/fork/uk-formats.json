@@ -105,6 +105,7 @@
   "Remove {n} Photo{}": "Прибрати фото: {n}{:.0}",
   "Remove {what} from the catalog for good?": "Остаточно вилучити {what} з каталогу?",
   "Removed {n} photo{} to Recently Deleted": "Переміщено до «Нещодавно видалених»: {n}{:.0}",
+  "Removing {n} cable{}": "Видаляю кабелі: {n}{:.0}",
   "Restore Built-in Looks ({n})": "Відновити вбудовані стилі ({n})",
   "Second graphics card not used: {why}": "Друга відеокарта не використовується: {why}",
   "Select {n} look-alikes": "Вибрати схожі ({n})",

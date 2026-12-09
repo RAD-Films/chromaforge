@@ -121,6 +121,7 @@
   "Remove {what} from the catalog for good?": "Keluarkan {what} dari katalog secara permanen?",
   "Removed {n} photo{} to Recently Deleted": "{n} foto dipindahkan ke Baru Saja Dihapus{:.0}",
   "Removing dust from {n} photos": "Menghapus debu dari {n} foto",
+  "Removing {n} cable{}": "Menghapus {n} kabel{:.0}",
   "Rendered {ok} of {total} to DNG": "{ok} dari {total} dirender ke DNG",
   "Restore Built-in Looks ({n})": "Pulihkan Tampilan Bawaan ({n})",
   "Second graphics card not used: {why}": "Kartu grafis kedua tidak dipakai: {why}",

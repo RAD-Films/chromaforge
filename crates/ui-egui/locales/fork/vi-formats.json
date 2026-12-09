@@ -144,6 +144,7 @@
   "Removed {n} photo{} to Recently Deleted": "Đã chuyển {n} ảnh vào Đã xóa gần đây{:.0}",
   "Removed “{name}” from {n} photos. Edit ▸ Undo puts it back.": "Đã gỡ “{name}” khỏi {n} ảnh. Chỉnh sửa → Hoàn tác để khôi phục.",
   "Removing dust from {n} photos": "Đang xóa bụi khỏi {n} ảnh",
+  "Removing {n} cable{}": "Đang xóa {n} dây cáp{:.0}",
   "Renames {n} face{} across the catalog. The files are not changed.": "Đổi tên {n} khuôn mặt{:.0} trong toàn bộ catalog. Các tệp không bị thay đổi.",
   "Rendered {ok} of {total} to DNG": "Đã kết xuất {ok}/{total} sang DNG",
   "Restore Built-in Looks ({n})": "Khôi phục giao diện tích hợp ({n})",

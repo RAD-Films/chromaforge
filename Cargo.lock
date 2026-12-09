@@ -4568,6 +4568,14 @@ name = "lcc-brand"
 version = "26.46.2"
 
 [[package]]
+name = "lcc-cable"
+version = "26.50.1"
+dependencies = [
+ "lcc-inpaint",
+ "rayon",
+]
+
+[[package]]
 name = "lcc-camdb"
 version = "26.46.2"
 dependencies = [
@@ -4813,6 +4821,7 @@ dependencies = [
  "lcc-actions",
  "lcc-audio-out",
  "lcc-brand",
+ "lcc-cable",
  "lcc-camdb",
  "lcc-camprof",
  "lcc-catalog",
@@ -5221,6 +5230,7 @@ dependencies = [
  "dhat",
  "image",
  "lcc-brand",
+ "lcc-cable",
  "lcc-color",
  "lcc-develop",
  "lcc-filters",

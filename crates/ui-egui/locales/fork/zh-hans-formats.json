@@ -109,6 +109,7 @@
   "Remove {n} Photo{}": "移除 {n} 张照片{:.0}",
   "Remove {what} from the catalog for good?": "要将{what}从目录中永久移除吗？",
   "Removed {n} photo{} to Recently Deleted": "已将 {n} 张照片移入最近删除{:.0}",
+  "Removing {n} cable{}": "正在移除 {n} 条线缆{:.0}",
   "Restore Built-in Looks ({n})": "恢复内置外观（{n}）",
   "Running on the processor: {}.": "在处理器上运行：{}。",
   "Running on {}.": "在 {} 上运行。",

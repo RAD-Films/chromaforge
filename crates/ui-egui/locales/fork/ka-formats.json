@@ -153,6 +153,7 @@
   "Removed {n} photo{} to Recently Deleted": "{n} ფოტო გადატანილია ახლად წაშლილებში{:.0}",
   "Removed “{name}” from {n} photos. Edit ▸ Undo puts it back.": "„{name}“ ამოიშალა ფოტოებიდან: {n}. რედაქტირება → დაბრუნება აღადგენს.",
   "Removing dust from {n} photos": "მტვრის მოცილება {n} ფოტოდან",
+  "Removing {n} cable{}": "იშორება {n} კაბელი{:.0}",
   "Renames {n} face{} across the catalog. The files are not changed.": "სახეების ({n}){:.0} სახელის შეცვლა მთელ კატალოგში. ფაილები არ იცვლება.",
   "Rendered {ok} of {total} to DNG": "DNG-ში დარენდერდა {ok} / {total}",
   "Restore Built-in Looks ({n})": "ჩაშენებული იერსახეების აღდგენა ({n})",

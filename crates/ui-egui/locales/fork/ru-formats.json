@@ -109,6 +109,7 @@
   "Remove {n} Photo{}": "Убрать фото: {n}{:.0}",
   "Remove {what} from the catalog for good?": "Окончательно удалить {what} из каталога?",
   "Removed {n} photo{} to Recently Deleted": "Перемещено в «Недавно удалённые»: {n}{:.0}",
+  "Removing {n} cable{}": "Удаляю кабели: {n}{:.0}",
   "Restore Built-in Looks ({n})": "Восстановить встроенные стили ({n})",
   "Running on the processor: {}.": "Работает на процессоре: {}.",
   "Running on {}.": "Работает на {}.",

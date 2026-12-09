@@ -109,6 +109,7 @@
   "Remove {n} Photo{}": "{n} Foto{} entfernen",
   "Remove {what} from the catalog for good?": "{what} endgültig aus dem Katalog entfernen?",
   "Removed {n} photo{} to Recently Deleted": "{n} Foto{} nach „Kürzlich gelöscht“ verschoben",
+  "Removing {n} cable{}": "{n} Kabel wird entfernt{:.0}",
   "Restore Built-in Looks ({n})": "Integrierte Looks wiederherstellen ({n})",
   "Running on the processor: {}.": "Läuft auf dem Prozessor: {}.",
   "Running on {}.": "Läuft auf {}.",

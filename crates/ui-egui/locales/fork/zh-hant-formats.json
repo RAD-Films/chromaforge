@@ -109,6 +109,7 @@
   "Remove {n} Photo{}": "移除 {n} 張照片{:.0}",
   "Remove {what} from the catalog for good?": "要將{what}從目錄中永久移除嗎？",
   "Removed {n} photo{} to Recently Deleted": "已將 {n} 張照片移入最近刪除{:.0}",
+  "Removing {n} cable{}": "正在移除 {n} 條線纜{:.0}",
   "Restore Built-in Looks ({n})": "還原內建外觀（{n}）",
   "Running on the processor: {}.": "在處理器上執行：{}。",
   "Running on {}.": "在 {} 上執行。",

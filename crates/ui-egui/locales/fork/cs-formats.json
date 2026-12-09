@@ -116,6 +116,7 @@
   "Remove {what} from the catalog for good?": "Odebrat {what} z katalogu natrvalo?",
   "Removed {n} photo{} to Recently Deleted": "Přesunuto do Nedávno odstraněných fotek: {n}{:.0}",
   "Removing dust from {n} photos": "Odstraňování prachu z fotek ({n})",
+  "Removing {n} cable{}": "Odebírám {n} kabel{:.0}",
   "Rendered {ok} of {total} to DNG": "Do DNG vykresleno {ok} z {total}",
   "Restore Built-in Looks ({n})": "Obnovit vestavěné vzhledy ({n})",
   "Second graphics card not used: {why}": "Druhá grafická karta se nepoužívá: {why}",

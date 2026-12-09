@@ -317,13 +317,18 @@ pub fn window_for_reads_checked(
 /// fill reads the spot's surroundings (2 radii); clone, heal and remove read their tone ring (1.5 radii).
 /// [`window_for_reads_checked`] grows a render window by the same amount.
 fn box_pad(spot: &Spot) -> f32 {
-    if synthesises(spot) { 2.0 } else { 1.5 }
+    match spot.mode {
+        // a cable is thin: the fill reads grain from beside it, a good way off
+        SpotMode::Cable => 12.0,
+        _ if synthesises(spot) => 2.0,
+        _ => 1.5,
+    }
 }
 
 /// Whether `spot` is rebuilt from its surroundings (content-aware synthesis) rather than copied from
 /// one source: Fill, Generate (until its patch is there) and a Remove spot without a source.
 pub fn synthesises(spot: &Spot) -> bool {
-    matches!(spot.mode, SpotMode::Fill | SpotMode::Generate) || (spot.mode == SpotMode::Remove && spot.source_offset.is_none())
+    matches!(spot.mode, SpotMode::Fill | SpotMode::Generate | SpotMode::Cable) || (spot.mode == SpotMode::Remove && spot.source_offset.is_none())
 }
 
 /// Whether a Remove spot's stroke is brushed (its points spread further than its radius): one
@@ -1022,6 +1027,18 @@ thread_local! {
     pub(crate) static TEST_MODEL_ID: std::cell::Cell<Option<u64>> = const { std::cell::Cell::new(None) };
 }
 
+/// A cable spot's fill: the thin hole the stroke covers rebuilt smooth across the line with the grain of its sides
+/// (`lcc_cable::fill`). `src` comes out holding the whole box (the pixels outside the hole as they were).
+fn fill_cable(src: &mut [[f32; 3]], tgt: &[[f32; 3]], alpha: &[f32], bw: usize, bh: usize, seed: u64) {
+    let hole: Vec<bool> = alpha.iter().map(|a| in_hole(*a)).collect();
+    let flat: Vec<f32> = tgt.iter().flatten().copied().collect();
+    let out = lcc_cable::fill(bw, bh, &flat, &hole, seed);
+    let (pixels, _) = out.as_chunks::<3>();
+    for (d, v) in src.iter_mut().zip(pixels) {
+        *d = *v;
+    }
+}
+
 /// How far Fill and Generate grow the painted area by themselves (to take in an object's soft
 /// edge and the start of its shadow): radius `r` becomes `r · GROW + 1` px.
 pub const GROW: f32 = 1.12;
@@ -1265,7 +1282,13 @@ pub fn apply_skipping(img: &mut Rgb32f, spots: &[Spot], frame: &Frame, ppl: f64,
                 None => {
                     #[cfg(test)]
                     FILLS_SOLVED.lock().unwrap_or_else(std::sync::PoisonError::into_inner).push(key);
-                    match fill_box(img, (bx0, by0), &mut src, &tgt, &alpha, bw, bh) {
+                    let made = if spot.mode == SpotMode::Cable {
+                        fill_cable(&mut src, &tgt, &alpha, bw, bh, seed);
+                        Filled::Done
+                    } else {
+                        fill_box(img, (bx0, by0), &mut src, &tgt, &alpha, bw, bh)
+                    };
+                    match made {
                         Filled::Cancelled => {
                             let mut gone = cancelled_fills();
                             gone.push(key);
@@ -1284,7 +1307,10 @@ pub fn apply_skipping(img: &mut Rgb32f, spots: &[Spot], frame: &Frame, ppl: f64,
             // the network's picture is cleaner than a photo: give the fill the noise of its surroundings
             let ring: Vec<usize> = alpha.iter().enumerate().filter(|(_, a)| **a <= 0.0).map(|(i, _)| i).collect();
             let around = Rgb32f { width: bw, height: bh, data: tgt.clone() };
-            if let Some(photo) = lcc_genfill::noise::estimate(&around, &ring) {
+            // (a cable's fill takes its grain from beside the line already)
+            if spot.mode != SpotMode::Cable
+                && let Some(photo) = lcc_genfill::noise::estimate(&around, &ring)
+            {
                 let mut filled = Rgb32f { width: bw, height: bh, data: std::mem::take(&mut src) };
                 let inner: Vec<usize> = alpha.iter().enumerate().filter(|(_, a)| **a >= 0.99 * opacity.max(1e-3)).map(|(i, _)| i).collect();
                 let own = lcc_genfill::noise::estimate(&filled, &inner);

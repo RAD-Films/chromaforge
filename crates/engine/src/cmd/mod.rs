@@ -9,6 +9,7 @@ mod activity;
 pub mod alternatives;
 mod before;
 pub(crate) mod browse;
+mod cable;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod catalog;
 pub mod chart_profile;
@@ -247,6 +248,7 @@ pub fn command_specs() -> &'static [CommandSpec] {
     SPECS.get_or_init(|| {
         let mut v = Vec::new();
         v.extend(edit::specs());
+        v.extend(cable::specs());
         v.extend(library::specs());
         v.extend(alternatives::specs());
         v.extend(collections::specs());

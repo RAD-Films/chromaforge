@@ -116,6 +116,7 @@
   "Remove {what} from the catalog for good?": "Usunąć {what} z katalogu na stałe?",
   "Removed {n} photo{} to Recently Deleted": "Przeniesiono do Ostatnio usuniętych zdjęć: {n}{:.0}",
   "Removing dust from {n} photos": "Usuwanie kurzu ze zdjęć ({n})",
+  "Removing {n} cable{}": "Usuwanie kabli: {n}{:.0}",
   "Rendered {ok} of {total} to DNG": "Wyrenderowano do DNG {ok} z {total}",
   "Restore Built-in Looks ({n})": "Przywróć wbudowane wyglądy ({n})",
   "Second graphics card not used: {why}": "Druga karta graficzna nieużywana: {why}",
