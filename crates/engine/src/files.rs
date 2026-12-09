@@ -499,9 +499,10 @@ impl CameraColourModel<'_> {
     /// `mask` says (ignored unless one entry per pixel).
     pub fn clipped_channels(img: &Rgb32f, mask: Option<&[u8]>) -> Vec<u8> {
         use lcc_raw::highlight::{CLIPPED_B, CLIPPED_G, CLIPPED_R};
+        use rayon::prelude::*;
         let mask = mask.filter(|m| m.len() == img.data.len());
         img.data
-            .iter()
+            .par_iter()
             .enumerate()
             .map(|(i, p)| {
                 let m = mask.and_then(|m| m.get(i)).copied().unwrap_or(0) & (CLIPPED_R | CLIPPED_G | CLIPPED_B);
@@ -629,6 +630,12 @@ impl NearClip {
         let (amount, onset, power) = (NEAR_CLIP_AMOUNT, NEAR_CLIP_ONSET, NEAR_CLIP_POWER);
         let wb = self.wb;
         if !p.iter().all(|v| v.is_finite() && *v >= 0.0) {
+            return p;
+        }
+        // Green and blue each move only above the onset (`w` below): a pixel with neither there comes back as it is.
+        // Most of a photo is under it, and this check is cheaper than the hue and saturation maths that follow.
+        let under = |i: usize| keep[i] || p[i].min(p[0]) <= onset;
+        if under(1) && under(2) {
             return p;
         }
         let c = [p[0] * wb[0], p[1] * wb[1], p[2] * wb[2]];

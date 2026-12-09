@@ -119,6 +119,11 @@ impl View<'_> {
     fn phase(&self, x: usize, y: usize) -> &Phase {
         &self.phases[(y % self.ph) * self.pw + (x % self.pw)]
     }
+    /// The brightest of the same-colour neighbours around `(x, y)` ([`Self::neighbours`]'s maximum, without its values).
+    #[inline]
+    fn max_neighbour(&self, x: usize, y: usize) -> f32 {
+        self.phase(x, y).same.iter().fold(f32::MIN, |max, &(dx, dy)| max.max(self.at(x as isize + dx, y as isize + dy)))
+    }
     /// The same-colour neighbours' values around `(x, y)` into `buf`, and their maximum.
     #[inline]
     fn neighbours(&self, x: usize, y: usize, buf: &mut Vec<f32>) -> f32 {
@@ -315,10 +320,14 @@ fn candidates(v: &View<'_>, (x0, x1, y0, y1): (usize, usize, usize, usize), blac
             let mut out = Vec::new();
             for x in x0..x1 {
                 let s = v.at(x as isize, y as isize);
-                let max = v.neighbours(x, y, &mut buf);
-                if s <= max {
+                // Nearly every photosite fails the test below by far: it needs to stand more than
+                // `K_HOT · σ` above its brightest neighbour, and σ is at least 1 (`Noise::sigma`). Only the
+                // brightest neighbour is read for those, not all eight sorted for their median.
+                let max = v.max_neighbour(x, y);
+                if s - max <= K_HOT {
                     continue;
                 }
+                let max = v.neighbours(x, y, &mut buf);
                 let m = median(&mut buf);
                 if s - max > K_HOT * noise.sigma(m - black) {
                     out.push((x, y, m.round().clamp(0.0, u16::MAX as f32) as u16));

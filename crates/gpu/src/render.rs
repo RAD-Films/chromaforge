@@ -1636,8 +1636,21 @@ static RENDERS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize:
 pub(crate) static NR_BAND_BUDGET: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
 /// Held while a noise reduction plans its bands and runs them: two plans made at once from the same
-/// memory would together ask for more than there is.
-static BANDS: Bands = Bands::new();
+/// device's memory would together ask for more than there is. One lock per device ([`bands_of`]):
+/// the two cards of an export each run their own photo's noise reduction at once.
+static BANDS: Mutex<Vec<(u64, &'static Bands)>> = Mutex::new(Vec::new());
+
+/// The bands lock of the device of generation `generation` ([`Gpu::generation`]).
+fn bands_of(generation: u64) -> &'static Bands {
+    let mut all = BANDS.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    if let Some((_, b)) = all.iter().find(|(g, _)| *g == generation) {
+        return b;
+    }
+    // (a device that is replaced adds one small entry: a handful in a session at most)
+    let b: &'static Bands = Box::leak(Box::new(Bands::new()));
+    all.push((generation, b));
+    b
+}
 
 /// A lock that knows whether a batch render holds it ([`Bands::take`]).
 struct Bands {
@@ -1646,7 +1659,7 @@ struct Bands {
     freed: std::sync::Condvar,
 }
 
-/// [`BANDS`] held; dropping it lets the next render in.
+/// A device's bands lock held; dropping it lets the next render in.
 struct BandsGuard<'a>(&'a Bands);
 
 impl Bands {
@@ -1746,15 +1759,29 @@ fn color_nr_joint(
     if n.checked_mul(3).is_none_or(|v| u32::try_from(v).is_err()) {
         return None;
     }
-    // One band plan at a time (`BANDS`), held from the noise samples until the bands are done; an
+    // One band plan at a time on a device (`BANDS`), held from the noise samples until the bands are done; an
     // interactive render that finds it held by a batch render runs this step on the CPU
     // (`Bands::take`), before it spends anything on the samples.
-    let Some(_bands) = BANDS.take() else {
+    let asked = profiling().then(std::time::Instant::now);
+    let Some(_bands) = bands_of(cx.gpu.generation).take() else {
         if profiling() {
             eprintln!("  gpu joint: bands in use by a batch render, colour NR on the CPU");
         }
         return None;
     };
+    // (profiling: how long this render waited for the bands, and how long it held them)
+    struct HeldFor(Option<std::time::Instant>);
+    impl Drop for HeldFor {
+        fn drop(&mut self) {
+            if let Some(t) = self.0 {
+                eprintln!("  gpu joint bands held: {:.1} ms", t.elapsed().as_secs_f64() * 1e3);
+            }
+        }
+    }
+    if let Some(t) = asked {
+        eprintln!("  gpu joint bands waited for: {:.1} ms", t.elapsed().as_secs_f64() * 1e3);
+    }
+    let _held_for = HeldFor(asked.map(|_| std::time::Instant::now()));
     let started = profiling().then(std::time::Instant::now);
     let mut noise = match frame_noise {
         Some(noise) => *noise,
