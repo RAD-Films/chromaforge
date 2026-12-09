@@ -1125,3 +1125,18 @@ fn reading_a_browsed_folder_holds_no_preparation_back() {
     assert!(h.step_until(Duration::from_secs(60), |h| h.app.import.is_none()));
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// "Stop all" under the activity rows stops every background action that can be stopped, at once.
+#[test]
+fn stop_all_stops_every_cancellable_task() {
+    let mut h = demo();
+    let a = h.app.session.activity.start("export", "Task A", Cancel::Yes);
+    let b = h.app.session.activity.start("faces", "Task B", Cancel::Yes);
+    let keep = h.app.session.activity.start("read", "A read", Cancel::No);
+    wait_visible(&mut h);
+    open_list(&mut h);
+    assert!(has(&h, "activity:stopAll"), "the link shows under the rows");
+    click(&mut h, "activity:stopAll");
+    assert!(a.is_cancelled() && b.is_cancelled(), "every task that can be stopped was asked to");
+    assert!(!keep.is_cancelled(), "a task that can't be stopped is left alone");
+}

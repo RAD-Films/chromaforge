@@ -303,3 +303,347 @@ fn the_teeth_found_render_ride_in_the_sidecar_and_are_never_copied() {
     assert!(db.retouch_analysis.is_none(), "photo b gets its own");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// The pixels of an 8-bit RGB picture `w × h` that `is` picks, as the stand-in models see them: their mask, bounding box
+/// `[x0, y0, x1, y1]` (pixels) and centroid; `None` when there are none.
+fn pixels_where(rgb: &[u8], w: usize, h: usize, is: impl Fn(u8, u8, u8) -> bool) -> Option<(Vec<bool>, [f64; 4], (f64, f64))> {
+    let mask: Vec<bool> = rgb.as_chunks::<3>().0.iter().take(w * h).map(|p| is(p[0], p[1], p[2])).collect();
+    let (mut x0, mut y0, mut x1, mut y1, mut n, mut sx, mut sy) = (usize::MAX, usize::MAX, 0usize, 0usize, 0f64, 0f64, 0f64);
+    for (i, on) in mask.iter().enumerate() {
+        if *on {
+            let (x, y) = (i % w, i / w);
+            (x0, y0, x1, y1) = (x0.min(x), y0.min(y), x1.max(x + 1), y1.max(y + 1));
+            (n, sx, sy) = (n + 1.0, sx + x as f64 + 0.5, sy + y as f64 + 0.5);
+        }
+    }
+    (n > 0.0).then(|| (mask, [x0 as f64, y0 as f64, x1 as f64, y1 as f64], (sx / n, sy / n)))
+}
+
+fn is_skin(r: u8, g: u8, b: u8) -> bool {
+    r > 190 && g < 200 && b < 175
+}
+
+fn is_teeth(r: u8, g: u8, b: u8) -> bool {
+    r > 225 && g > 220 && b > 200
+}
+
+/// A stand-in segmentation grid of `side × side` cells over a `w × h` picture: 12 where `mask` is, else -12.
+fn grid_of(mask: &[bool], w: usize, h: usize, side: usize) -> SegMask {
+    let logits: Vec<f32> = (0..side * side)
+        .map(|i| {
+            let x = ((((i % side) as f64 + 0.5) / side as f64 * w as f64) as usize).min(w - 1);
+            let y = ((((i / side) as f64 + 0.5) / side as f64 * h as f64) as usize).min(h - 1);
+            if mask.get(y * w + x).copied().unwrap_or(false) { 12.0 } else { -12.0 }
+        })
+        .collect();
+    SegMask::from_logits(side, &logits)
+}
+
+/// The stand-in for the parts model: the teeth patch on the picture it is given.
+fn parts_stub(rgb: &[u8], w: usize, h: usize, parts: &[lcc_develop::PartRequest]) -> Vec<lcc_develop::RetouchMask> {
+    let seg = pixels_where(rgb, w, h, is_teeth).map(|(mask, _, _)| grid_of(&mask, w, h, 128));
+    parts.iter().map(|r| lcc_develop::RetouchMask { part: r.part, person: r.person, seg: seg.clone() }).collect()
+}
+
+/// A grey picture with a skin-coloured oval face (`fw` wide, 1.3 times as high, off-centre), dark spots on its cheeks
+/// (`dots`: in face sizes from the face's centre) and, when `teeth`, a patch of teeth under the nose.
+fn face_picture(w: usize, h: usize, (cx, cy, fw): (f64, f64, f64), dots: &[(f64, f64)], teeth: bool) -> lcc_raster::Rgba8 {
+    let fh = fw * 1.3;
+    let mut img = lcc_raster::Rgba8::filled(w, h, [120, 120, 120, 255]);
+    let in_oval = |px: f64, py: f64, (ex, ey, rx, ry): (f64, f64, f64, f64)| ((px - ex) / rx).powi(2) + ((py - ey) / ry).powi(2) <= 1.0;
+    for y in 0..h {
+        for x in 0..w {
+            let (px, py) = (x as f64 + 0.5, y as f64 + 0.5);
+            if in_oval(px, py, (cx, cy, fw * 0.5, fh * 0.5)) {
+                img.data[y * w + x] = [222, 180, 160, 255];
+            }
+            if teeth && in_oval(px, py, (cx, cy + fh * 0.2, fw * 0.14, fh * 0.035)) {
+                img.data[y * w + x] = [238, 234, 216, 255];
+            }
+        }
+    }
+    for &(dx, dy) in dots {
+        let (sx, sy, r) = (cx + dx * fw, cy + dy * fh, (0.012 * fw).max(1.5));
+        for y in 0..h {
+            for x in 0..w {
+                if (x as f64 + 0.5 - sx).powi(2) + (y as f64 + 0.5 - sy).powi(2) <= r * r {
+                    img.data[y * w + x] = [150, 90, 85, 255];
+                }
+            }
+        }
+    }
+    img
+}
+
+// --- an import that brings Smooth Skin to hundreds of photos (6 Dec: 748 photos, 748 threads, 748 rows) ---------------
+
+/// The stand-in for the skin and face models: the skin-coloured face on the picture it is given, found wherever the
+/// picture shows it, as a model finds a face in the picture it is shown.
+fn skin_stub(rgb: &[u8], w: usize, h: usize, _: SkinArea, _: u32) -> crate::segment::SkinFound {
+    match pixels_where(rgb, w, h, is_skin) {
+        Some((mask, bounds, _)) => crate::segment::SkinFound { seg: Some(grid_of(&mask, w, h, 256)), faces: vec![face_landmarks(w, h, bounds)] },
+        None => crate::segment::SkinFound::default(),
+    }
+}
+
+/// The face the models would report for an oval face of box `[x0, y0, x1, y1]` (pixels of a `w × h` picture): its
+/// 478 landmarks (outline, eyes, brows, lips and nose placed as a face has them) and BlazeFace's keypoints.
+fn face_landmarks(w: usize, h: usize, [x0, y0, x1, y1]: [f64; 4]) -> crate::segment::FoundFace {
+    use lcc_pipeline::blemish::mesh;
+    let (cx, cy, fw, fh) = ((x0 + x1) / 2.0, (y0 + y1) / 2.0, x1 - x0, y1 - y0);
+    let n = |x: f64, y: f64| [(x / w as f64) as f32, (y / h as f64) as f32];
+    let mut lm = vec![n(cx, cy); 478];
+    let ring = |idx: &[usize], ex: f64, ey: f64, rx: f64, ry: f64, lm: &mut Vec<[f32; 2]>| {
+        for (k, i) in idx.iter().enumerate() {
+            let a = k as f64 / idx.len() as f64 * std::f64::consts::TAU;
+            lm[*i] = n(ex + rx * a.cos(), ey + ry * a.sin());
+        }
+    };
+    ring(&mesh::FACE_OVAL, cx, cy, fw * 0.48, fh * 0.48, &mut lm);
+    ring(&mesh::EYES[0], cx - fw * 0.2, cy - fh * 0.12, fw * 0.08, fh * 0.025, &mut lm);
+    ring(&mesh::EYES[1], cx + fw * 0.2, cy - fh * 0.12, fw * 0.08, fh * 0.025, &mut lm);
+    for (b, sx) in [(0usize, -1.0), (1, 1.0)] {
+        let (upper, lower) = mesh::BROWS[b];
+        for (k, i) in upper.iter().enumerate() {
+            lm[*i] = n(cx + sx * fw * (0.1 + 0.05 * k as f64), cy - fh * 0.2);
+        }
+        for (k, i) in lower.iter().enumerate() {
+            lm[*i] = n(cx + sx * fw * (0.1 + 0.05 * k as f64), cy - fh * 0.18);
+        }
+    }
+    ring(&mesh::LIPS_OUTER, cx, cy + fh * 0.28, fw * 0.15, fh * 0.05, &mut lm);
+    ring(&mesh::NOSE, cx, cy + fh * 0.06, fw * 0.08, fh * 0.06, &mut lm);
+    crate::segment::FoundFace {
+        rect: [x0 as f32 / w as f32, y0 as f32 / h as f32, x1 as f32 / w as f32, y1 as f32 / h as f32],
+        score: 0.99,
+        keypoints: [
+            n(cx - fw * 0.2, cy - fh * 0.12),
+            n(cx + fw * 0.2, cy - fh * 0.12),
+            n(cx, cy + fh * 0.08),
+            n(cx, cy + fh * 0.28),
+            n(cx, cy),
+            n(cx, cy),
+        ],
+        mesh: Some(lm),
+        aspect: w as f32 / h as f32,
+    }
+}
+
+/// The flood tests share the gate and the counters: one at a time.
+static FLOOD_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+static FLOOD_GATE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static FLOOD_RUNNING: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+static FLOOD_PEAK: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// [`skin_stub`] held at a gate, counting how many analyses are inside it at once.
+fn gated_skin_stub(rgb: &[u8], w: usize, h: usize, area: SkinArea, person: u32) -> crate::segment::SkinFound {
+    use std::sync::atomic::Ordering;
+    let now = FLOOD_RUNNING.fetch_add(1, Ordering::SeqCst) + 1;
+    FLOOD_PEAK.fetch_max(now, Ordering::SeqCst);
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    while !FLOOD_GATE.load(Ordering::SeqCst) && std::time::Instant::now() < end {
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+    FLOOD_RUNNING.fetch_sub(1, Ordering::SeqCst);
+    skin_stub(rgb, w, h, area, person)
+}
+
+/// A session with `n` different face photos imported (the stand-in models in place of the real ones).
+fn many_face_session(tag: &str, n: usize) -> (Session, Vec<PhotoId>, std::path::PathBuf) {
+    let dir = crate::tests_xmp::temp_dir(tag);
+    let mut paths = Vec::new();
+    for i in 0..n {
+        let mut img = face_picture(200, 150, (70.0, 52.5, 75.0), &[], false);
+        // (a corner pixel of its own: the library skips a photo it already holds)
+        if let Some(p) = img.data.first_mut() {
+            *p = [(i % 251) as u8, (i / 251) as u8, 7, 255];
+        }
+        let png = lcc_codecs::encode_png(&lcc_codecs::EncodeImage::rgba8(&img), &Default::default()).unwrap();
+        let path = dir.join(format!("face-{i}.png"));
+        std::fs::write(&path, png).unwrap();
+        paths.push(path.to_string_lossy().to_string());
+    }
+    let mut s = Session::new().with_fs();
+    s.execute("library.import", &json!({"paths": paths})).unwrap();
+    s.segmenter.skin.stub = Some(gated_skin_stub);
+    s.segmenter.parts.stub = Some(parts_stub);
+    let ids: Vec<PhotoId> = s.catalog.photos().map(|p| p.id).collect();
+    assert_eq!(ids.len(), n, "every photo was imported");
+    (s, ids, dir)
+}
+
+fn skin_rows(s: &Session) -> Vec<crate::activity::TaskInfo> {
+    s.activity.list().into_iter().filter(|t| t.kind == "retouch").collect()
+}
+
+fn wait_for(what: &str, secs: u64, mut done: impl FnMut() -> bool) {
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(secs);
+    while !done() && std::time::Instant::now() < end {
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    assert!(done(), "{what}");
+}
+
+/// Importing hundreds of photos whose preset has Smooth Skin asks for one skin analysis per photo at once. They must
+/// wait in a queue behind ONE activity row (with the count) and run a few at a time: one thread, one row and one
+/// render each started 748 threads, listed "748 operations in progress…", and ran 748 renders and model runs on the
+/// two graphics cards together until the window's device ran out of memory.
+#[test]
+fn hundreds_of_skin_analyses_queue_behind_one_row_and_run_a_few_at_a_time() {
+    let _serial = FLOOD_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    use std::sync::atomic::Ordering;
+    const N: usize = 300;
+    let (mut s, ids, dir) = many_face_session("skin-flood", N);
+    FLOOD_GATE.store(false, Ordering::SeqCst);
+    FLOOD_PEAK.store(0, Ordering::SeqCst);
+    for id in &ids {
+        let key = crate::segment::SkinKey { photo: *id, area: SkinArea::Face, person: 0, orientation: Orientation::default() };
+        s.segment_skin_later(key, crate::segment::SkinPurpose::Smooth).unwrap();
+    }
+    let rows = skin_rows(&s);
+    assert_eq!(rows.len(), 1, "one row for {N} photos, not one each: {} rows", rows.len());
+    assert_eq!((rows[0].label.as_str(), rows[0].total, rows[0].cancellable), ("Finding skin", N as u64, true));
+    FLOOD_GATE.store(true, Ordering::SeqCst);
+    wait_for("the row goes when the queue is empty", 90, || s.activity.list().is_empty());
+    let peak = FLOOD_PEAK.load(Ordering::SeqCst);
+    assert!((1..=2).contains(&peak), "at most two at a time, saw {peak}");
+    let (_, rx) = s.segmenter.skin.results.as_ref().unwrap();
+    assert_eq!(rx.try_iter().count(), N, "every request is answered");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A look change that asks again for a photo still waiting (another person, another area) replaces its request: the
+/// row does not count it twice, and the replaced one is answered as skipped so the photo can be asked again.
+#[test]
+fn a_new_request_for_a_waiting_photo_replaces_the_old_one() {
+    let _serial = FLOOD_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    use std::sync::atomic::Ordering;
+    let (mut s, ids, dir) = many_face_session("skin-replace", 6);
+    FLOOD_GATE.store(false, Ordering::SeqCst);
+    let ask = |s: &mut Session, id: PhotoId, person: u32| {
+        let key = crate::segment::SkinKey { photo: id, area: SkinArea::Face, person, orientation: Orientation::default() };
+        s.segment_skin_later(key, crate::segment::SkinPurpose::Smooth).unwrap();
+    };
+    for id in &ids {
+        ask(&mut s, *id, 0);
+    }
+    // the last photo still waits (two workers hold two photos): it asks again twice, for other people
+    let last = ids[ids.len() - 1];
+    ask(&mut s, last, 1);
+    ask(&mut s, last, 2);
+    let rows = skin_rows(&s);
+    assert_eq!((rows.len(), rows[0].total), (1, ids.len() as u64), "six photos, however often one asked: {rows:?}");
+    FLOOD_GATE.store(true, Ordering::SeqCst);
+    wait_for("done", 60, || s.activity.list().is_empty());
+    let (_, rx) = s.segmenter.skin.results.as_ref().unwrap();
+    let all: Vec<_> = rx.try_iter().collect();
+    let skipped: Vec<u32> = all.iter().filter(|d| d.result.as_ref().is_err_and(|e| e == crate::segment::SKIPPED)).map(|d| d.key.person).collect();
+    assert_eq!(skipped, vec![0, 1], "the two older requests for the last photo never ran");
+    assert_eq!(all.len(), ids.len() + 2, "every request is answered once");
+    assert!(all.iter().any(|d| d.key.photo == last && d.key.person == 2 && d.result.is_ok()), "the newest one ran");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Auto Sync with one slider dragged over hundreds of photos that have Smooth Skin on (6 Dec: 195 to 940 threads, the app
+/// frozen): every drag step is a `SetDevelop` over all of them. One row and two workers however many steps, and no new
+/// request for a photo that still waits.
+#[cfg(feature = "sam")]
+#[test]
+fn dragging_a_slider_across_hundreds_of_photos_with_smooth_skin_queues_each_photo_once() {
+    let _serial = FLOOD_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    use std::sync::atomic::Ordering;
+    const N: usize = 250;
+    let (mut s, ids, dir) = many_face_session("skin-autosync", N);
+    s.segmenter.background = true;
+    FLOOD_GATE.store(false, Ordering::SeqCst);
+    FLOOD_PEAK.store(0, Ordering::SeqCst);
+    for id in &ids {
+        let mut d = (*s.develop_of(*id).unwrap()).clone();
+        d.skin = SkinSmoothing::SUBTLE;
+        s.set_develop(*id, d, "Smooth Skin").unwrap();
+    }
+    // (the polls hand the asked-for analyses to the pool a few at a time, never all in one frame)
+    let mut polls = 0;
+    while !s.segmenter.skin.queued.is_empty() {
+        s.segment_poll();
+        polls += 1;
+        assert!(polls < 100_000, "the queue drains");
+    }
+    assert_eq!(skin_rows(&s).len(), 1, "one row for {N} photos");
+    // the drag: ten steps of one tone slider on every photo
+    for step in 1..=10 {
+        for id in &ids {
+            let mut d = (*s.develop_of(*id).unwrap()).clone();
+            d.light.exposure = f64::from(step) * 0.1;
+            s.set_develop(*id, d, "drag").unwrap();
+        }
+        assert!(s.segmenter.skin.queued.is_empty(), "step {step}: nothing new is asked for");
+        let rows = skin_rows(&s);
+        assert_eq!(rows.len(), 1, "step {step}: still one row");
+        assert_eq!(rows[0].total, N as u64, "step {step}: no photo is asked for again while it waits");
+    }
+    FLOOD_GATE.store(true, Ordering::SeqCst);
+    wait_for("the row goes", 90, || s.activity.list().is_empty());
+    assert!(FLOOD_PEAK.load(Ordering::SeqCst) <= 2);
+    let (_, rx) = s.segmenter.skin.results.as_ref().unwrap();
+    assert_eq!(rx.try_iter().count(), N, "each photo was analysed once");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Stop all (`activity.cancel` with `all`): the queued analyses of an import finish are dropped within a second, each is
+/// answered as skipped, and the finish's plan is forgotten so a restart does not take it up again.
+#[test]
+fn stop_all_empties_the_skin_queue_within_a_second() {
+    let _serial = FLOOD_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    use std::sync::atomic::Ordering;
+    const N: usize = 300;
+    let (mut s, ids, dir) = many_face_session("skin-stop", N);
+    FLOOD_GATE.store(false, Ordering::SeqCst);
+    for id in &ids {
+        let key = crate::segment::SkinKey { photo: *id, area: SkinArea::Face, person: 0, orientation: Orientation::default() };
+        s.segment_skin_later(key, crate::segment::SkinPurpose::Smooth).unwrap();
+    }
+    wait_for("two analyses are running", 20, || FLOOD_RUNNING.load(Ordering::SeqCst) == 2);
+    let t0 = std::time::Instant::now();
+    let r = s.execute("activity.cancel", &json!({"all": true})).unwrap();
+    assert!(t0.elapsed() < std::time::Duration::from_secs(1), "stopped within a second: {:?}", t0.elapsed());
+    assert!(r["cancelled"].as_u64().unwrap_or(0) >= 1, "{r}");
+    // what waited is answered at once; the two that run finish their step
+    let (_, rx) = s.segmenter.skin.results.as_ref().unwrap();
+    assert_eq!(rx.try_iter().filter(|d| d.result.as_ref().is_err_and(|e| e == crate::segment::SKIPPED)).count(), N - 2);
+    FLOOD_GATE.store(true, Ordering::SeqCst);
+    wait_for("the row goes", 30, || s.activity.list().is_empty());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+fn gated_parts_stub(rgb: &[u8], w: usize, h: usize, parts: &[lcc_develop::PartRequest]) -> Vec<lcc_develop::RetouchMask> {
+    use std::sync::atomic::Ordering;
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    while !FLOOD_GATE.load(Ordering::SeqCst) && std::time::Instant::now() < end {
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+    parts_stub(rgb, w, h, parts)
+}
+
+/// Retouch's teeth finder starts a thread, a render and an activity row for every photo that asks. Smooth Skin doing
+/// the same took an import of 240 raws past 25 GB and the app died.
+#[test]
+fn hundreds_of_teeth_analyses_queue_behind_one_row() {
+    let _serial = FLOOD_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    use std::sync::atomic::Ordering;
+    const N: usize = 300;
+    let (mut s, ids, dir) = many_face_session("teeth-flood", N);
+    s.segmenter.parts.stub = Some(gated_parts_stub);
+    FLOOD_GATE.store(false, Ordering::SeqCst);
+    for id in &ids {
+        let parts = vec![lcc_develop::PartRequest { part: lcc_develop::RetouchPart::Teeth, person: 0 }];
+        let key = crate::segment::RetouchKey { photo: *id, parts, orientation: Orientation::default() };
+        s.segment_parts_later(&key).unwrap();
+    }
+    let rows = skin_rows(&s);
+    FLOOD_GATE.store(true, Ordering::SeqCst);
+    assert_eq!(rows.len(), 1, "one row for {N} photos, not one each: {} rows", rows.len());
+    assert_eq!((rows[0].label.as_str(), rows[0].total, rows[0].cancellable), ("Finding teeth", N as u64, true));
+    wait_for("the row goes when the queue is empty", 90, || s.activity.list().is_empty());
+    let _ = std::fs::remove_dir_all(&dir);
+}
