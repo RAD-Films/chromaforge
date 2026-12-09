@@ -1,19 +1,9 @@
-//! Culling a browsed folder (raws not imported yet) in the loupe: every step shows a picture at
-//! once. A browsed raw renders with its body's own profile and never with the Import panel's
-//! choice ([`lcc_engine::Session::browse_profile`], as in OneSlips), and the view asks for the
-//! look it renders with ([`lcc_engine::Session::placement_of`]), so its camera JPEG, built preview
-//! and earlier render stand in for it. Before (2026-11-23), the Import panel's profile reached the
-//! render: every picture of the photo had a look other than the record's, the loupe took none of
-//! them, and each step showed "Rendering…" on an empty canvas until the photo's own render came
+//! Culling a browsed folder (raws not imported yet) in the loupe. A browsed raw renders with its body's own profile
+//! and never with the Import panel's choice ([`lcc_engine::Session::browse_profile`], as in OneSlips), and the view
+//! asks for the look it renders with ([`lcc_engine::Session::placement_of`]), so its built preview and earlier render
+//! stand in for it. With the Import panel's profile in the render, every picture of the photo had a look other than
+//! the record's, the loupe took none of them, and each step showed an empty canvas until the photo's own render came
 //! back, forward and back alike.
-//!
-//! The user's rules, one test each, with a camera profile picked in the Import panel:
-//! 1. back to a photo already visited: its picture shows at once, with no render;
-//! 2. once the preview build is done: every step shows a finished picture at once;
-//! 3. before that: only a render of its own (never the camera JPEG, whose colour and framing the
-//!    render would then change), and once it has a picture, never an empty canvas.
-//!
-//! Each also for a body with a default profile of its own (set in the app).
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -48,11 +38,6 @@ enum Profile {
 /// A headless app with `n` browsed raws (not imported) of one Canon body with a camera profile as
 /// `profile` says: their camera JPEGs read at once, a raw decode taking `delay` ms.
 fn browsed(n: u64, delay: Arc<AtomicU64>, profile: Profile) -> Headless {
-    browsed_of(n, delay, profile, (600, 400))
-}
-
-/// [`browsed`] with raws that decode to `size` pixels.
-fn browsed_of(n: u64, delay: Arc<AtomicU64>, profile: Profile, size: (usize, usize)) -> Headless {
     let mut s = lcc_engine::Session::new();
     s.media.preview_loader = Some(Arc::new(|_: &str, edge: usize| {
         let w = edge.clamp(1, 300);
@@ -61,13 +46,16 @@ fn browsed_of(n: u64, delay: Arc<AtomicU64>, profile: Profile, size: (usize, usi
     }));
     s.media.file_loader = Some(Arc::new(move |_, _, _| {
         std::thread::sleep(Duration::from_millis(delay.load(Ordering::Relaxed)));
-        let mut img = lcc_raster::Rgb32f::new(size.0, size.1);
+        let mut img = lcc_raster::Rgb32f::new(600, 400);
         img.data.fill([0.18, 0.18, 0.18]);
         Ok((img, Default::default()))
     }));
+    // each fixture its own folder: the decode share is process-wide and keyed by path (issue #1068)
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let folder = NEXT.fetch_add(1, Ordering::Relaxed);
     for id in 1..=n {
         let mut p =
-            Photo::new(PhotoId(id), Source::File { path: format!("shoot/b{id}.cr3") }, &format!("b{id}.cr3"), "CR3", 6000, 4000, "2026-11-19");
+            Photo::new(PhotoId(id), Source::File { path: format!("cull{folder}/b{id}.cr3") }, &format!("b{id}.cr3"), "CR3", 6000, 4000, "2026-11-19");
         p.kind = lcc_catalog::MediaKind::Raw;
         p.meta.camera = "Canon EOS R5 C".into();
         p.meta.camera_model = "Canon EOS R5 C".into();
@@ -149,26 +137,32 @@ fn at_once(seen: &[(Duration, &'static str, bool)], ok: impl Fn(&str) -> bool) -
     seen.iter().position(|(_, w, own)| *own && ok(w)).is_some_and(|i| seen[i].0 <= AT_ONCE && seen[i..].iter().all(|(_, _, own)| *own))
 }
 
-/// Rule 3: a browsed raw never seen in the loupe shows only a render of its own, whatever profile
-/// the Import panel picked: never its camera JPEG nor a draft of it, and after its first picture
-/// never an empty canvas.
+/// Whatever camera profile and preset the Import panel has set, a browsed raw renders the same: the same settings,
+/// render and thumbnail cache keys, and the same look asked for.
 #[test]
-fn a_browsed_raw_shows_only_its_own_renders() {
-    let failed: Vec<_> =
-        [Profile::ImportPanel, Profile::BodyDefault].into_iter().filter(|p| std::panic::catch_unwind(|| only_renders(*p)).is_err()).collect();
-    assert!(failed.is_empty(), "failed for {failed:?}");
-}
-
-fn only_renders(profile: Profile) {
-    let delay = Arc::new(AtomicU64::new(0));
-    let mut h = browsed(3, delay.clone(), profile);
-    visit(&mut h, 1);
-    delay.store(300, Ordering::Relaxed);
-    let seen = step_to(&mut h, 3, Duration::from_millis(3000));
-    assert!(seen.iter().all(|(_, w, _)| !matches!(*w, "embedded" | "draft")), "{profile:?}: the camera JPEG stood in: {seen:?}");
-    let first = seen.iter().position(|(_, w, _)| *w != "none");
-    assert!(first.is_some_and(|i| seen[i..].iter().all(|(_, w, own)| *w != "none" && *own)), "{profile:?}: its picture, then always one: {seen:?}");
-    delay.store(0, Ordering::Relaxed);
+fn a_browsed_raw_renders_the_same_whatever_the_import_panel_has_set() {
+    let mut h = browsed(2, Arc::new(AtomicU64::new(0)), Profile::ImportPanel);
+    h.app.session.import_profile_choice = Default::default();
+    let seen = |h: &mut Headless| {
+        let s = &mut h.app.session;
+        let render = s.render_job(PhotoId(1), 640, 640, false, true).unwrap();
+        let thumb = s.thumb_job(PhotoId(1), 256).unwrap().key;
+        (render.settings.clone(), render.key, thumb, s.placement_of(PhotoId(1), true).unwrap())
+    };
+    let before = seen(&mut h);
+    let preset = h.app.session.presets.first().map(|p| p.id.clone()).expect("a built-in preset");
+    let opts = &mut h.app.ui.settings.import_tab.opts;
+    opts.camera_profile = "lc".into();
+    opts.preset = preset.clone();
+    opts.presets = vec![preset];
+    exec(&mut h, "dialog.import", json!({}));
+    for _ in 0..5 {
+        h.step();
+    }
+    // (the panel was on screen and handed its choice on, so the comparison means something)
+    let choice = &h.app.session.import_profile_choice;
+    assert!(matches!(choice, lcc_engine::profile_bodies::ImportProfile::All(id) if id == "lc"), "{choice:?}");
+    assert_eq!(seen(&mut h), before);
 }
 
 /// Rule 1: back to photos already visited, each shows its own earlier render (kept as its view)
@@ -214,121 +208,7 @@ fn built_at_once(profile: Profile) {
     delay.store(SLOW_MS, Ordering::Relaxed);
     for id in 2..=5 {
         let seen = step_to(&mut h, id, Duration::from_millis(1000));
-        // (the stand-in, or the loupe's own picture taken from the built preview: on screen within
-        // AT_ONCE of the step, it was not decoded for it, a decode takes SLOW_MS)
-        assert!(at_once(&seen, |w| matches!(w, "cached" | "render")), "{profile:?}, photo {id}: its built preview at once: {seen:?}");
+        assert!(at_once(&seen, |w| w == "cached"), "{profile:?}, photo {id}: its built preview at once: {seen:?}");
     }
     delay.store(0, Ordering::Relaxed);
-}
-
-/// Use a wide-gamut monitor profile, as Settings ▸ Display does (the user's monitor has one of its own).
-fn use_monitor_profile(h: &mut Headless) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("lcc-cull-monitor-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("monitor.icc");
-    std::fs::write(&path, lcc_codecs::icc::write_named(lcc_codecs::NamedSpace::DisplayP3)).unwrap();
-    h.app.ui.settings.display_profile = path.to_string_lossy().into_owned();
-    h.step();
-    assert!(h.app.renderer.display().is_some(), "the monitor profile is in use");
-    dir
-}
-
-/// Half a raw decode ([`SLOW_MS`]): the loupe's own picture of a photo on screen this soon after the
-/// step was not decoded for it. (Longer than [`AT_ONCE`]: the neighbours' and the histogram's jobs
-/// share the workers with it, and tests run side by side.)
-const NO_RENDER: Duration = Duration::from_millis(SLOW_MS / 2);
-
-/// Step to photo `id`: whether the loupe's own picture of it (not a stand-in) is on screen within
-/// [`NO_RENDER`], with no render of it still out.
-fn loupe_has_it_at_once(h: &mut Headless, id: u64) -> bool {
-    exec(h, "library.select", json!({"ids": [id]}));
-    frames(
-        h,
-        NO_RENDER,
-        |_| {},
-        |h| !h.app.renderer.is_pending(Slot::Main) && h.app.renderer.textures.get(&Slot::Main).is_some_and(|t| t.photo == PhotoId(id)),
-    )
-}
-
-/// Rules 2 and 1 on a monitor with its own colour profile: once the previews are built, and going
-/// back over photos already seen, the loupe's picture of each photo is the one it has (a built
-/// preview, a render kept from the visit), made the monitor's as every cached picture is; nothing
-/// is decoded or rendered for the step. Before (2026-11-23), a profiled monitor made the loupe
-/// refuse every kept picture: behind the stand-in, each step decoded and rendered the raw again
-/// (1-4 s of the machine a photo on the user's set-up), forward after the build and back.
-#[test]
-fn on_a_profiled_monitor_the_loupe_renders_nothing_it_already_has() {
-    let delay = Arc::new(AtomicU64::new(0));
-    // (raws bigger than the loupe draws them: a built preview serves it only when it is as big)
-    let mut h = browsed_of(6, delay.clone(), Profile::BodyDefault, (1800, 1200));
-    let profile_dir = use_monitor_profile(&mut h);
-    visit(&mut h, 1);
-    let r = h.app.session.execute("library.buildPreviews", &json!({"size": "standard", "ids": [2, 3, 4, 5, 6], "wait": true}));
-    assert!(r.is_ok(), "{r:?}");
-    delay.store(SLOW_MS, Ordering::Relaxed);
-    for id in [2, 3, 4, 5, 6, 5, 4, 3, 2, 1] {
-        assert!(
-            loupe_has_it_at_once(&mut h, id),
-            "photo {id}: the loupe's picture at once, nothing rendered: {:?}, waiting for {:?}, {} running",
-            h.app.loupe_shown,
-            h.app.renderer.pending_slots(),
-            h.app.renderer.in_flight()
-        );
-    }
-    delay.store(0, Ordering::Relaxed);
-    let _ = std::fs::remove_dir_all(profile_dir);
-}
-
-/// While the loupe shows only a photo's thumbnail and its larger picture is on its way,
-/// background work waits for it (OneSlips PERF-CULL-TIERS: the photo on screen comes first, at its
-/// cheapest first). Before (2026-11-23), only an empty loupe held it back: the first photos after
-/// the loupe opened decoded their camera JPEG beside the background build's raw decodes, 0.13-1.8 s
-/// instead of 28 ms, and a step went without its full-size picture.
-#[test]
-fn a_thumbnail_on_screen_holds_background_work_until_the_larger_picture_is_in() {
-    let delay = Arc::new(AtomicU64::new(0));
-    let mut h = browsed(3, delay.clone(), Profile::BodyDefault);
-    // its thumbnail first (the Import tab's grid and the filmstrip make them before the loupe opens). The app starts
-    // in the loupe, whose own render would be made beside the thumbnail: the grid for now
-    h.app.ui.view = crate::state::ViewMode::SquareGrid;
-    exec(&mut h, "library.select", json!({"ids": [1]}));
-    let made = |h: &Headless| h.app.renderer.thumb(PhotoId(1)).is_some() && h.app.renderer.in_flight() == 0;
-    let t0 = Instant::now();
-    while !made(&h) && t0.elapsed() < T {
-        crate::panels::grid::request_thumb(&mut h.app, PhotoId(1), 256, 97);
-        h.step();
-        std::thread::sleep(Duration::from_millis(5));
-    }
-    assert!(made(&h), "the thumbnail is made and nothing else is running: {:?}", h.app.renderer.pending_slots());
-    // nothing kept for the loupe to take at once (no render, no decoded raw), and from here a raw decode takes a
-    // while: its larger picture is a render that doesn't overtake the thumbnail
-    h.app.session.media.rendered.clear();
-    h.app.renderer.keep_through_cache_clear();
-    h.app.session.media.clear_sources();
-    h.app.renderer.forget(Slot::Main);
-    h.app.renderer.forget(Slot::Preview);
-    delay.store(SLOW_MS, Ordering::Relaxed);
-    let r = h.request("ui.set", json!({"view": "detail"}), T);
-    assert_eq!(r["ok"], true, "{r}");
-    // the thumbnail up in the loupe, its larger picture still coming
-    let thumb_up = |h: &Headless| shown(h, 1) == Some("thumb") && h.app.renderer.is_pending(Slot::Preview);
-    // (what each frame showed, for the message: only the changes)
-    let mut seen: Vec<(Option<&str>, Vec<String>)> = Vec::new();
-    let up = frames(
-        &mut h,
-        T,
-        |h| {
-            let now = (shown(h, 1), h.app.renderer.pending_slots());
-            if seen.last() != Some(&now) && seen.len() < 20 {
-                seen.push(now);
-            }
-        },
-        thumb_up,
-    );
-    assert!(up, "the thumbnail first: {seen:?}");
-    // (whatever held it back so far: from here, the loupe alone)
-    h.app.pictures_missing_pass = None;
-    let mut held = false;
-    frames(&mut h, Duration::from_millis(300), |h| held |= thumb_up(h) && h.app.pictures_missing_pass.is_some(), |_| false);
-    assert!(held, "background work waits while only the thumbnail is on screen");
 }

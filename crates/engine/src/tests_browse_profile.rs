@@ -61,6 +61,22 @@ fn a_browsed_raw_renders_with_its_body_profile_without_being_edited() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// The loupe shows a picture only while its look matches the one the view asks for. A browsed raw is made with its
+/// body's profile, so that is the look the view asks for too.
+#[test]
+fn a_browsed_raws_pictures_have_the_look_its_view_asks_for() {
+    let mut s = Session::new();
+    s.body_profiles.insert(BODY.into(), "lc".into());
+    let id = browsed(&mut s, "/nonexistent/IMG_0004.CR3", "653499300171");
+    for apply_crop in [true, false] {
+        let want = s.placement_of(id, apply_crop).unwrap().look;
+        let job = s.render_job(id, 64, 64, false, apply_crop).unwrap();
+        assert!(job.placement.unwrap().look.close_to(&want), "the view's render, cropped: {apply_crop}");
+    }
+    let want = s.placement_of(id, true).unwrap().look;
+    assert!(s.thumb_job(id, 256).unwrap().placement.unwrap().look.close_to(&want), "its thumbnail");
+}
+
 #[test]
 fn a_body_default_set_after_browsing_applies_to_photos_already_browsed() {
     let mut s = Session::new();
@@ -219,4 +235,33 @@ fn a_browsed_raw_with_its_body_profile_still_looks_as_shot() {
     assert_eq!(shown.develop.profile.camera, "lc", "rendered with the body's profile");
     assert!(crate::import::looks_as_shot(s.catalog.photo(id).unwrap()), "the record is as shot");
     assert!(crate::import::looks_as_shot(&shown), "and so is the photo as rendered");
+}
+
+/// The first decode of a browsed raw reads its white through the body profile it renders with, other matrices than the
+/// header's. Nothing of that profile is stored, so the record keeps the header's white and the pictures made before
+/// the decode still have the look the loupe asks for.
+#[test]
+fn a_browsed_raws_decode_does_not_change_the_look_its_pictures_have() {
+    let mut s = Session::new();
+    s.media.file_loader = Some(std::sync::Arc::new(|_, _, _| {
+        let info = lcc_pipeline::SourceInfo { raw: true, as_shot_temp: 5063.0, as_shot_tint: 15.0, ..Default::default() };
+        Ok((lcc_raster::Rgb32f::new(24, 16), info))
+    }));
+    s.body_profiles.insert(BODY.into(), "lc".into());
+    let with_profile = browsed(&mut s, "/nonexistent/IMG_0007.CR3", "653499300171");
+    let plain = browsed(&mut s, "/nonexistent/IMG_0008.CR3", "653499300174");
+    for id in [with_profile, plain] {
+        s.apply_system(Op::SetAsShotWb { id, wb: Some((5147.0, 14.0)) }).unwrap();
+        let settings = std::sync::Arc::new(s.catalog.photo(id).unwrap().camera_defaults());
+        s.commit("As shot", Op::SetDevelop { id, settings, label: "As shot".into(), edited: None }).unwrap();
+    }
+    let before = s.placement_of(with_profile, true).unwrap().look;
+    for id in [with_profile, plain] {
+        s.source_now(id, crate::media::SourceLevel::Thumb).unwrap();
+    }
+    assert_eq!(s.catalog.photo(with_profile).unwrap().as_shot_wb, Some((5147.0, 14.0)));
+    let after = s.placement_of(with_profile, true).unwrap().look;
+    assert!(before.close_to(&after), "{before:?} vs {after:?}");
+    // a raw with no profile of its body's decodes with its record's own colour: what the decode reads is recorded
+    assert_eq!(s.catalog.photo(plain).unwrap().as_shot_wb, Some((5063.0, 15.0)));
 }
