@@ -1027,16 +1027,35 @@ thread_local! {
     pub(crate) static TEST_MODEL_ID: std::cell::Cell<Option<u64>> = const { std::cell::Cell::new(None) };
 }
 
-/// A cable spot's fill: the thin hole the stroke covers rebuilt smooth across the line with the grain of its sides
+/// A cable spot's fill: the thin `hole` rebuilt smooth across the line with the grain of its sides
 /// (`lcc_cable::fill`). `src` comes out holding the whole box (the pixels outside the hole as they were).
-fn fill_cable(src: &mut [[f32; 3]], tgt: &[[f32; 3]], alpha: &[f32], bw: usize, bh: usize, seed: u64) {
-    let hole: Vec<bool> = alpha.iter().map(|a| in_hole(*a)).collect();
+fn fill_cable(src: &mut [[f32; 3]], tgt: &[[f32; 3]], hole: &[bool], bw: usize, bh: usize, seed: u64) {
     let flat: Vec<f32> = tgt.iter().flatten().copied().collect();
-    let out = lcc_cable::fill(bw, bh, &flat, &hole, seed);
+    let out = lcc_cable::fill(bw, bh, &flat, hole, seed);
     let (pixels, _) = out.as_chunks::<3>();
     for (d, v) in src.iter_mut().zip(pixels) {
         *d = *v;
     }
+}
+
+/// Dabs carrying a cable's stroke on past both its ends, the way it was going, for three radii. A stroke often stops
+/// partway along a cable, and a fill that read the cable just past it as surroundings smeared its colour back into the
+/// end. These only widen what the fill solves: the stroke's alpha still decides which pixels of the photo change.
+fn past_the_ends(pts: &[(f32, f32)], reach: f32) -> Vec<(f32, f32)> {
+    let (Some(&first), Some(&last)) = (pts.first(), pts.last()) else { return Vec::new() };
+    // the direction at an end is measured from the nearest dab two radii back along the stroke
+    let far = |end: (f32, f32), q: &(f32, f32)| (q.0 - end.0).hypot(q.1 - end.1) >= 2.0 * reach;
+    let ends = [(first, pts.iter().find(|q| far(first, q))), (last, pts.iter().rev().find(|q| far(last, q)))];
+    ends.into_iter()
+        .filter_map(|(end, back)| back.map(|b| (end, (end.0 - b.0, end.1 - b.1))))
+        .flat_map(|(end, (dx, dy))| {
+            let len = dx.hypot(dy);
+            (1..=6u8).map(move |k| {
+                let t = f32::from(k) * 0.5 * reach / len;
+                (end.0 + dx * t, end.1 + dy * t)
+            })
+        })
+        .collect()
 }
 
 /// How far Fill and Generate grow the painted area by themselves (to take in an object's soft
@@ -1283,7 +1302,9 @@ pub fn apply_skipping(img: &mut Rgb32f, spots: &[Spot], frame: &Frame, ppl: f64,
                     #[cfg(test)]
                     FILLS_SOLVED.lock().unwrap_or_else(std::sync::PoisonError::into_inner).push(key);
                     let made = if spot.mode == SpotMode::Cable {
-                        fill_cable(&mut src, &tgt, &alpha, bw, bh, seed);
+                        let past = nearest_point_distance(&past_the_ends(&pts, reach), bx0, by0, bw, bh, reach);
+                        let hole: Vec<bool> = alpha.iter().zip(&past).map(|(a, d)| in_hole(*a) || *d <= reach).collect();
+                        fill_cable(&mut src, &tgt, &hole, bw, bh, seed);
                         Filled::Done
                     } else {
                         fill_box(img, (bx0, by0), &mut src, &tgt, &alpha, bw, bh)
