@@ -1,5 +1,6 @@
 {
   "% of all commits": "% усіх комітів",
+  "+ New": "+ Нове",
   "About": "Про програму",
   "Add": "Додати",
   "Add to": "Додати до",
@@ -281,6 +282,8 @@
   "Show": "Показати",
   "Show All": "Показати всі",
   "Show Mask": "Показати маску",
+  "Show Spot Pins": "Показувати мітки точок",
+  "Show Spot Pins (H)": "Показувати мітки точок (H)",
   "Show Thumbnails": "Показати мініатюри",
   "Size": "Розмір",
   "Sky": "Небо",
@@ -290,6 +293,7 @@
   "Source code on GitHub": "Вихідний код GitHub",
   "Spiral": "Спіраль",
   "Standard": "Стандартний",
+  "Start another Remove": "Почати ще одне видалення",
   "Stop": "Зупинити",
   "Straighten": "Випрямити",
   "Style": "Стиль",

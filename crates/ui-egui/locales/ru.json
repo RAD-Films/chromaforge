@@ -1,5 +1,6 @@
 {
   "+ Group": "+ Группа",
+  "+ New": "+ Новое",
   "+ Rule": "+ Условие",
   "0: nothing is rejected.": "0: ничего не отклоняется.",
   "A filter is hiding this view's photos: change it, or clear it (View → Clear Filters)": "Фильтр скрывает фото в этом представлении: измените его или сбросьте (Вид → Сбросить фильтры)",
@@ -381,6 +382,9 @@
   "Export Collection…": "Экспортировать коллекцию…",
   "Export Folder…": "Экспортировать папку…",
   "Export Folder with Preset": "Экспортировать папку с пресетом",
+  "Show Spot Pins": "Показывать метки точек",
+  "Show Spot Pins (H)": "Показывать метки точек (H)",
+  "Start another Remove": "Начать ещё одно удаление",
   "This row covers more than one disk: export a folder inside it": "Эта строка охватывает несколько дисков: экспортируйте папку внутри неё",
   "Exports this folder's photos and those in the folders inside it": "Экспортирует фото из этой папки и из папок внутри неё",
   "Export As…": "Экспортировать как…",
