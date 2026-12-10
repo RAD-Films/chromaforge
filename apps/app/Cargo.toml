@@ -15,7 +15,9 @@ workspace = true
 
 [features]
 # The upstream project's own AI Denoise model (MIT OR Apache-2.0) is offered as a download
-default = ["denoise", "own-model", "heif"]
+default = ["denoise", "own-model", "heif", "onnxruntime"]
+# LaMa (Content-Aware) on ONNX Runtime when onnxruntime.dll is beside the app (docs/onnxruntime.md)
+onnxruntime = ["lcc-engine/onnxruntime"]
 denoise = ["lcc-engine/denoise"]
 rawnind-model = ["denoise", "lcc-engine/rawnind-model"]
 realesrgan-model = ["denoise", "lcc-engine/realesrgan-model"]

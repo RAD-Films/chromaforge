@@ -9,6 +9,9 @@ description = "Engine: session, command registry, history, render jobs, view-mod
 workspace = true
 
 [dependencies]
+lcc-onnxrt = { workspace = true }
+# the Content-Aware networks: which is chosen, and where its file is
+lcc-inpaint = { workspace = true }
 # Paths stored in a Lightroom catalog: local files or the catalog's share (the fork also follows other shares).
 craft-docpath = { workspace = true }
 lcc-filters = { workspace = true }
@@ -99,6 +102,8 @@ trash = { workspace = true }
 rustix = { workspace = true }
 
 [features]
+# LaMa (Content-Aware) on ONNX Runtime; the library is loaded at run time (docs/onnxruntime.md)
+onnxruntime = ["lcc-onnxrt/ort"]
 # Opt-in cpal sound for targets without a default path (macOS / Windows always use cpal, Linux and
 # the BSDs PulseAudio; on Linux this adds cpal's libasound fallback, see docs/video.md).
 audio-out = ["lcc-audio-out/audio-out"]
