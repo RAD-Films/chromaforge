@@ -1285,7 +1285,12 @@ pub fn apply_skipping(img: &mut Rgb32f, spots: &[Spot], frame: &Frame, ppl: f64,
             let seed = fill_seed(spot);
             // what the fill depends on besides the box: the model in use and the window of the photo it sees
             let hole = lcc_inpaint::dilate(bw, bh, &alpha.iter().map(|a| in_hole(*a)).collect::<Vec<_>>(), 1);
-            let key = fill_key(&tgt, &alpha, [bw, bh, bx0, by0].map(|v| v as u64), seed) ^ model::context(img, (bx0, by0, bw, bh), &hole);
+            let mut key = fill_key(&tgt, &alpha, [bw, bh, bx0, by0].map(|v| v as u64), seed) ^ model::context(img, (bx0, by0, bw, bh), &hole);
+            // a cable's fill solves the same stroke its own way: it is cached apart, so a spot whose mode changes gets
+            // its new fill
+            if spot.mode == SpotMode::Cable {
+                key = !key;
+            }
             if cancelled_fills().contains(&key) {
                 continue;
             }
