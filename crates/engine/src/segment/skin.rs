@@ -320,7 +320,7 @@ impl Session {
         for b in crate::media::content_key(p).bytes() {
             look = (look ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3);
         }
-        let job = self.preview_job(id, INPUT_EDGE, INPUT_EDGE, false, &d).ok_or("no such photo")?;
+        let job = self.model_input_job(id, INPUT_EDGE, &d).ok_or("no such photo")?;
         Ok((job, look))
     }
 
@@ -350,7 +350,7 @@ impl Session {
         }
         #[cfg(feature = "sam")]
         {
-            let img = job.run().rendered.map_err(crate::EngineError::Other)?.image;
+            let img = job.run_for_edits().rendered.map_err(crate::EngineError::Other)?.image;
             let rgb: Vec<u8> = img.data.iter().flat_map(|p| [p[0], p[1], p[2]]).collect();
             let found = analyse(&rgb, img.width, img.height, area, person, &people, &face).map_err(crate::EngineError::Other)?;
             self.skin_keep(key, look, &found);
@@ -415,7 +415,7 @@ impl Session {
                         } else {
                             std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                                 crate::analysis_pool::capped(|| {
-                                    let img = job.run().rendered?.image;
+                                    let img = job.run_for_edits().rendered?.image;
                                     if stop.is_set() {
                                         return Err(SKIPPED.to_string());
                                     }
@@ -646,6 +646,23 @@ impl Session {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The picture the models read comes from the file even when a decode of it is in memory: which decode is
+    /// there, and whether the graphics card or the processor made it, depends on what the app happens to be doing.
+    #[test]
+    fn the_models_read_the_file_never_a_picture_in_memory() {
+        let mut s = crate::Session::with_demo();
+        let id = PhotoId(1);
+        let photo = s.rendered_photo_of(id).unwrap();
+        let (job, _) = s.skin_render(id).unwrap();
+        let level = job.level;
+        let decoded = job.source.load_source().unwrap();
+        s.media.insert_source(id, level, decoded);
+        assert!(matches!(s.media.source_ref(&photo, level), crate::media::SourceRef::Loaded(_)), "the decode is in memory");
+        let (job, _) = s.skin_render(id).unwrap();
+        assert!(!matches!(job.source, crate::media::SourceRef::Loaded(_)));
+        assert!(job.run_for_edits().rendered.is_ok());
+    }
 
     /// Detect Faces moves its model to the graphics card; the one behind Smooth Skin and Retouch is another, so
     /// what a photo keeps is the processor's answer on every machine.
