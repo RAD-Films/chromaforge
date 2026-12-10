@@ -39,6 +39,7 @@ mod focus;
 pub mod folder_metadata;
 pub mod folders;
 pub(crate) mod genfill;
+pub(crate) mod remove_sel;
 pub mod geocode;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod immich;
@@ -258,6 +259,7 @@ pub fn command_specs() -> &'static [CommandSpec] {
         v.extend(retouch::specs());
         v.extend(retouch::retouch_specs());
         v.extend(genfill::specs());
+        v.extend(remove_sel::specs());
         v.extend(concepts::specs());
         v.extend(people_roles::specs());
         v.extend(people_recognize::specs());
