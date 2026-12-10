@@ -1540,11 +1540,26 @@ fn spots(cx: &mut Cx<'_>, img: Buf, plan: &Plan<'_>) -> Buf {
         let (al, sp, df, wt) = (cx.gpu.buffer(nb), cx.gpu.buffer(3 * nb), cx.gpu.buffer(3 * nb), cx.gpu.buffer(nb));
         let mut p = vec![w as u32, h as u32, l.bx as u32, l.by as u32, l.bw as u32, l.bh as u32, l.pts.len() as u32];
         p.extend([l.r, l.inner, l.opacity, offset.0, offset.1].map(f32::to_bits));
-        p.push(l.heal as u32);
+        // Heal from the stroke's edge (this process) is done on the processor; the shader's tone add is then off
+        let from_edge = l.heal && spots::heals_from_edge(plan.settings.process.process());
+        let blur_heal = l.heal && !from_edge;
+        p.push(blur_heal as u32);
         let groups = groups2(l.bw, l.bh, [16, 16]);
         cx.run("spot_prep", &p, &[Some(&img), Some(&pts), Some(&al), Some(&sp), Some(&df), Some(&wt)], groups);
-        // Heal: the tone correction is the masked difference's normalized blur
-        let blurred = l.heal.then(|| {
+        let sp = if from_edge {
+            let alpha: Vec<f32> = cx.read(&al, nb);
+            let patch: Vec<f32> = cx.read(&sp, 3 * nb);
+            // outside the stroke `df` is target - patch, and Heal reads the target only there
+            let diff: Vec<f32> = cx.read(&df, 3 * nb);
+            let mut src: Vec<[f32; 3]> = patch.as_chunks::<3>().0.to_vec();
+            let tgt: Vec<[f32; 3]> = src.iter().zip(diff.as_chunks::<3>().0).map(|(s, d)| [s[0] + d[0], s[1] + d[1], s[2] + d[2]]).collect();
+            spots::heal_patch(&alpha, &tgt, &mut src, l.bw, l.bh, l.r);
+            cx.gpu.upload(&src.into_flattened())
+        } else {
+            sp
+        };
+        // Heal (older processes): the tone correction is the masked difference's normalized blur
+        let blurred = blur_heal.then(|| {
             let sigma = (l.r * 0.6).max(1.0);
             (gaussian(cx, &df, l.bw, l.bh, 3, sigma), gaussian(cx, &wt, l.bw, l.bh, 1, sigma))
         });

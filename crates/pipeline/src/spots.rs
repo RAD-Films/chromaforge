@@ -12,7 +12,7 @@
 //!   structure is chosen at a scale set by the spot's size (the same at preview and export size).
 //!   Deterministic; the source offset is ignored.
 
-use lcc_develop::{Spot, SpotMode};
+use lcc_develop::{Process, Spot, SpotMode};
 use lcc_geom::Point;
 use lcc_raster::Rgb32f;
 
@@ -305,6 +305,448 @@ pub fn brushed(spot: &Spot) -> bool {
     let Some(first) = spot.points.first() else { return false };
     let r = if spot.size.is_finite() { spot.size.max(0.0) } else { 0.0 };
     spot.points.iter().any(|p| (p.x - first.x).hypot(p.y - first.y) > r)
+}
+
+/// Whether Heal takes its tone from the stroke's edge ([`heal_patch`], process V9, this branch's newest) rather than
+/// from a blur of everything around the spot (how V1-V8 edits keep rendering). The GPU renderer asks here too.
+pub fn heals_from_edge(process: Process) -> bool {
+    match process {
+        Process::V1 | Process::V2 | Process::V3 | Process::V4 | Process::V5 | Process::V6 | Process::V7 | Process::V8 => false,
+        Process::V9 => true,
+    }
+}
+
+/// A pixel whose stroke alpha is under this is outside the stroke: the surroundings Heal reads.
+pub const OUTSIDE_ALPHA: f32 = 0.02;
+/// The least a blurred weight counts as, where the stroke leaves no surroundings in reach.
+pub const WEIGHT_FLOOR: f32 = 1e-4;
+
+/// The least a channel counts as where Heal compares the patch with the surroundings by ratio (linear light).
+const HEAL_FLOOR: f32 = 1.0 / 1024.0;
+/// How far (natural log of the ratio) a pixel may stand off the edge's overall trend before it counts as something
+/// else than what is being healed: a lock of hair, the edge of a dress.
+const HEAL_OTHER: f32 = 0.22;
+/// How far an edge value may stand off the trend and be followed as it is. From there it fades back to the trend,
+/// which it reaches at twice this.
+const HEAL_OUTLIER: f32 = 0.12;
+/// How far a value may stand off while the trend is being fitted; further off it counts for nothing.
+const HEAL_FIT_LIMIT: f64 = 0.25;
+/// Relaxation sweeps at each size of the membrane solve.
+const HEAL_SWEEPS: usize = 16;
+
+/// One pixel of the membrane: not part of it, to be solved, or held at the edge's value.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Cell {
+    Away,
+    Free,
+    Held,
+}
+
+/// Heal: gives the patch `src` the colour and brightness of the target's surroundings, and keeps the patch's texture.
+/// `alpha`, `tgt` and `src` hold the `bw × bh` box around the stroke; `r` is the spot's radius in pixels. Both
+/// renderers call this.
+///
+/// The ratio target / patch is read along the stroke's edge and spread across the stroke as a membrane (the smoothest
+/// surface that meets those edge values), so the tone follows a gradient across the spot and meets the surroundings
+/// without a seam. As a ratio, the patch's texture keeps its contrast relative to its new brightness.
+///
+/// Where the stroke runs into something else that carries on past it (hair beside skin, the edge of a dress), that part
+/// of the target is left as it is ([`kept_structures`]) and the colour is read from the rest of the edge only. Healing
+/// over it would end it in the shape of the brush, and following its colour would smear it across the patch. A mark
+/// that lies inside the stroke, or something thin crossing it, is healed.
+pub fn heal_patch(alpha: &[f32], tgt: &[[f32; 3]], src: &mut [[f32; 3]], bw: usize, bh: usize, r: f32) {
+    let n = bw.saturating_mul(bh);
+    if n == 0 || alpha.len() != n || tgt.len() != n || src.len() != n {
+        return;
+    }
+    let r = if r.is_finite() { r.max(1.0) } else { 1.0 };
+    let inside: Vec<bool> = alpha.iter().map(|a| *a >= OUTSIDE_ALPHA).collect();
+    let outside: Vec<bool> = inside.iter().map(|i| !i).collect();
+    let rim = ring(&inside, bw);
+    let value = surround_ratio(tgt, src, &outside, bw, bh, r);
+    let trend = Trend::fit(&rim, &value, bw, r);
+
+    // how far each pixel is from "the patch, in the surroundings' tone"
+    let sigma = (r * 0.05).max(1.0);
+    let smooth_of = |data: &[[f32; 3]]| lcc_raster::blur::gaussian(&Rgb32f { width: bw, height: bh, data: data.to_vec() }, sigma).data;
+    let off: Vec<f32> = smooth_of(tgt)
+        .iter()
+        .zip(smooth_of(src))
+        .enumerate()
+        .map(|(i, (t, s))| {
+            let want = trend.at(i % bw, i / bw);
+            let log = log_ratio(*t, s);
+            (0..3).map(|c| (log[c] - want[c]).abs()).fold(0.0, f32::max)
+        })
+        .collect();
+    let keep = kept_structures(&off, &inside, &rim, bw, bh, r);
+
+    let solve: Vec<bool> = inside.iter().zip(&keep).map(|(i, k)| *i && *k <= 0.9).collect();
+    let beside = dilate(&keep.iter().map(|k| *k > 0.25).collect::<Vec<_>>(), bw, bh, 2);
+    // the colour comes only from surroundings of the same material
+    let same: Vec<bool> = (0..n).map(|i| !inside[i] && !beside[i] && off[i] < HEAL_OTHER * 0.7).collect();
+    let solve_rim = ring(&solve, bw);
+    let same = if solve_rim.iter().zip(&same).filter(|(a, b)| **a && **b).count() < 8 { outside } else { same };
+    let mut value = surround_ratio(tgt, src, &same, bw, bh, r);
+    let mut held: Vec<bool> = solve_rim.iter().zip(&same).map(|(a, b)| *a && *b).collect();
+    if held.iter().filter(|h| **h).count() < 8 {
+        held = rim;
+    }
+    let trend = Trend::fit(&held, &value, bw, r);
+    for (i, v) in value.iter_mut().enumerate() {
+        let want = trend.at(i % bw, i / bw);
+        let far = (0..3).map(|c| (v[c] - want[c]).abs()).fold(0.0, f32::max);
+        if far > HEAL_OUTLIER {
+            let left = (2.0 * HEAL_OUTLIER - far).max(0.0) / far;
+            *v = std::array::from_fn(|c| want[c] + (v[c] - want[c]) * left);
+        }
+    }
+    let cells: Vec<Cell> = (0..n)
+        .map(|i| {
+            if solve[i] {
+                Cell::Free
+            } else if held[i] {
+                Cell::Held
+            } else {
+                Cell::Away
+            }
+        })
+        .collect();
+    let membrane = membrane_over_stroke(&cells, &value, bw);
+    for (i, s) in src.iter_mut().enumerate() {
+        if alpha[i] <= 0.0 {
+            continue;
+        }
+        let m = if solve[i] {
+            membrane[i]
+        } else if inside[i] {
+            trend.at(i % bw, i / bw)
+        } else {
+            value[i]
+        };
+        let healed: [f32; 3] = std::array::from_fn(|c| ((s[c].max(0.0) + HEAL_FLOOR) * m[c].clamp(-4.0, 4.0).exp() - HEAL_FLOOR).max(0.0));
+        let k = keep[i];
+        *s = if k > 0.0 { std::array::from_fn(|c| healed[c] + (finite_or(tgt[i][c], healed[c]) - healed[c]) * k) } else { healed };
+    }
+}
+
+fn finite_or(v: f32, other: f32) -> f32 {
+    if v.is_finite() { v } else { other }
+}
+
+/// ln(target / patch) per channel; 0 where that is not a number.
+fn log_ratio(t: [f32; 3], s: [f32; 3]) -> [f32; 3] {
+    std::array::from_fn(|c| {
+        let v = ((t[c].max(0.0) + HEAL_FLOOR) / (s[c].max(0.0) + HEAL_FLOOR)).ln();
+        if v.is_finite() { v } else { 0.0 }
+    })
+}
+
+/// The ratio target / patch around each pixel, taken from the pixels marked `from` alone and smoothed a little, so that
+/// single grains don't set the tone.
+fn surround_ratio(tgt: &[[f32; 3]], src: &[[f32; 3]], from: &[bool], bw: usize, bh: usize, r: f32) -> Vec<[f32; 3]> {
+    let ratio: Vec<[f32; 3]> = tgt.iter().zip(src).zip(from).map(|((t, s), f)| if *f { log_ratio(*t, *s) } else { [0.0; 3] }).collect();
+    let weight: Vec<f32> = from.iter().map(|f| if *f { 1.0 } else { 0.0 }).collect();
+    let sigma = (r * 0.15).max(1.0);
+    let sum = lcc_raster::blur::gaussian(&Rgb32f { width: bw, height: bh, data: ratio }, sigma);
+    let weight = lcc_raster::blur::gaussian(&lcc_raster::Plane { width: bw, height: bh, data: weight }, sigma);
+    sum.data.iter().zip(&weight.data).map(|(s, w)| s.map(|v| v / w.max(WEIGHT_FLOOR))).collect()
+}
+
+/// The pixels just outside `mask`: those that touch it on a side.
+fn ring(mask: &[bool], bw: usize) -> Vec<bool> {
+    let at = |i: Option<usize>| i.and_then(|i| mask.get(i)).copied().unwrap_or(false);
+    (0..mask.len())
+        .map(|i| {
+            let x = i % bw;
+            !mask[i] && (at((x > 0).then(|| i - 1)) || at((x + 1 < bw).then(|| i + 1)) || at(i.checked_sub(bw)) || at(Some(i + bw)))
+        })
+        .collect()
+}
+
+/// How many set pixels each pixel has within `k` in both directions, and how many pixels that window holds in the box.
+fn window_counts(mask: &[bool], bw: usize, bh: usize, k: usize) -> Vec<(u32, u32)> {
+    let stride = bw + 1;
+    let mut sums = vec![0u32; stride * (bh + 1)];
+    for y in 0..bh {
+        let mut row = 0u32;
+        for x in 0..bw {
+            row += u32::from(mask.get(y * bw + x).copied().unwrap_or(false));
+            let above = sums.get(y * stride + x + 1).copied().unwrap_or(0);
+            if let Some(s) = sums.get_mut((y + 1) * stride + x + 1) {
+                *s = above + row;
+            }
+        }
+    }
+    let sum = |x: usize, y: usize| sums.get(y * stride + x).copied().unwrap_or(0);
+    (0..bw * bh)
+        .map(|i| {
+            let (x, y) = (i % bw, i / bw);
+            let (x0, y0, x1, y1) = (x.saturating_sub(k), y.saturating_sub(k), (x + k + 1).min(bw), (y + k + 1).min(bh));
+            let count = (sum(x1, y1) + sum(x0, y0)).saturating_sub(sum(x0, y1) + sum(x1, y0));
+            (count, ((x1 - x0) * (y1 - y0)) as u32)
+        })
+        .collect()
+}
+
+/// `mask` grown by a square of reach `k`.
+fn dilate(mask: &[bool], bw: usize, bh: usize, k: usize) -> Vec<bool> {
+    window_counts(mask, bw, bh, k).into_iter().map(|(set, _)| set > 0).collect()
+}
+
+/// `mask` shrunk by a square of reach `k`.
+fn erode(mask: &[bool], bw: usize, bh: usize, k: usize) -> Vec<bool> {
+    window_counts(mask, bw, bh, k).into_iter().map(|(set, all)| set == all).collect()
+}
+
+/// The pixels of `within` that connect to a pixel of `seeds` inside it.
+fn connected(seeds: &[bool], within: &[bool], bw: usize) -> Vec<bool> {
+    let mut out = vec![false; within.len()];
+    let mut next: Vec<usize> = (0..within.len()).filter(|&i| within[i] && seeds.get(i).copied().unwrap_or(false)).collect();
+    for &i in &next {
+        out[i] = true;
+    }
+    while let Some(i) = next.pop() {
+        let x = i % bw;
+        let around = [(x > 0).then(|| i - 1), (x + 1 < bw).then(|| i + 1), i.checked_sub(bw), Some(i + bw)];
+        for j in around.into_iter().flatten() {
+            if within.get(j).copied().unwrap_or(false)
+                && let Some(o) = out.get_mut(j)
+                && !*o
+            {
+                *o = true;
+                next.push(j);
+            }
+        }
+    }
+    out
+}
+
+/// How much of each pixel of the target Heal leaves alone (0..1). `off` is how far each pixel is from the patch in the
+/// surroundings' tone. Left alone: what differs from it, is thick somewhere, and runs out of the stroke there, with the
+/// strands joined to it and the small gaps between them. All zero when that would be most of the stroke: the user is
+/// then painting that thing out.
+fn kept_structures(off: &[f32], inside: &[bool], rim: &[bool], bw: usize, bh: usize, r: f32) -> Vec<f32> {
+    let other: Vec<bool> = off.iter().map(|o| *o > HEAL_OTHER).collect();
+    let k = ((r * 0.15).round() as usize).max(2);
+    let thick = dilate(&erode(&other, bw, bh, k), bw, bh, k);
+    let seeds: Vec<bool> = dilate(rim, bw, bh, 2).iter().zip(&thick).map(|(a, b)| *a && *b).collect();
+    let core = connected(&seeds, &thick, bw);
+    let strands = connected(&core, &other, bw);
+    let closed = erode(&dilate(&strands, bw, bh, k), bw, bh, k);
+    let kept: Vec<bool> = closed.iter().zip(&strands).map(|(a, b)| *a || *b).collect();
+    let covered = inside.iter().filter(|i| **i).count();
+    let left = kept.iter().zip(inside).filter(|(k, i)| **k && **i).count();
+    if left == 0 || left * 5 > covered * 3 {
+        return vec![0.0; off.len()];
+    }
+    // soft where the structure itself fades out
+    let near = dilate(&kept, bw, bh, k);
+    let weight: Vec<f32> = (0..off.len())
+        .map(|i| {
+            if kept[i] {
+                1.0
+            } else if near[i] {
+                ((off[i] - HEAL_OTHER * 0.5) / (HEAL_OTHER * 0.7)).clamp(0.0, 1.0)
+            } else {
+                0.0
+            }
+        })
+        .collect();
+    lcc_raster::blur::gaussian(&lcc_raster::Plane { width: bw, height: bh, data: weight }, 0.8).data.into_iter().map(|w| w.clamp(0.0, 1.0)).collect()
+}
+
+/// The overall tone of the stroke's edge: per channel a value and its slope across the spot.
+struct Trend {
+    /// Rows: the value, the slope along x, the slope along y; one column per channel.
+    plane: [[f64; 3]; 3],
+    origin: (f64, f64),
+    scale: f64,
+}
+
+impl Trend {
+    /// Fitted to `value` at the pixels marked `on`, with those that stand far off it (in any channel) left out.
+    fn fit(on: &[bool], value: &[[f32; 3]], bw: usize, r: f32) -> Trend {
+        let held: Vec<usize> = (0..on.len().min(value.len())).filter(|&i| on[i]).collect();
+        let count = held.len().max(1) as f64;
+        // from the middle of the edge, so the same pixels give the same plane whatever box they are in
+        let origin = (held.iter().map(|&i| (i % bw) as f64).sum::<f64>() / count, held.iter().map(|&i| (i / bw) as f64).sum::<f64>() / count);
+        let mut trend = Trend { plane: [[0.0; 3]; 3], origin, scale: 1.0 / f64::from(r.max(1.0)) };
+        if held.is_empty() {
+            return trend;
+        }
+        // start from the median, which a minority of outliers can't move
+        for c in 0..3 {
+            let mut sorted: Vec<f32> = held.iter().map(|&i| value[i][c]).collect();
+            sorted.sort_by(f32::total_cmp);
+            trend.plane[0][c] = f64::from(sorted[sorted.len() / 2]);
+        }
+        for pass in 0..8 {
+            // the sums of the weighted least squares: the same matrix for every channel
+            let mut m = [[0.0f64; 3]; 3];
+            let mut rhs = [[0.0f64; 3]; 3];
+            for &i in &held {
+                let (x, y) = trend.offset(i % bw, i / bw);
+                let want = trend.at(i % bw, i / bw);
+                let far = f64::from((0..3).map(|c| (value[i][c] - want[c]).abs()).fold(0.0, f32::max));
+                let w = if pass < 4 {
+                    if far <= HEAL_FIT_LIMIT * 0.5 { 1.0 } else { (HEAL_FIT_LIMIT * 0.5 / far).powi(2) }
+                } else {
+                    (1.0 - (far / HEAL_FIT_LIMIT).powi(2)).max(0.0).powi(2) + 1e-6
+                };
+                let row = [1.0, x, y];
+                for a in 0..3 {
+                    for b in 0..3 {
+                        m[a][b] += w * row[a] * row[b];
+                    }
+                    for c in 0..3 {
+                        rhs[a][c] += w * row[a] * f64::from(value[i][c]);
+                    }
+                }
+            }
+            let mut next = trend.plane;
+            for c in 0..3 {
+                let system = std::array::from_fn(|a| [m[a][0], m[a][1], m[a][2], rhs[a][c]]);
+                let Some(solved) = solve3(system) else { return trend };
+                for a in 0..3 {
+                    next[a][c] = solved[a];
+                }
+            }
+            trend.plane = next;
+        }
+        trend
+    }
+
+    fn offset(&self, x: usize, y: usize) -> (f64, f64) {
+        ((x as f64 - self.origin.0) * self.scale, (y as f64 - self.origin.1) * self.scale)
+    }
+
+    fn at(&self, x: usize, y: usize) -> [f32; 3] {
+        let (x, y) = self.offset(x, y);
+        std::array::from_fn(|c| (self.plane[0][c] + self.plane[1][c] * x + self.plane[2][c] * y) as f32)
+    }
+}
+
+/// Solves the 3 × 3 system `m` (three rows of coefficients and the right-hand side); `None` when it has no one answer
+/// (every edge pixel in a line). A slight pull of the two slopes towards flat keeps a thin edge from tilting wildly.
+fn solve3(m: [[f64; 4]; 3]) -> Option<[f64; 3]> {
+    let [mut a, mut b, mut c] = m;
+    b[1] += 1e-3 * a[0];
+    c[2] += 1e-3 * a[0];
+    let det = |p: [f64; 3], q: [f64; 3], s: [f64; 3]| {
+        p[0] * (q[1] * s[2] - q[2] * s[1]) - p[1] * (q[0] * s[2] - q[2] * s[0]) + p[2] * (q[0] * s[1] - q[1] * s[0])
+    };
+    let rows = |a: [f64; 4]| [a[0], a[1], a[2]];
+    let d = det(rows(a), rows(b), rows(c));
+    if !d.is_finite() || d.abs() < 1e-9 {
+        return None;
+    }
+    let mut out = [0.0; 3];
+    for (k, o) in out.iter_mut().enumerate() {
+        let swap = |row: &mut [f64; 4]| {
+            let mut v = [row[0], row[1], row[2]];
+            if let Some(x) = v.get_mut(k) {
+                *x = row[3];
+            }
+            v
+        };
+        *o = det(swap(&mut a), swap(&mut b), swap(&mut c)) / d;
+    }
+    out.iter().all(|v| v.is_finite()).then_some(out)
+}
+
+/// [`solve_membrane`] on the part of the box the stroke and its edge take up. The box can be a pixel larger or smaller
+/// in a zoomed render than in the whole one; solved from the stroke's own corner, both get the same answer.
+fn membrane_over_stroke(cells: &[Cell], value: &[[f32; 3]], bw: usize) -> Vec<[f32; 3]> {
+    let mut out = value.to_vec();
+    let used = || cells.iter().enumerate().filter(|(_, c)| **c != Cell::Away).map(|(i, _)| (i % bw, i / bw));
+    let Some((x0, y0, x1, y1)) = used().fold(None, |b: Option<(usize, usize, usize, usize)>, (x, y)| {
+        let (x0, y0, x1, y1) = b.unwrap_or((x, y, x, y));
+        Some((x0.min(x), y0.min(y), x1.max(x), y1.max(y)))
+    }) else {
+        return out;
+    };
+    let (w, h) = (x1 - x0 + 1, y1 - y0 + 1);
+    let at = |i: usize| (y0 + i / w) * bw + x0 + i % w;
+    let part_cells: Vec<Cell> = (0..w * h).map(|i| cells.get(at(i)).copied().unwrap_or(Cell::Away)).collect();
+    let part: Vec<[f32; 3]> = (0..w * h).map(|i| value.get(at(i)).copied().unwrap_or_default()).collect();
+    for (i, v) in solve_membrane(&part_cells, &part, w, h, 0).into_iter().enumerate() {
+        if let Some(o) = out.get_mut(at(i)) {
+            *o = v;
+        }
+    }
+    out
+}
+
+/// The membrane over the free pixels that meets the held ones: solved at half size first (and so on down) for a start,
+/// then relaxed. Away pixels take no part.
+fn solve_membrane(cells: &[Cell], value: &[[f32; 3]], w: usize, h: usize, depth: usize) -> Vec<[f32; 3]> {
+    let mut out = value.to_vec();
+    let small = w <= 4 || h <= 4 || depth >= 16;
+    if small {
+        let (mut sum, mut n) = ([0.0f32; 3], 0.0f32);
+        for (_, v) in cells.iter().zip(value).filter(|(c, _)| **c == Cell::Held) {
+            sum = [sum[0] + v[0], sum[1] + v[1], sum[2] + v[2]];
+            n += 1.0;
+        }
+        let mean = sum.map(|s| s / n.max(1.0));
+        for (o, _) in out.iter_mut().zip(cells).filter(|(_, c)| **c == Cell::Free) {
+            *o = mean;
+        }
+    } else {
+        let (cw, ch) = (w.div_ceil(2), h.div_ceil(2));
+        let mut coarse_cells = vec![Cell::Away; cw * ch];
+        let mut coarse = vec![[0.0f32; 3]; cw * ch];
+        let mut held = vec![0.0f32; cw * ch];
+        for (i, (cell, v)) in cells.iter().zip(value).enumerate() {
+            let j = (i / w / 2) * cw + (i % w) / 2;
+            let (Some(cc), Some(cv), Some(count)) = (coarse_cells.get_mut(j), coarse.get_mut(j), held.get_mut(j)) else { continue };
+            match cell {
+                Cell::Held => {
+                    *cc = Cell::Held;
+                    *cv = [cv[0] + v[0], cv[1] + v[1], cv[2] + v[2]];
+                    *count += 1.0;
+                }
+                Cell::Free if *cc == Cell::Away => *cc = Cell::Free,
+                _ => {}
+            }
+        }
+        for (v, n) in coarse.iter_mut().zip(&held) {
+            *v = v.map(|s| s / n.max(1.0));
+        }
+        let solved = solve_membrane(&coarse_cells, &coarse, cw, ch, depth + 1);
+        for (i, (o, cell)) in out.iter_mut().zip(cells).enumerate() {
+            if *cell == Cell::Free
+                && let Some(v) = solved.get((i / w / 2) * cw + (i % w) / 2)
+            {
+                *o = *v;
+            }
+        }
+    }
+    let free: Vec<usize> = cells.iter().enumerate().filter(|(_, c)| **c == Cell::Free).map(|(i, _)| i).collect();
+    let sweeps = if small { 4 * HEAL_SWEEPS } else { HEAL_SWEEPS };
+    for _ in 0..sweeps {
+        for &i in &free {
+            let (x, y) = (i % w, i / w);
+            let around = [(x > 0).then(|| i - 1), (x + 1 < w).then(|| i + 1), (y > 0).then(|| i - w), (y + 1 < h).then(|| i + w)];
+            let (mut sum, mut n) = ([0.0f32; 3], 0.0f32);
+            for j in around.into_iter().flatten() {
+                if cells.get(j).is_some_and(|c| *c != Cell::Away)
+                    && let Some(v) = out.get(j)
+                {
+                    sum = [sum[0] + v[0], sum[1] + v[1], sum[2] + v[2]];
+                    n += 1.0;
+                }
+            }
+            if n > 0.0
+                && let Some(o) = out.get_mut(i)
+            {
+                // over-relaxed, to settle in fewer sweeps
+                *o = std::array::from_fn(|c| o[c] + 1.5 * (sum[c] / n - o[c]));
+            }
+        }
+    }
+    out
 }
 
 /// Even Out ([`SpotMode::Flat`]): per pixel and channel, the gain that lifts the box's smooth tone under the stroke
@@ -640,14 +1082,15 @@ fn fill_key(tgt: &[[f32; 3]], alpha: &[f32], geometry: [u64; 4], seed: u64) -> u
 
 /// Apply all spots to `img` (output resolution). `ppl` = output pixels per long-edge unit.
 pub fn apply(img: &mut Rgb32f, spots: &[Spot], frame: &Frame, ppl: f64) {
-    apply_skipping(img, spots, frame, ppl, &[], &[]);
+    apply_skipping(img, spots, frame, ppl, &[], &[], Process::LATEST);
 }
 
 /// [`apply`], leaving out the spots marked in `skip` (generative spots whose patch was composited
 /// already, see [`crate::genpatch`]). A generative spot without a patch renders as a Fill.
 /// Content-aware fills never copy from other spots or from `avoid` (`[x0, y0, x1, y1]` boxes in
 /// output pixels: faces).
-pub fn apply_skipping(img: &mut Rgb32f, spots: &[Spot], frame: &Frame, ppl: f64, skip: &[bool], avoid: &[[f32; 4]]) {
+pub fn apply_skipping(img: &mut Rgb32f, spots: &[Spot], frame: &Frame, ppl: f64, skip: &[bool], avoid: &[[f32; 4]], process: Process) {
+    let from_edge = heals_from_edge(process);
     if spots.is_empty() {
         return;
     }
@@ -782,7 +1225,10 @@ pub fn apply_skipping(img: &mut Rgb32f, spots: &[Spot], frame: &Frame, ppl: f64,
         // Heal: Texture transfer from source patch with tone/gradient separation matching target surroundings.
         // Remove: Heal with an automatically chosen source matching target surroundings.
         // Fill: Direct content-aware patch-match completion.
-        let low = if heal {
+        if heal && from_edge {
+            heal_patch(&alpha, &tgt, &mut src, bw, bh, r);
+        }
+        let low = if heal && !from_edge {
             // Tone correction from the spot's *surroundings* only: normalized convolution of
             // (target − source) over pixels outside the stroke (a membrane-like interpolation).
             let outside: Vec<f32> = alpha.iter().map(|a| if *a < 0.02 { 1.0 } else { 0.0 }).collect();
@@ -1091,7 +1537,7 @@ mod tests {
         apply(&mut plain, std::slice::from_ref(&spot), &frame, frame.px_per_long(w));
         assert!(red_in_hole(&plain) > 0, "without exclusion the fill continues the red half");
         let mut avoided = make();
-        apply_skipping(&mut avoided, std::slice::from_ref(&spot), &frame, frame.px_per_long(w), &[], &[[100.0, 0.0, 200.0, 160.0]]);
+        apply_skipping(&mut avoided, std::slice::from_ref(&spot), &frame, frame.px_per_long(w), &[], &[[100.0, 0.0, 200.0, 160.0]], Process::LATEST);
         assert_eq!(red_in_hole(&avoided), 0, "a face box is never a source");
         // the same with the red half under another spot (applied after this one)
         let other = Spot {
@@ -1102,7 +1548,7 @@ mod tests {
             ..Default::default()
         };
         let mut spotted = make();
-        apply_skipping(&mut spotted, &[spot, other], &frame, frame.px_per_long(w), &[], &[]);
+        apply_skipping(&mut spotted, &[spot, other], &frame, frame.px_per_long(w), &[], &[], Process::LATEST);
         assert_eq!(red_in_hole(&spotted), 0, "another spot's area is never a source");
     }
 

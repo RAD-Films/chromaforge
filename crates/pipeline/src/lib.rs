@@ -904,7 +904,7 @@ pub fn lin_cpu(img: &mut Rgb32f, info: &SourceInfo, p: &Plan<'_>) {
     // or its file is missing): no content-aware stand-in that looks like a poor AI result
     let skip: Vec<bool> = s.spots.iter().zip(&patches).map(|(sp, p)| p.is_some() || sp.mode == lcc_develop::SpotMode::Generate).collect();
     let avoid = genpatch::avoid_boxes(info.avoid.as_deref().map_or(&[][..], Vec::as_slice), &p.frame, img.width, img.height);
-    spots::apply_skipping(img, &s.spots, &p.frame, p.px_per_long, &skip, &avoid);
+    spots::apply_skipping(img, &s.spots, &p.frame, p.px_per_long, &skip, &avoid, s.process.process());
     redeye::apply(img, &p.eyes);
 }
 
