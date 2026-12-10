@@ -729,9 +729,10 @@ pub fn plan<'a>(src: &Rgb32f, info: &SourceInfo, s: &'a DevelopSettings, req: &R
         src_long,
         source_filters.key,
         &shown,
-        format!("{:?}", info.avoid),
+        (format!("{:?}", info.avoid), spots::heals_from_edge(s.process.process())),
     ));
-    let pre_nr_key = hash_of((pre_nr_key, shown, format!("{:?}", info.avoid)));
+    // (the process also picks Heal's recipe)
+    let pre_nr_key = hash_of((pre_nr_key, shown, format!("{:?}", info.avoid), spots::heals_from_edge(s.process.process())));
     // a draft's colour NR may take the half-resolution blur: its result is never a final render's
     // (the joint colour NR of V8 has no draft form)
     let joint_nr = local::joint_colour_nr(s);
