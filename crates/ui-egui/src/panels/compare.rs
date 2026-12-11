@@ -575,6 +575,7 @@ fn zoomed_tiles(
         crop_tool: false,
         // (sliders edit the active photo: in the Reference view, its pane drafts while they drag)
         interacting: app.session.interaction.is_some() && app.session.active() == Some(id),
+        still: false,
         look,
         holding,
         overlay: lcc_pipeline::Overlay::None,
