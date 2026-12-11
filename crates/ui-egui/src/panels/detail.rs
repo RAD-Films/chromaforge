@@ -441,6 +441,24 @@ fn trackpad_scroll_delta(events: &[egui::Event]) -> egui::Vec2 {
         .fold(egui::Vec2::ZERO, |acc, d| acc + d)
 }
 
+/// Net vertical scroll of Alt+wheel events, as (notches of a notched mouse wheel, points of a
+/// trackpad).
+fn alt_wheel(events: &[egui::Event]) -> (f32, f32) {
+    let (mut notches, mut points) = (0.0_f32, 0.0_f32);
+    for e in events {
+        if let egui::Event::MouseWheel { unit, delta, modifiers, .. } = e
+            && *modifiers == egui::Modifiers::ALT
+            && delta.y.is_finite()
+        {
+            match unit {
+                egui::MouseWheelUnit::Point => points += delta.y,
+                egui::MouseWheelUnit::Line | egui::MouseWheelUnit::Page => notches += delta.y,
+            }
+        }
+    }
+    (notches, points)
+}
+
 /// Native pinch (also modifier-wheel zoom) and two-finger scroll, scoped to this image view.
 /// Brush resize per wheel notch (or [`crate::theme::WHEEL_LINE_POINTS`] of trackpad scroll), as
 /// a log-scale step: about +25 % per notch.
@@ -483,6 +501,13 @@ pub(crate) fn navigate_gesture(app: &mut LccApp, ui: &mut egui::Ui, resp: &egui:
     // Holding Space lends the hand tool back so the scroll gesture moves the frame around instead;
     // Ctrl/Cmd+wheel still zooms.
     if app.ui.settings.wheel_resizes_brush && is_brush && !cmd_or_ctrl && !space_held {
+        // ⌥ / Alt turns the Masking brush into the eraser, and the wheel still resizes it: the
+        // eraser's size
+        let (alt_notches, alt_points) = if app.ui.tool == "brush" { ui.input(|i| alt_wheel(&i.events)) } else { (0.0, 0.0) };
+        if alt_notches != 0.0 || alt_points != 0.0 {
+            app.ui.brush_alt = true;
+        }
+        let (notches, scrolled) = (notches + alt_notches, trackpad_delta.y + alt_points);
         if notches != 0.0 {
             crate::menus::adjust_brush(app, (notches * BRUSH_PER_NOTCH).exp().clamp(0.25, 4.0), 0.0);
             ui.input_mut(|i| i.smooth_scroll_delta = egui::Vec2::ZERO);
@@ -491,10 +516,10 @@ pub(crate) fn navigate_gesture(app: &mut LccApp, ui: &mut egui::Ui, resp: &egui:
             // shown instead of flickering to the pointer while it resizes (#867).
             return false;
         }
-        if trackpad_delta.y != 0.0 {
+        if scrolled != 0.0 {
             // Scales with the scroll distance, so a trackpad's many small deltas and a wheel's line
             // add up to the same growth per distance scrolled (#867).
-            let k = (trackpad_delta.y * (BRUSH_PER_NOTCH / crate::theme::WHEEL_LINE_POINTS)).exp().clamp(0.25, 4.0);
+            let k = (scrolled * (BRUSH_PER_NOTCH / crate::theme::WHEEL_LINE_POINTS)).exp().clamp(0.25, 4.0);
             crate::menus::adjust_brush(app, k, 0.0);
             ui.input_mut(|i| i.smooth_scroll_delta = egui::Vec2::ZERO);
             ui.ctx().request_repaint();
@@ -4809,7 +4834,7 @@ fn mask_overlay(app: &mut LccApp, ui: &mut egui::Ui, resp: &egui::Response, map:
         // live send makes the mask, and the rest of the stroke goes into it
         let target = if app.ui.mask_new.is_some() { None } else { d.masks.iter().find(|m| Some(m.id) == active) };
         let new_with_settings = app.ui.mask_new.is_some() && app.session.mask_next != lcc_develop::LocalAdjustments::default();
-        let live = !app.ui.brush_auto_mask && (new_with_settings || target.is_some_and(mask_has_settings));
+        let live = !set.auto_mask && (new_with_settings || target.is_some_and(mask_has_settings));
         // (sent from the press on: the stroke never shows in the overlay colour first)
         if live
             && resp.dragged()
@@ -5149,9 +5174,9 @@ pub(crate) fn brush_params(
     let values = |erase: bool| {
         let s = app.ui.brush_set(erase);
         let size = f64::from(crate::state::brush_core_points(s.size)) / long.max(1.0);
-        json!({"size": size, "feather": s.feather, "flow": s.flow, "density": s.density})
+        json!({"size": size, "feather": s.feather, "flow": s.flow, "density": s.density, "autoMask": s.auto_mask})
     };
-    let mut params = json!({"autoMask": app.ui.brush_auto_mask, "autoRange": app.ui.brush_auto_range, "connect": connect});
+    let mut params = json!({"autoRange": app.ui.brush_auto_range, "connect": connect});
     let merge = |into: &mut serde_json::Value, from: serde_json::Value| {
         if let (Some(o), serde_json::Value::Object(f)) = (into.as_object_mut(), from) {
             o.extend(f);

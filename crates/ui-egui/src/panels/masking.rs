@@ -2206,17 +2206,18 @@ fn brush_settings(app: &mut LccApp, ui: &mut egui::Ui) {
                 disarm(app);
             }
         });
-        let mut auto = app.ui.brush_auto_mask;
-        if ui
-            .checkbox(&mut auto, crate::i18n::tr("Auto Mask"))
-            .on_hover_text(crate::i18n::tr("Paint only areas like the one under the brush"))
-            .changed()
-        {
-            app.ui.brush_auto_mask = auto;
+        // painting and erasing each keep their own
+        let mut auto = app.ui.brush_set(erasing).auto_mask;
+        let check =
+            ui.checkbox(&mut auto, crate::i18n::tr("Auto Mask")).on_hover_text(crate::i18n::tr("Paint only areas like the one under the brush"));
+        register(ui.ctx(), "check:brushAutoMask", check.rect);
+        if check.changed() {
+            let s = app.ui.brush_set(erasing);
+            app.ui.set_brush_set(erasing, crate::state::BrushPreset { auto_mask: auto, ..s });
         }
     });
     // under Auto Mask, lined up with the brush's other sliders
-    if app.ui.brush_auto_mask {
+    if app.ui.brush_set(erasing).auto_mask {
         auto_range_slider(app, ui);
     }
     egui::Frame::NONE.inner_margin(egui::Margin { left: 12, right: 16, top: 0, bottom: 0 }).show(ui, |ui| {
