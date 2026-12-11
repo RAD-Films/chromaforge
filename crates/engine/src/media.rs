@@ -1491,10 +1491,9 @@ impl RenderJob {
     pub(crate) fn run_for_edits(mut self) -> RenderResult {
         lcc_gpu::on_cpu(|| {
             // (not the shared decode: another job may be making that one on the graphics card)
-            if let SourceRef::File { path, max_edge, loader, fallback, fallback_fit, denoise, options, reduced } = &self.source {
+            if let SourceRef::File { path, max_edge, loader, fallback, denoise, options, reduced } = &self.source {
                 let own = crate::guard::catch("the decode", || {
-                    let fallback = fallback.as_deref().map(|proxy| (proxy, *fallback_fit));
-                    SourceRef::decode_file(path, *max_edge, loader.as_ref(), fallback, denoise.as_ref(), options, reduced.as_ref())
+                    SourceRef::decode_file(path, *max_edge, loader.as_ref(), fallback.as_deref(), denoise.as_ref(), options, reduced.as_ref())
                 });
                 match own.and_then(|r| r) {
                     Ok(decoded) => self.source = SourceRef::Loaded(Box::new(decoded)),

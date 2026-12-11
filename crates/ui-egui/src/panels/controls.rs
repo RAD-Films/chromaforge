@@ -779,11 +779,11 @@ fn midi_section(app: &mut LccApp, ui: &mut egui::Ui, t: &Tokens, max_h: f32) {
         ui.label(RichText::new(tr("Page")).color(t.text_label));
         let shown = if page_key == BASE { tr("All pages").to_string() } else { page_key.clone() };
         let r = egui::ComboBox::from_id_salt("surfaceMidiPage").selected_text(shown).show_ui(ui, |ui| {
-            if ui.pick_label(page_key == BASE, tr("All pages")).clicked() {
+            if ui.selectable_label(page_key == BASE, tr("All pages")).clicked() {
                 app.surface.editor.page = Some(BASE.into());
             }
             for pg in &profile.pages {
-                if ui.pick_label(page_key == pg.name, &pg.name).clicked() {
+                if ui.selectable_label(page_key == pg.name, &pg.name).clicked() {
                     app.surface.editor.page = Some(pg.name.clone());
                 }
             }
@@ -862,7 +862,7 @@ fn midi_control_editor(app: &mut LccApp, ui: &mut egui::Ui, t: &Tokens) {
                 let mut picked = None;
                 let r = egui::ComboBox::from_id_salt("surfaceMidiMode").selected_text(tr(mode.label())).width(220.0).show_ui(ui, |ui| {
                     for m in ls::midi::CcMode::ALL {
-                        if ui.pick_label(m == mode, tr(m.label())).clicked() {
+                        if ui.selectable_label(m == mode, tr(m.label())).clicked() {
                             picked = Some(m);
                         }
                     }
