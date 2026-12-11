@@ -41,6 +41,8 @@ What happens then:
 - **Apply to Selected** (a key, or *Dials change every selected photo*) carries each turn to every selected photo,
   in that same single undo step (Chromaforge's Auto Sync at the end of the gesture). This is TactileBridge's Auto Sync
   without the copy-and-paste round trip.
+  With Chromaforge's Auto Sync on, each turn gives every selected photo the same value as the one on screen, as a
+  slider drag does.
 - **Keys** run commands (any engine or UI command, with parameters), switch pages or profiles, hold a modifier
   (*fine* ¼× / *big* 4× steps while held), reset the dial's value, or — bound to a value — put that value on the dial
   until pressed again (TactileBridge's adjustment dial toggle). A dial press resets its value.

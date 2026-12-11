@@ -320,11 +320,12 @@ fn begin(app: &mut LccApp, target: &str) {
     }
     let Some(photo) = app.session.active() else { return };
     let label = label_of(target);
-    // Several photos edited at once (Apply to Selected, or the app's Auto Sync): the app's own
-    // live multi-photo edit, every selected photo moving with each tick from its own value (white
-    // balance on its own scale), all in the gesture's one undo step
+    // Apply to Selected moves each selected photo by the dial's step from its own value. Auto Sync
+    // wins over it and needs no `ids`: the engine's live follow gives every selected photo the same
+    // value as the one on screen, as a slider drag does
     let ids: Vec<u64> = if spec.kind == TargetKind::Develop
-        && (app.surface.settings().apply_to_selected || app.session.auto_sync)
+        && app.surface.settings().apply_to_selected
+        && !app.session.auto_sync
         && app.session.selection.ids.len() > 1
         && app.session.selection.ids.contains(&photo)
     {
