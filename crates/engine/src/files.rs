@@ -1223,6 +1223,12 @@ fn tone_beside_off() -> bool {
     false
 }
 
+/// Whether a raw's full-size demosaic may go to the GPU (issue #1377): unless `<PREFIX>_GPU_DEMOSAIC=0`. The GPU's own
+/// switches (the preference, `<PREFIX>_GPU=0`) apply too, and without a GPU the CPU does it.
+fn gpu_demosaic() -> bool {
+    std::env::var(lcc_brand::env_var("GPU_DEMOSAIC")).map_or(true, |v| v.trim() != "0")
+}
+
 fn load_bytes_now(
     bytes: std::borrow::Cow<'_, [u8]>,
     max_edge: usize,
@@ -1363,7 +1369,13 @@ fn load_bytes_now(
                         (false, true) => lcc_raw::Method::AhdBlend,
                         (false, false) => lcc_raw::Method::Ahd,
                     };
-                    (raw.develop(method).map_err(|e| e.to_string())?, None)
+                    let developed = if method != lcc_raw::Method::Bilinear && gpu_demosaic() {
+                        let blend = method == lcc_raw::Method::AhdBlend;
+                        raw.develop_ahd_with(method, |w, h, data, pattern| lcc_gpu::demosaic_ahd(w, h, data, pattern, blend))
+                    } else {
+                        raw.develop(method)
+                    };
+                    (developed.map_err(|e| e.to_string())?, None)
                 }
             };
             // the same development from the denoised mosaic, when the photo has been denoised

@@ -939,6 +939,28 @@ impl RawImage {
         Ok(self.finish_demosaiced(rgb))
     }
 
+    /// [`Self::develop`] with `method` ([`Method::Ahd`] or [`Method::AhdBlend`]), the Bayer demosaic handed to `accel`
+    /// first (a GPU). It gets the normalised mosaic's width, height, samples and the colour of each
+    /// `(y & 1) * 2 + (x & 1)` (0 red, 1 green, 2 blue), and returns the camera RGB at that size, or `None` to have the
+    /// CPU do it (as do other patterns and a result of the wrong size).
+    pub fn develop_ahd_with(&self, method: Method, accel: impl FnOnce(usize, usize, &[f32], [u8; 4]) -> Option<Rgb32f>) -> Result<Rgb32f> {
+        let n = self.normalized()?;
+        drop(lcc_raster::Rgb32f::try_new(n.width, n.height).map_err(|_| RawError::Limit("not enough memory to develop this raw"))?);
+        let accelerated = match &n.cfa {
+            Some(cfa) if n.cpp == 1 && cfa.is_bayer() && n.width >= 4 && n.height >= 4 => {
+                let pattern = [cfa.color_at(0, 0), cfa.color_at(1, 0), cfa.color_at(0, 1), cfa.color_at(1, 1)];
+                accel(n.width, n.height, &n.data, pattern).filter(|rgb| rgb.width == n.width && rgb.height == n.height)
+            }
+            _ => None,
+        };
+        let rgb = match accelerated {
+            Some(rgb) => rgb,
+            None => demosaic::demosaic_with(&n, method, demosaic::Options { balance: self.wb_multipliers }),
+        };
+        drop(n);
+        Ok(self.finish_demosaiced(rgb))
+    }
+
     /// The last steps of [`Self::develop`] for camera RGB made some other way (a denoiser that demosaics too) from
     /// [`Self::normalized`]'s mosaic: apply `OpcodeList3`, then the default crop.
     pub fn finish_demosaiced(&self, mut rgb: Rgb32f) -> Rgb32f {
