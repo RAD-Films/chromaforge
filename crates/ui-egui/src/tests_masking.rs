@@ -3583,13 +3583,16 @@ fn alt_uses_the_erasers_size_feather_and_flow() {
     };
     hold(&mut h, egui::Modifiers::ALT);
     assert!(h.app.ui.brush_erasing(), "⌥ held picks the eraser");
-    exec(&mut h, "brush.larger", json!({}));
-    exec(&mut h, "brush.featherMore", json!({}));
-    let r = h.request("ui.dragWidget", json!({"id": "slider:ui.brushFlow", "dx": -40.0, "dy": 0.0, "steps": 6}), T);
+    // Size from the panel's slider, Feather from its key, Flow from the control surface: each lands on the eraser
+    let slider = h.app.widgets.iter().find(|(w, _)| w == "slider:ui.brushSize").map(|(_, r)| *r).expect("the Size slider");
+    let r = h.request("ui.dragWidget", json!({"id": "slider:ui.brushSize", "dx": 40.0, "dy": 0.0, "steps": 6}), T);
     assert_eq!(r["ok"], true, "{r}");
     h.step();
+    exec(&mut h, "brush.featherMore", json!({}));
+    crate::surface::set_ui_value(&mut h.app, "ui.brushFlow", 20.0);
+    h.step();
     let (size, feather, flow) = values(&h, true);
-    assert!(size > 30.0 && feather > 70.0 && flow != 80.0, "all three change on the eraser: {size} {feather} {flow}");
+    assert!(size > 30.0 && feather > 70.0 && flow == 20.0, "all three change on the eraser: {size} {feather} {flow} (Size slider at {slider:?})");
     assert_eq!(values(&h, false), (10.0, 30.0, 40.0), "the brush's stay");
 
     hold(&mut h, egui::Modifiers::NONE);

@@ -5905,7 +5905,9 @@ fn remove_overlay(app: &mut LccApp, ui: &mut egui::Ui, resp: &egui::Response, ma
         }
     }
     ui.data_mut(|d| match menu_open {
-        Some(i) => d.insert_temp(menu_key, i),
+        Some(i) => {
+            d.insert_temp(menu_key, i);
+        }
         None => d.remove::<usize>(menu_key),
     });
     if spot_keys(app, ui, map, d, &grips) {
