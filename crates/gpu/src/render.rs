@@ -1549,7 +1549,7 @@ fn spots(cx: &mut Cx<'_>, img: Buf, plan: &Plan<'_>) -> Buf {
         let sp = if from_edge {
             let alpha: Vec<f32> = cx.read(&al, nb);
             let patch: Vec<f32> = cx.read(&sp, 3 * nb);
-            // outside the stroke `df` is target - patch, and Heal reads the target only there
+            // `df` is target - patch over the whole box here
             let diff: Vec<f32> = cx.read(&df, 3 * nb);
             let mut src: Vec<[f32; 3]> = patch.as_chunks::<3>().0.to_vec();
             let tgt: Vec<[f32; 3]> = src.iter().zip(diff.as_chunks::<3>().0).map(|(s, d)| [s[0] + d[0], s[1] + d[1], s[2] + d[2]]).collect();

@@ -75,7 +75,9 @@ fn spot_prep(@builtin(global_invocation_id) gid: vec3<u32>) {
     let gi = gy * pu(0u) + gx;
     let t = vec3<f32>(img[3u * gi], img[3u * gi + 1u], img[3u * gi + 2u]);
     let outside = select(0.0, 1.0, alpha < 0.02);
-    let m = (t - s) * outside;
+    // the old Heal (flag set) blurs the surroundings' difference; the edge Heal (flag clear) compares the whole box,
+    // to keep what carries on into the stroke
+    let m = (t - s) * select(1.0, outside, pu(12u) != 0u);
     df[3u * i] = m.x;
     df[3u * i + 1u] = m.y;
     df[3u * i + 2u] = m.z;
