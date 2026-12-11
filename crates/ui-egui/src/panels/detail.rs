@@ -4457,8 +4457,9 @@ fn mask_overlay(app: &mut LccApp, ui: &mut egui::Ui, resp: &egui::Response, map:
     let p = &painter;
     // (mask, component, handle, screen position) of everything that can be grabbed
     let mut grips: Vec<(u32, usize, u8, Pos2)> = Vec::new();
-    // pins follow Show Pins and the Tool Overlay mode (Shift+H); Auto hides them while brushing
-    let (mode, live) = (app.ui.tool_overlay, pins_live(app, resp, map));
+    // A mask's controls (pins, lines, handles) stay on the photo wherever the pointer is: only the tinted overlay comes
+    // and goes with it. Pins follow Show Pins and the Tool Overlay mode (Shift+H); Auto hides them while brushing.
+    let mode = app.ui.tool_overlay;
     let mut pins = p.clone();
     if mode == ToolOverlay::Auto && matches!(app.gesture, Some(Gesture::Brush { .. })) {
         pins.set_invisible();
@@ -4471,10 +4472,7 @@ fn mask_overlay(app: &mut LccApp, ui: &mut egui::Ui, resp: &egui::Response, map:
         // too, not just the selected mask. Handles and the rotation grip stay on the selected
         // mask so nothing else becomes draggable. The component check keeps this in step with the
         // painted region (`view_overlay` at detail.rs:1354 only covers masks with components).
-        // The selected mask's outline, handles and guides are tools: they follow Show Pins and Tool Overlay as its pins do
-        // (hidden is not drawn, and not grabbable).
-        let tools = sel && app.ui.mask_pins && mode.shows(true, live);
-        let show_outline = tools || (app.ui.mask_overlay_all && m.visible && !m.components.is_empty());
+        let show_outline = sel || (app.ui.mask_overlay_all && m.visible && !m.components.is_empty());
         let stroke_a: u8 = if sel { 230 } else { 170 };
         for (ci, c) in m.components.iter().enumerate() {
             match &c.shape {
@@ -4490,7 +4488,7 @@ fn mask_overlay(app: &mut LccApp, ui: &mut egui::Ui, resp: &egui::Response, map:
                         .collect();
                     p.add(egui::Shape::closed_line(pts, Stroke::new(1.0, Color32::from_white_alpha(stroke_a))));
 
-                    if tools {
+                    if sel {
                         // inside the edge, the feather ring (where the effect is full), with a
                         // handle that sets the feather
                         let inner = radial_inner(*feather);
@@ -4536,7 +4534,7 @@ fn mask_overlay(app: &mut LccApp, ui: &mut egui::Ui, resp: &egui::Response, map:
                             p.add(egui::Shape::line(run, Stroke::new(1.0, Color32::from_white_alpha(alpha))));
                         }
                     }
-                    if tools {
+                    if sel {
                         for (i, q) in [a, b].iter().enumerate() {
                             p.circle_stroke(*q, 5.0, Stroke::new(1.5, Color32::WHITE));
                             register(ui.ctx(), format!("maskHandle:{}:{ci}:{i}", m.id), Rect::from_center_size(*q, vec2(14.0, 14.0)));
@@ -4549,7 +4547,7 @@ fn mask_overlay(app: &mut LccApp, ui: &mut egui::Ui, resp: &egui::Response, map:
             let pin_allowed = sel || app.ui.mask_unselected_pins;
             if app.ui.mask_pins
                 && pin_allowed
-                && mode.shows(sel, live)
+                && mode.shows(sel, true)
                 && let Some(at) = component_pin(&c.shape)
             {
                 let q = map.screen(at);
@@ -5353,7 +5351,7 @@ fn frame_long_norm(map: &CanvasMap) -> (f64, f64) {
     (l / x.max(1e-9), l / y.max(1e-9))
 }
 
-/// Auto's condition for the Tool Overlay (Shift+H): the pointer is over the photo, or a pin is
+/// Auto's condition for the Remove spots under the Tool Overlay (Shift+H): the pointer is over the photo, or a pin is
 /// being dragged, or (Remove) the Size or Feather slider that shapes the spots' outlines is being dragged. The
 /// pointer on the rest of the Remove panel hides them, so the result of a setting can be judged.
 fn pins_live(app: &LccApp, resp: &egui::Response, map: &CanvasMap) -> bool {
