@@ -22,7 +22,7 @@ fn picture_and_crop_box(angle: f64) -> ([egui::Pos2; 4], [egui::Pos2; 4]) {
     let p = s.catalog.photo(id).expect("the photo").clone();
     let frame = Frame::with_lens(p.width as usize, p.height as usize, &d, false, None);
     let area = Rect::from_min_size(pos2(40.0, 30.0), vec2(900.0, 600.0));
-    let view = crop_view(&frame, d.crop.geometry, false, area, None, Zoom::Fit, 1.0, (0.5, 0.5));
+    let view = crop_view(&frame, d.crop.geometry, area, None, Zoom::Fit, 1.0, (0.5, 0.5));
     let picture = stand_in_quad(Some(&view), view.bounds(), &uv).expect("the picture has a place");
     let cropped_frame = Frame { crop: d.crop.geometry, ..frame };
     let crop_box = cropped_frame.crop_quad_norm().map(|c| view.map.screen(c));
