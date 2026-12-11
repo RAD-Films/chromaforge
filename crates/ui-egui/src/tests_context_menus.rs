@@ -106,6 +106,9 @@ fn a_spot_pins_menu_closes_like_any_menu() {
     let r = h.request("engine.execute", json!({"command": "spot.add", "params": {"mode": "heal", "points": [[0.5, 0.5]], "size": 0.02}}), T);
     assert_eq!(r["ok"], true, "{r}");
     h.settle(SETTLE);
+    // spot pins are hidden until H
+    let r = h.request("engine.execute", json!({"command": "view.spotPins", "params": {"show": true}}), T);
+    assert_eq!(r["ok"], true, "{r}");
     pins_always(&mut h);
     let pin = h.app.widgets.iter().find(|(w, _)| w.starts_with("spotPin:")).map(|(_, r)| r.center()).expect("the spot's pin");
     menu_closes(h, move |h| click(h, pin, egui::PointerButton::Secondary), "the spot pin's menu");

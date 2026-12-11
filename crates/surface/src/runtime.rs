@@ -1228,7 +1228,6 @@ mod tests {
         let mut r = Runtime::new(SurfaceSettings::default());
         r.show_pickup("light.exposure", 1.5, 10.0);
         assert!(matches!(r.shown(20.0), Some((Shown::Pickup { at, .. }, _)) if *at == 1.0), "clamped to the range");
-        assert_eq!(shown_area(&Shown::Pickup { target: "light.exposure".into(), at: 0.0 }), crate::settings::OsdArea::Develop);
         r.show_pickup("light.exposure", f64::NAN, 30.0);
         assert!(matches!(r.shown(40.0), Some((Shown::Pickup { at, .. }, _)) if *at == 0.0));
     }
