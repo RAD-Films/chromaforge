@@ -25,11 +25,13 @@ In every picture Exposure is hovered, Highlights is being dragged, the Clarity v
 | Contrast to Highlights | 33 px | 19 px | 32 | 32 | 32 | 33 |
 | Tint to Exposure | 52 to 53 px | 39 px | 48 | 48 | 48 | 49 |
 | Blacks to Texture | 52 to 53 px | 45 px | 48 | 48 | 48 | 49 |
-| Track, share of panel width | 59 % | about 74 % | 64 % | 64 % | 63 % | 64 % |
+| Track, share of panel width | 59 % | 73 % | 64 % | 64 % | 63 % | 64 % |
 | Section title row | 32 px | 26 to 34 px | 32 | 32 | 32 | 32 |
 | Last row in view | | Retouch header | Retouch header | Retouch header | Retouch header | Hot pixel tick boxes |
 
-Today's numbers are measured on `refs/`. All 32 slider rows are in view in all four pictures.
+Today's gaps are measured on `today-right-panel.png`, its track on `owner-right-panel.png`, which is the same 450 px width as
+these pictures (the track is 61 % when the panel is 317 px wide). **The tracks here are shorter than today's:** 288 px, 280 in C,
+against about 330. That width went to the number cells and to room at both ends of the track. All 32 slider rows are in view in all four pictures.
 
 ## Style numbers
 
@@ -63,7 +65,7 @@ Each control keeps its place in the order. Five things moved onto a shared line:
 - The AI Denoise tick box is the name of its own group, so the words appear once.
 - The two hot pixel tick boxes share a line.
 
-The price: the histogram is 112 px high, about 128 today. Stacking the hot pixel boxes again would take 20 px more from it, or
+The price: the histogram is 112 px high, about 121 today. Stacking the hot pixel boxes again would take 20 px more from it, or
 scroll Retouch out of view. The line `342 fixed: 342 known for camera` from the owner's screen is not in the mockups, as it
 is not in the list of contents.
 
