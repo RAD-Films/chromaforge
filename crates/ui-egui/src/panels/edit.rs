@@ -273,7 +273,7 @@ pub fn show_controls(app: &mut LccApp, ui: &mut egui::Ui, id: PhotoId) {
         }
         if d.hdr.enabled {
             let open = app.ui.flyout_open("sdrRendition");
-            if flyout_row(ui, "sdrRendition", "SDR Rendition", Icon::Sliders, open).clicked() {
+            if fold_row(ui, "sdrRendition", "SDR Rendition", Icon::Sliders, open).clicked() {
                 app.ui.toggle_flyout("sdrRendition");
             }
             if open {
@@ -493,7 +493,7 @@ pub fn show_controls(app: &mut LccApp, ui: &mut egui::Ui, id: PhotoId) {
             ui.add_space(6.0);
         }
         let open = app.ui.flyout_open("defringe");
-        if flyout_row(ui, "defringe", crate::i18n::tr("Defringe"), Icon::Picker, open).clicked() {
+        if fold_row(ui, "defringe", crate::i18n::tr("Defringe"), Icon::Picker, open).clicked() {
             app.ui.toggle_flyout("defringe");
         }
         if open {
@@ -627,7 +627,7 @@ fn lens_default_row(app: &mut LccApp, ui: &mut egui::Ui, id: PhotoId) {
         // What photos imported from now on start from, and one action that makes these settings it
         // (issue #148: the two checkboxes above reset on every photo, so a batch wants a default).
         // One quiet line under the lens controls (issue #346: it used to split them from the sliders).
-        egui::Frame::NONE.inner_margin(crate::widgets::row_margin(ui, egui::Margin { left: 12, right: 16, top: 2, bottom: 4 }, 2, 3)).show(
+        egui::Frame::NONE.inner_margin(if crate::look::active(ui.ctx()) { egui::Margin::ZERO } else { crate::widgets::row_margin(ui, egui::Margin { left: 12, right: 16, top: 2, bottom: 4 }, 2, 3) }).show(
             ui,
             |ui| {
                 let photo_camera = app.session.catalog.photo(id).map(|p| p.meta.camera.trim().to_string()).unwrap_or_default();
@@ -647,6 +647,12 @@ fn lens_default_row(app: &mut LccApp, ui: &mut egui::Ui, id: PhotoId) {
                 };
                 // which photos it reaches, said on hover rather than as a line of its own
                 let reach = crate::i18n::tr("Photos imported from now on; photos already in the catalog keep theirs.");
+                if crate::look::active(ui.ctx()) {
+                    if look_rows::start_from_row(ui, &starts_from, reach) {
+                        app.ui.dialog = Some(crate::state::Dialog::NewPhotoDefault { name: suggested });
+                    }
+                    return;
+                }
                 ui.horizontal_wrapped(|ui| {
                     ui.label(RichText::new(crate::i18n::tr("New photos start from")).small().weak()).on_hover_text(reach);
                     ui.label(RichText::new(starts_from).small()).on_hover_text(reach);
@@ -1083,6 +1089,12 @@ pub(crate) fn section_with(
     }
 }
 
+/// A fold-out row inside a section: the kit's bar with its chevron at the left in the new look,
+/// the flyout row elsewhere.
+fn fold_row(ui: &mut egui::Ui, id: &str, title: &str, icon: Icon, open: bool) -> egui::Response {
+    if crate::look::active(ui.ctx()) { look_rows::fold_row(ui, id, title, open) } else { flyout_row(ui, id, title, icon, open) }
+}
+
 fn t_dense(ui: &egui::Ui) -> bool {
     crate::look::active(ui.ctx())
 }
@@ -1244,9 +1256,7 @@ pub(crate) fn histogram(app: &mut LccApp, ui: &mut egui::Ui, id: PhotoId) {
     let look = crate::look::dense(ui);
     let options = if dense { crate::widgets::DENSE_ROW_H } else { 0.0 };
     let plot_h = |s: &crate::look::Style| {
-        if mode.is_waveform() {
-            histogram_height(mode) - 32.0
-        } else if mode.is_scope() {
+        if mode.is_waveform() || mode.is_scope() {
             histogram_height(mode) - 32.0
         } else {
             s.grid.histogram_h
@@ -2507,6 +2517,17 @@ fn channel_label(ch: &str) -> &'static str {
 fn tat_button(app: &mut LccApp, ui: &mut egui::Ui, tool: &str, tip: &str) {
     let active = app.ui.tool == tool;
     let id = tool.replace(':', "-");
+    // the new look: the kit's photo-target key (it picks on the photo)
+    if let Some(s) = crate::look::dense(ui) {
+        let (r, _) = ui.allocate_exact_size(vec2(s.grid.control_h, s.grid.control_h), Sense::hover());
+        register(ui.ctx(), format!("icon:{id}"), r);
+        let tip = crate::i18n::tr(tip);
+        let is = crate::look::Is { selected: active, enabled: true };
+        if crate::look::parts::key(ui, r, id, crate::look::Mark::Icon(Icon::PhotoTarget, tip), is).clicked() {
+            set_tat(app, ui.ctx(), tool, active);
+        }
+        return;
+    }
     if crate::widgets::icon_button(ui, &id, Icon::Target, vec2(26.0, 26.0), active, true, tip).clicked() {
         set_tat(app, ui.ctx(), tool, active);
     }
@@ -2766,6 +2787,9 @@ fn point_color(app: &mut LccApp, ui: &mut egui::Ui, d: &DevelopSettings) {
         app.ui.point_color = n - 1;
     }
     let sel = app.ui.point_color;
+    if crate::look::active(ui.ctx()) {
+        return look_rows::point_color(app, ui, d);
+    }
     egui::Frame::NONE.inner_margin(crate::widgets::row_margin(ui, egui::Margin { left: 12, right: 16, top: 8, bottom: 4 }, 3, 3)).show(ui, |ui| {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 5.0;
@@ -2964,6 +2988,12 @@ const GRADING_WHEELS: [(&str, &str); 3] = [("shadows", "Shadows"), ("midtones", 
 
 fn grading(app: &mut LccApp, ui: &mut egui::Ui, d: &DevelopSettings, photo: PhotoId) {
     let mode = GRADING_TABS.iter().find(|(k, ..)| *k == app.ui.grading_mode).map_or("3way", |(k, ..)| *k);
+    if crate::look::active(ui.ctx()) {
+        let items: Vec<(&str, Icon, &str)> = GRADING_TABS.iter().map(|(k, tip, icon)| (*k, *icon, *tip)).collect();
+        if let Some(key) = look_rows::icon_keys(ui, "grading", &items, mode) {
+            app.ui.grading_mode = key.to_string();
+        }
+    } else {
     egui::Frame::NONE.inner_margin(crate::widgets::row_margin(ui, egui::Margin { left: 12, right: 16, top: 6, bottom: 2 }, 3, 2)).show(ui, |ui| {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 4.0;
@@ -2976,6 +3006,7 @@ fn grading(app: &mut LccApp, ui: &mut egui::Ui, d: &DevelopSettings, photo: Phot
             }
         });
     });
+    }
     let w = ui.available_width();
     if mode == "3way" {
         // three wheels of one size: midtones on top, shadows and highlights below

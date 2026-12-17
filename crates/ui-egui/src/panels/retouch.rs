@@ -26,8 +26,8 @@ fn body(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
 }
 
 /// A button: a key in the new look.
-fn button(ui: &mut egui::Ui, id: &str, label: &str, on: bool) -> bool {
-    if crate::look::active(ui.ctx()) { look_rows::key_row(ui, id, &tr(label), on, None).clicked() } else { text_button(ui, id, label, on).clicked() }
+fn button(ui: &mut egui::Ui, id: &str, label: &str, on: bool) -> egui::Response {
+    if crate::look::active(ui.ctx()) { look_rows::key_row(ui, id, tr(label), on, None) } else { text_button(ui, id, label, on) }
 }
 
 /// A segmented choice: joined keys with a name in the new look.
@@ -112,7 +112,7 @@ fn part_body(app: &mut LccApp, ui: &mut egui::Ui, d: &DevelopSettings, id: Photo
                 let need = missing_model(app);
                 let (label, wid) =
                     if need.is_some() { ("Download…", format!("retouchDownload-{key}")) } else { ("Find Again", format!("retouchFind-{key}")) };
-                if button(ui, &wid, label, false) {
+                if button(ui, &wid, label, false).clicked() {
                     if need.is_some() {
                         offer_models(app);
                     } else {
@@ -216,7 +216,7 @@ fn padded(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
 
 fn note(ui: &mut egui::Ui, text: &str) {
     if crate::look::active(ui.ctx()) {
-        return look_rows::note(ui, &tr(text));
+        return look_rows::note(ui, tr(text));
     }
     let t = Tokens::get(ui.ctx());
     ui.add(egui::Label::new(RichText::new(tr(text)).size(11.0).color(t.text_dim)).wrap());
@@ -261,7 +261,7 @@ pub fn smooth_skin(app: &mut LccApp, ui: &mut egui::Ui, d: &DevelopSettings, id:
         padded(ui, |ui| {
             note(ui, "Evens out skin tone and texture while keeping pores: the skin and faces are found by the open MediaPipe models.");
             ui.add_space(4.0);
-            if button(ui, "skinSmooth", "Smooth Skin", false) {
+            if button(ui, "skinSmooth", "Smooth Skin", false).on_hover_text(tr("Switch Smooth Skin on with subtle settings")).clicked() {
                 let r = app.run_typed("skin.smooth", json!({}));
                 report(app, ui.ctx(), r);
             }
@@ -274,7 +274,7 @@ pub fn smooth_skin(app: &mut LccApp, ui: &mut egui::Ui, d: &DevelopSettings, id:
             if !app.session.skin_pending(id) && lcc_engine::segment::Segmenter::AVAILABLE {
                 let missing = missing_model(app);
                 let (label, wid) = if missing.is_some() { ("Download…", "skinDownload") } else { ("Find Skin", "skinFind") };
-                if button(ui, wid, label, false) {
+                if button(ui, wid, label, false).clicked() {
                     if missing.is_some() {
                         offer_models(app);
                     } else {
@@ -320,7 +320,10 @@ pub fn smooth_skin(app: &mut LccApp, ui: &mut egui::Ui, d: &DevelopSettings, id:
 
 /// Find Blemishes (in Retouch, next to Smooth Skin): the button and its "Include body skin" option.
 pub fn find_blemishes(app: &mut LccApp, ui: &mut egui::Ui) {
-    if button(ui, "findBlemishes", "Find Blemishes", false) {
+    if button(ui, "findBlemishes", "Find Blemishes", false)
+        .on_hover_text(tr("Heal the small dark or red spots on the faces' skin; eyes, brows, nostrils and lips are left alone"))
+        .clicked()
+    {
         let body = app.ui.blemish_body;
         match app.run_typed("spot.findBlemishes", json!({"body": body})) {
             Ok(v) if v["queued"] == true => app.toast(ui.ctx(), tr("Finding blemishes…")),
@@ -336,7 +339,7 @@ pub fn find_blemishes(app: &mut LccApp, ui: &mut egui::Ui) {
         }
     }
     if crate::look::active(ui.ctx()) {
-        if let Some(on) = look_rows::tick_row(ui, "blemishBody", &tr("Include body skin"), app.ui.blemish_body) {
+        if let Some(on) = look_rows::tick_row_tip(ui, "blemishBody", tr("Include body skin"), app.ui.blemish_body, tr("Also look on shoulders, arms and back")) {
             app.ui.blemish_body = on;
         }
         return;
@@ -353,7 +356,7 @@ pub fn find_blemishes(app: &mut LccApp, ui: &mut egui::Ui) {
 /// The Turn Off button of a sub-section; true when pressed.
 fn turn_off(ui: &mut egui::Ui, id: &str) -> bool {
     if crate::look::active(ui.ctx()) {
-        return look_rows::key_row(ui, id, &tr("Turn Off"), false, None).clicked();
+        return look_rows::key_row(ui, id, tr("Turn Off"), false, None).clicked();
     }
     let r = ui.button(tr("Turn Off"));
     register(ui.ctx(), format!("button:{id}"), r.rect);

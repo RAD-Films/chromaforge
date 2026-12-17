@@ -13,14 +13,14 @@ use crate::look::{self, Cols, Is, Mark, PLAIN, Style, parts};
 use crate::widgets::register;
 
 /// One full-width row of `h` points and the columns of its width.
-fn row(ui: &mut Ui, h: f32) -> (Rect, Cols, &'static Style) {
+pub(crate) fn row(ui: &mut Ui, h: f32) -> (Rect, Cols, &'static Style) {
     let s = look::style_of(ui);
     let (row, _) = ui.allocate_exact_size(vec2(ui.available_width(), h), Sense::hover());
     (row, s.cols(row.width()), s)
 }
 
 /// A part of the control column on a row that starts at `top`.
-fn control(row: Rect, cols: &Cols, top: f32, from: f32, w: f32, h: f32) -> Rect {
+pub(crate) fn control(row: Rect, cols: &Cols, top: f32, from: f32, w: f32, h: f32) -> Rect {
     Rect::from_min_size(pos2(row.left() + cols.control_x + from, top), vec2(w.max(1.0), h))
 }
 
@@ -52,7 +52,7 @@ pub(crate) fn treatment_row(app: &mut LccApp, ui: &mut Ui, id: PhotoId, d: &Deve
     }
 }
 
-fn s_h(ui: &Ui, f: impl Fn(&look::style::Grid) -> f32) -> f32 {
+pub(crate) fn s_h(ui: &Ui, f: impl Fn(&look::style::Grid) -> f32) -> f32 {
     f(&look::style_of(ui).grid)
 }
 
@@ -228,7 +228,16 @@ pub(crate) fn mixer(app: &mut LccApp, ui: &mut Ui, d: &DevelopSettings) {
     let at = groups.iter().position(|(_, k)| *k == app.ui.mixer_group).unwrap_or(0);
     let rect = control(row, &cols, row.top(), 0.0, cols.track_w, g.control_h);
     let keys: Vec<&str> = groups.iter().map(|(_, k)| *k).collect();
-    let labels: Vec<&str> = groups.iter().map(|(l, _)| *l).collect();
+    // a narrow panel takes the short words
+    let narrow = cols.track_w / groups.len() as f32 <= 64.0;
+    let labels: Vec<&str> = groups
+        .iter()
+        .map(|(l, _)| match (*l, narrow) {
+            ("Saturation", true) => "Sat",
+            ("Luminance", true) => "Lum",
+            (l, _) => l,
+        })
+        .collect();
     if let Some(i) = segments(ui, rect, "mixerGroup", &keys, &labels, Some(at)).filter(|i| *i < keys.len()) {
         app.ui.mixer_group = keys.get(i).map(|k| k.to_string()).unwrap_or_default();
         super::drop_hidden_mixer_tool(app);
@@ -421,6 +430,8 @@ pub(crate) fn choice_row(ui: &mut Ui, id: &str, items: &[(&str, &str)], active: 
     let (row, cols, _) = self::row(ui, h + if lines > 1 { g.step } else { 0.0 });
     if let Some(name) = name {
         look::Draw::of(ui).label(&cols, row.left(), row.top() + g.control_h / 2.0, crate::i18n::tr(name), s.ink);
+        let label = Rect::from_min_size(pos2(row.left() + cols.margin, row.top()), vec2(cols.label_w, g.slider_row));
+        register(ui.ctx(), format!("label:{id}"), label);
     }
     let rect = control(row, &cols, row.top(), 0.0, cols.track_w, h);
     let marks: Vec<Mark<'_>> = items.iter().map(|(l, _)| Mark::Text(crate::i18n::tr(l))).collect();
@@ -435,11 +446,16 @@ pub(crate) fn choice_row(ui: &mut Ui, id: &str, items: &[(&str, &str)], active: 
 
 /// A tick box in the control column with its name, on a row of its own. Returns the new value when clicked.
 pub(crate) fn tick_row(ui: &mut Ui, reg: &str, text: &str, value: bool) -> Option<bool> {
-    let (row, cols, s) = row(ui, s_h(ui, |g| g.tick_row));
+    tick_row_tip(ui, reg, text, value, "")
+}
+
+/// [`tick_row`] with a tooltip (none when empty).
+pub(crate) fn tick_row_tip(ui: &mut Ui, reg: &str, text: &str, value: bool, tip: &str) -> Option<bool> {
+    let (row, cols, _) = row(ui, s_h(ui, |g| g.tick_row));
     let mut on = value;
     let r = parts::tick(ui, row.left() + cols.control_x, row.center().y, reg, text, false, &mut on, Is { selected: false, enabled: ui.is_enabled() });
     register(ui.ctx(), format!("check:{reg}"), r.rect);
-    let _ = s;
+    let r = if tip.is_empty() { r } else { r.on_hover_text(tip) };
     r.clicked().then_some(on)
 }
 
@@ -448,7 +464,7 @@ pub(crate) fn note(ui: &mut Ui, text: &str) {
     let s = look::style_of(ui);
     let cols = s.cols(ui.available_width());
     egui::Frame::NONE.inner_margin(egui::Margin { left: cols.control_x as i8, right: s.grid.margin as i8, top: 0, bottom: s.grid.step as i8 }).show(ui, |ui| {
-        ui.add(egui::Label::new(egui::RichText::new(text).size(s.text.body).color(s.ink_dim)).wrap());
+        ui.add(egui::Label::new(egui::RichText::new(text).size(s.text.body).color(s.ink_dim)).wrap().halign(egui::Align::LEFT));
     });
 }
 
@@ -459,4 +475,120 @@ pub(crate) fn key_row(ui: &mut Ui, id: &str, text: &str, active: bool, w: Option
     let w = w.unwrap_or_else(|| d.key_w(text)).min(cols.control_w);
     let rect = control(row, &cols, row.top(), 0.0, w, s.grid.control_h);
     key(ui, rect, id, text, Is { selected: active, enabled: ui.is_enabled() })
+}
+
+/// Lens Corrections' default line: "New photos start from" and the preset's name from the left margin, the
+/// Save as… key at the track's right end. True when the key is pressed.
+pub(crate) fn start_from_row(ui: &mut Ui, starts_from: &str, reach: &str) -> bool {
+    let (row, cols, s) = row(ui, s_h(ui, |g| g.control_h + g.step));
+    let g = &s.grid;
+    let key_w = look::Draw::of(ui).key_w(crate::i18n::tr("Save as…"));
+    let end = row.left() + cols.control_x + cols.track_w;
+    let rect = Rect::from_min_size(pos2(end - key_w, row.top()), vec2(key_w, g.control_h));
+    register(ui.ctx(), "button:opticsNewPhotoDefault", rect);
+    let draw = look::Draw::of(ui);
+    let room = Rect::from_min_max(pos2(row.left() + g.margin, row.top()), pos2(rect.left() - g.step, row.top() + g.control_h));
+    let text = format!("{} {}", crate::i18n::tr("New photos start from"), starts_from);
+    draw.text(room, egui::Align::Min, room.center().y, draw.dim(), &text);
+    ui.interact(room, ui.id().with("startFromTip"), egui::Sense::hover()).on_hover_text(reach);
+    parts::key(ui, rect, "opticsNewPhotoDefault", Mark::Text(crate::i18n::tr("Save as…")), Is { selected: false, enabled: ui.is_enabled() }).on_hover_text(reach).clicked()
+}
+
+/// A fold-out inside a section: the kit's bar (chevron at the left, the title) at the section's width.
+/// Registered `flyout:{id}` as the old row was.
+pub(crate) fn fold_row(ui: &mut Ui, id: &str, title: &str, open: bool) -> egui::Response {
+    let s = look::style_of(ui);
+    // a little lower than a section's bar: the sections stay the louder rows
+    let h = s.grid.control_h + 2.0 * s.grid.step;
+    let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), h), egui::Sense::click());
+    let title = crate::i18n::tr(title);
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::CollapsingHeader, true, open, title.to_string()));
+    register(ui.ctx(), format!("flyout:{id}"), r);
+    let state = if resp.has_focus() {
+        look::State::Focused
+    } else if resp.hovered() {
+        look::State::Hover
+    } else {
+        look::State::Normal
+    };
+    look::Draw::of(ui).header(r, title, open, state);
+    resp
+}
+
+// ---------------------------------------------------------------------------------------------- point color
+
+/// Point Color's body in the new look: the photo-target key and the swatches of the sampled colours, the
+/// sliders of the chosen one, its range, Visualize range and Delete.
+pub(crate) fn point_color(app: &mut LccApp, ui: &mut Ui, d: &DevelopSettings) {
+    let n = d.point_colors.len();
+    let sel = app.ui.point_color;
+    let (row, cols, s) = row(ui, s_h(ui, |g| g.control_h + g.step));
+    let g = &s.grid;
+    let active = app.ui.tool == "pointColor";
+    let full = n >= lcc_develop::MAX_POINT_COLORS;
+    let picker = Rect::from_min_size(pos2(row.left() + g.margin, row.top()), vec2(g.control_h, g.control_h));
+    register(ui.ctx(), "icon:pointColorPicker", picker);
+    let tip = crate::i18n::tr("Sample a colour on the photo");
+    if parts::key(ui, picker, "pointColorPicker", Mark::Icon(Icon::PhotoTarget, tip), Is { selected: active, enabled: !full }).clicked() {
+        app.ui.tool = if active { String::new() } else { "pointColor".into() };
+    }
+    let mut x = row.left() + cols.control_x;
+    for (i, p) in d.point_colors.iter().enumerate() {
+        let r = Rect::from_min_size(pos2(x, row.top()), vec2(g.control_h, g.control_h));
+        x += g.control_h + g.step;
+        let resp = ui.interact(r, ui.id().with(("pointColor", i)), Sense::click());
+        crate::widgets::announce(&resp, format!("{} {}", crate::i18n::tr("Point Color"), i + 1));
+        register(ui.ctx(), format!("pointColor:{i}"), r);
+        let swatch = super::oklch_color(p.lum, p.chroma, p.hue);
+        let swatch_rect = r.shrink(g.line * 2.0);
+        ui.painter().rect_filled(swatch_rect, 3.0, swatch);
+        let resp = crate::color_readout::on_picker(resp, [swatch.r(), swatch.g(), swatch.b()]);
+        if i == sel {
+            ui.painter().rect_stroke(r, 3.0, egui::Stroke::new(1.5, s.ink), egui::StrokeKind::Inside);
+        }
+        if resp.clicked() {
+            app.ui.point_color = i;
+        }
+    }
+    if n == 0 {
+        note(ui, crate::i18n::tr("Pick a colour on the photo"));
+        return;
+    }
+    for k in ["hueShift", "satShift", "lumShift", "variance"] {
+        super::control(app, ui, d, &format!("pointColor.{sel}.{k}"), true);
+    }
+    super::set_break(ui);
+    for k in ["range", "hueRange", "satRange", "lumRange"] {
+        super::control(app, ui, d, &format!("pointColor.{sel}.{k}"), true);
+    }
+    let (row, cols, _) = self::row(ui, s_h(ui, |g| g.control_h + g.step));
+    let del_w = look::Draw::of(ui).key_w(crate::i18n::tr("Delete"));
+    let del = Rect::from_min_size(pos2(row.left() + cols.control_x + cols.track_w - del_w, row.top()), vec2(del_w, g.control_h));
+    register(ui.ctx(), "button:pointColorDelete", del);
+    if parts::key(ui, del, "pointColorDelete", Mark::Text(crate::i18n::tr("Delete")), PLAIN).clicked() {
+        let _ = app.run("pointColor.delete", json!({"index": sel}));
+    }
+    let mut v = app.ui.point_color_visualize;
+    let tick = parts::tick(ui, row.left() + cols.control_x, row.top() + g.control_h / 2.0, "pointColorVisualize", crate::i18n::tr("Visualize range"), false, &mut v, Is { selected: false, enabled: ui.is_enabled() });
+    register(ui.ctx(), "check:pointColorVisualize", tick.rect);
+    if tick.clicked() {
+        app.ui.point_color_visualize = v;
+    }
+}
+
+/// A row of icon keys from the left margin (`id-key` each, registered `icon:{id}-{key}`); the one equal to
+/// `active` is lit. Returns the key clicked.
+pub(crate) fn icon_keys<'a>(ui: &mut Ui, id: &str, items: &[(&'a str, Icon, &str)], active: &str) -> Option<&'a str> {
+    let (row, _, s) = row(ui, s_h(ui, |g| g.control_h + g.step));
+    let g = &s.grid;
+    let mut clicked = None;
+    for (i, (key, icon, tip)) in items.iter().enumerate() {
+        let r = Rect::from_min_size(pos2(row.left() + g.margin + i as f32 * (g.control_h + g.step), row.top()), vec2(g.control_h, g.control_h));
+        register(ui.ctx(), format!("icon:{id}-{key}"), r);
+        let is = Is { selected: *key == active, enabled: ui.is_enabled() };
+        if parts::key(ui, r, format!("{id}-{key}"), Mark::Icon(*icon, crate::i18n::tr(tip)), is).clicked() {
+            clicked = Some(*key);
+        }
+    }
+    clicked
 }
