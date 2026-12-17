@@ -79,6 +79,8 @@ fn windows() {
             if !run(name) {
                 return;
             }
+            h.app.ui.tab = crate::import_tab::Tab::Library;
+            h.app.ui.dialog = None;
             steps(h);
             shoot(h, &dir, &format!("{name}-{tag}.png"));
         };
@@ -106,6 +108,7 @@ fn windows() {
         go(&mut h, "06-import", &|h| {
             exec(h, "module.library", json!({}));
             exec(h, "dialog.import", json!({}));
+            h.app.ui.tab = crate::import_tab::Tab::Import;
         });
         go(&mut h, "07-compare", &|h| {
             exec(h, "library.source", json!({"kind": "all"}));
