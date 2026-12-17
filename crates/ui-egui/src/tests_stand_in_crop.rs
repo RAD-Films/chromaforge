@@ -128,8 +128,15 @@ fn a_preset_that_crops_shows_cropped_and_toned_in_the_first_picture() {
         |h| h.app.loupe_shown == Some((PhotoId(2), "draft")),
     );
     assert!(!seen.is_empty(), "something showed");
-    // (the draft, or the filmstrip's thumbnail made with the preset when that comes first)
-    assert!(matches!(seen[0].0, "draft" | "thumb") && seen.iter().all(|s| s.1), "the first picture has the preset: {seen:?}");
+    // The owner's rule: a tiny render first, then better, then good, all of the same look; never an empty or
+    // untoned picture. So the first picture may be the draft, the filmstrip's thumbnail or the small render, as
+    // long as it already has the photo's look (`known`: it says where it lies and was made with the preset) and
+    // its crop is on screen in that very frame (checked below on `aspects[0]`).
+    assert!(matches!(seen[0].0, "draft" | "thumb" | "small") && seen.iter().all(|s| s.1), "the first picture has the preset: {seen:?}");
+    assert!(
+        aspects.first().copied().flatten().is_some_and(|a| (a - 0.9).abs() < 0.03),
+        "the first picture is cut to the crop: {aspects:?} {seen:?}"
+    );
     assert!(!seen.iter().any(|s| s.0 == "last"), "the as-shot preview never stands in: {seen:?}");
     // the crop's shape: 0.6 of a 3:2 frame across, all of it down = 0.9
     for a in aspects.iter().flatten() {
