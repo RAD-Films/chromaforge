@@ -501,19 +501,31 @@ fn tile(app: &mut LccApp, ui: &mut egui::Ui, r: Rect, f: &Face, ppp: f32, more: 
         || x_resp.as_ref().is_some_and(|x| x.hovered())
         || above_resp.as_ref().is_some_and(|x| x.hovered())
         || tick_resp.as_ref().is_some_and(|x| x.hovered());
+    // the new look: the grey of a grid cell round the face, a white border on a picked one
+    let framed = super::grid_look::face_frame(app, ui, r, 3.0, picked, hovered);
+    let face = framed.unwrap_or(r);
     let p = ui.painter();
-    p.rect_filled(r, 3.0, t.canvas);
+    if framed.is_none() {
+        p.rect_filled(r, 3.0, t.canvas);
+    }
     if let Some(job) = app.session.face_job(lcc_catalog::PhotoId(f.photo), f.rect, (r.width() * ppp).ceil() as usize)
         && let Some(tex) = app.renderer.variant(job)
     {
-        p.image(tex.id(), r, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+        p.image(tex.id(), face, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
     }
-    if hovered {
-        p.rect_stroke(r, 3.0, Stroke::new(1.5, Color32::WHITE), StrokeKind::Outside);
+    if framed.is_some() {
+        if picked {
+            super::grid_look::face_border(ui, face);
+        }
+    } else {
+        if hovered {
+            p.rect_stroke(r, 3.0, Stroke::new(1.5, Color32::WHITE), StrokeKind::Outside);
+        }
+        if picked {
+            p.rect_stroke(r, 3.0, Stroke::new(3.0, t.accent), StrokeKind::Inside);
+        }
     }
-    if picked {
-        p.rect_stroke(r, 3.0, Stroke::new(3.0, t.accent), StrokeKind::Inside);
-    }
+    let p = ui.painter();
     if more && (hovered || picked || selecting) {
         // the tick that selects: filled when selected
         let c = tick_rect.center();
