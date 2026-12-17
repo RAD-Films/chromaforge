@@ -189,9 +189,7 @@ fn show_dense(app: &mut LccApp, ui: &mut egui::Ui, n: usize) {
         dense_steps(app, ui, WB_ROWS);
     });
     form::card(ui, Some("Tone Control"), |ui| {
-        let clicked = form::bare(ui, h, |ui, rect| {
-            let f = crate::panels::lib_form::Form::of(ui);
-            let key = egui::Rect::from_min_size(egui::pos2(f.left + f.cols.control_x, rect.top()), egui::vec2(f.cols.control_w, h));
+        let clicked = form::row(ui, "", h, |ui, key| {
             let r = crate::look::parts::key(ui, key, "qd-autoTone", crate::look::Mark::Text(crate::i18n::tr("Auto Tone")), crate::look::PLAIN);
             register(ui.ctx(), "button:qd-autoTone", r.rect);
             r.clicked()
@@ -201,9 +199,7 @@ fn show_dense(app: &mut LccApp, ui: &mut egui::Ui, n: usize) {
         }
         dense_steps(app, ui, TONE_ROWS);
         dense_steps(app, ui, PRESENCE_ROWS);
-        let reset = form::bare(ui, h, |ui, rect| {
-            let f = crate::panels::lib_form::Form::of(ui);
-            let key = egui::Rect::from_min_size(egui::pos2(f.left + f.cols.control_x, rect.top()), egui::vec2(f.cols.control_w, h));
+        let reset = form::row(ui, "", h, |ui, key| {
             let r = crate::look::parts::key(ui, key, "qd-reset", crate::look::Mark::Text(crate::i18n::tr("Reset All")), crate::look::PLAIN);
             register(ui.ctx(), "button:qd-reset", r.rect);
             r.on_hover_text(crate::i18n::tr("Reset the selected photos' edits")).clicked()

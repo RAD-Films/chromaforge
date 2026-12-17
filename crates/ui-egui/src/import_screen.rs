@@ -580,7 +580,7 @@ fn into_dense(app: &mut LccApp, ui: &mut egui::Ui, d: &mut ImportDialog) {
 /// The How card's rows: Transfer and, for a copy, where to, the folders, the new names and Raws as DNG.
 pub(crate) fn how_rows(app: &mut LccApp, ui: &mut egui::Ui, d: &mut ImportDialog) {
     let t = Tokens::get(ui.ctx());
-    use crate::dialog_frame::{form_row, help};
+    use crate::dialog_frame::form_row;
     let can_copy = app.session.library.as_ref().is_some_and(|l| l.on_disk) || app.services.pick_folder.is_some();
     form_row(ui, "Transfer", |ui| {
         let labels: Vec<&str> = if can_copy { vec!["Copy", "Move", "Add in place"] } else { vec!["Add in place"] };
@@ -702,7 +702,6 @@ pub(crate) fn how_rows(app: &mut LccApp, ui: &mut egui::Ui, d: &mut ImportDialog
 /// [`options`]; `tab`: the Import tab's settings, which have no scanned files (no duplicates or
 /// Recently Deleted rows) and no recipe (a browsed photo keeps its own adjustments).
 pub(crate) fn options_for(app: &mut LccApp, ui: &mut egui::Ui, d: &mut ImportDialog, tab: bool) {
-    let t = Tokens::get(ui.ctx());
     use crate::dialog_frame::{form_row, group_begin, help};
     group_begin(ui, Some("How"));
     how_rows(app, ui, d);

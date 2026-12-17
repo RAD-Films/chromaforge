@@ -121,14 +121,12 @@ fn toolbar(app: &mut LccApp, ui: &mut Ui, ids: &[u64]) {
             }
         });
     });
-    form::row(ui, "Preset", g.control_h, |ui, rect| {
-        let w = (rect.width() / 4.0).floor();
-        let pick = Rect::from_min_size(rect.min, vec2(2.0 * w - g.step, rect.height()));
-        let r = parts::dropdown(ui, pick, "metadata-preset", crate::i18n::tr("Apply…"), PLAIN);
-        register(ui.ctx(), "metadata:preset", r.rect);
-        egui::Popup::menu(&r).show(|ui| super::preset_menu(app, ui, ids));
-        let copy = Rect::from_min_size(pos2(rect.left() + 2.0 * w, rect.top()), vec2(w - g.step, rect.height()));
-        let paste = Rect::from_min_size(pos2(rect.left() + 3.0 * w, rect.top()), vec2(rect.right() - rect.left() - 3.0 * w, rect.height()));
+    // a narrow column gives Copy and Paste a row of their own
+    let narrow = form::Form::of(ui).cols.control_w < 240.0;
+    let mut copy_paste = |app: &mut LccApp, ui: &mut Ui, rect: Rect| {
+        let w = (rect.width() / 2.0).floor();
+        let copy = Rect::from_min_size(rect.min, vec2(w - g.step / 2.0, rect.height()));
+        let paste = Rect::from_min_max(pos2(rect.left() + w + g.step / 2.0, rect.top()), rect.max);
         let can_paste = app.session.meta_clipboard.is_some();
         if parts::key(ui, copy, "metadataCopy", Mark::Text(crate::i18n::tr("Copy")), PLAIN)
             .on_hover_text(crate::i18n::tr("Copy the active photo's metadata"))
@@ -144,14 +142,27 @@ fn toolbar(app: &mut LccApp, ui: &mut Ui, ids: &[u64]) {
             let _ = app.run("photo.pasteMetadata", json!({"ids": ids}));
         }
         register(ui.ctx(), "button:metadataPaste", paste);
+    };
+    form::row(ui, "Preset", g.control_h, |ui, rect| {
+        let keys = if narrow { 0.0 } else { (rect.width() / 2.0).floor() };
+        let pick = Rect::from_min_size(rect.min, vec2(rect.width() - keys - if narrow { 0.0 } else { g.step }, rect.height()));
+        let r = parts::dropdown(ui, pick, "metadata-preset", crate::i18n::tr("Apply…"), PLAIN);
+        register(ui.ctx(), "metadata:preset", r.rect);
+        egui::Popup::menu(&r).show(|ui| super::preset_menu(app, ui, ids));
+        if !narrow {
+            copy_paste(app, ui, Rect::from_min_max(pos2(rect.right() - keys, rect.top()), rect.max));
+        }
     });
+    if narrow {
+        form::row(ui, "", g.control_h, |ui, rect| copy_paste(app, ui, rect));
+    }
 }
 
 /// A value the file says, with an optional small key at its right end (`key`: icon, name, widget id). Returns the
 /// value's rectangle.
 fn read(ui: &mut Ui, label: &str, value: Option<&str>, key: Option<(Icon, &str, &str)>) -> Rect {
     let g = look::style_of(ui).grid;
-    form::row(ui, label, g.control_h, |ui, rect| {
+    form::row(ui, label, g.number_h, |ui, rect| {
         let s = look::style_of(ui);
         let d = Draw::of(ui);
         let (text, color) = match value {
@@ -161,11 +172,11 @@ fn read(ui: &mut Ui, label: &str, value: Option<&str>, key: Option<(Icon, &str, 
         };
         let room = Rect::from_min_max(
             pos2(rect.left() + g.pad, rect.top()),
-            pos2(rect.right() - if key.is_some() { g.control_h } else { 0.0 }, rect.bottom()),
+            pos2(rect.right() - if key.is_some() { g.number_h } else { 0.0 }, rect.bottom()),
         );
         d.text(room, Align::Min, rect.center().y, look::parts::Text { color, ..d.body() }, text);
         if let Some((icon, name, id)) = key {
-            let at = Rect::from_min_max(pos2(rect.right() - g.control_h, rect.top()), rect.max);
+            let at = Rect::from_min_max(pos2(rect.right() - g.number_h, rect.top()), rect.max);
             if parts::key(ui, at, ("info-key", id), Mark::Icon(icon, crate::i18n::tr(name)), PLAIN).clicked() {
                 ui.data_mut(|d| d.insert_temp(egui::Id::new(("info-key-clicked", id)), true));
             }
@@ -184,7 +195,7 @@ fn clicked(ui: &Ui, id: &str) -> bool {
 /// (`photo.setMeta` `key`, on every photo shown) when the field loses focus; a mixed field is empty with a hint.
 fn text_field(app: &mut LccApp, ui: &mut Ui, photos: &[Arc<Photo>], ids: &[u64], label: &str, key: &str, lines: usize) {
     let g = look::style_of(ui).grid;
-    let h = if lines > 1 { Draw::of(ui).prompt_h(lines as f32) } else { g.control_h };
+    let h = if lines > 1 { Draw::of(ui).prompt_h(lines as f32) } else { g.number_h };
     let shared = common(photos, key);
     let shown = shared.clone().unwrap_or_default();
     let id = egui::Id::new(("info-field", key));
@@ -225,7 +236,7 @@ fn copyright_status(app: &mut LccApp, ui: &mut Ui, photos: &[Arc<Photo>]) {
     let current = photos.first().map(|p| p.meta.copyright_status).unwrap_or_default();
     let mixed = common(photos, "copyrightStatus").is_none();
     let text = if mixed { MIXED.to_string() } else { crate::i18n::tr(current.label()).to_string() };
-    form::row(ui, "Copyright Status", g.control_h, |ui, rect| {
+    form::row(ui, "Copyright Status", g.number_h, |ui, rect| {
         let r = parts::dropdown(ui, rect, "info-copyright-status", &text, PLAIN);
         register(ui.ctx(), "field:copyrightStatus", r.rect);
         egui::Popup::menu(&r).show(|ui| {
@@ -282,7 +293,7 @@ fn gps(app: &mut LccApp, ui: &mut Ui, photos: &[Arc<Photo>], ids: &[u64]) {
     let gid = egui::Id::new("info-gps");
     let mut text: String = ui.data(|d| d.get_temp(gid)).unwrap_or_else(|| gps.clone());
     let hint = if shared.is_none() { MIXED } else { crate::i18n::tr("latitude, longitude") };
-    let r = form::row(ui, "GPS", g.control_h, |ui, rect| {
+    let r = form::row(ui, "GPS", g.number_h, |ui, rect| {
         let field = crate::text_field::TextField::singleline("field:gps", &mut text).hint(hint);
         form::text_in(ui, rect, field, "field:gps", 1)
     });

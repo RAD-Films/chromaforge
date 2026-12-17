@@ -118,12 +118,11 @@ pub fn text_in(ui: &mut Ui, rect: Rect, field: crate::text_field::TextField<'_>,
     let inset = vec2(g.pad, if lines > 1 { g.step } else { 0.0 });
     let inner = rect.shrink2(inset);
     let layout = if lines > 1 { Layout::top_down(Align::Min) } else { Layout::left_to_right(Align::Center) };
-    ui.scope_builder(UiBuilder::new().max_rect(inner).layout(layout), |ui| {
-        let field = field.frame(false).margin(egui::Margin::ZERO).width(inner.width());
-        let field = if lines > 1 { field.rows(lines) } else { field };
-        field.show(ui)
-    })
-    .inner
+    // (a child that is not allocated in `ui`: a scope would move the cursor to where its contents end)
+    let mut child = ui.new_child(UiBuilder::new().max_rect(inner).layout(layout));
+    let field = field.frame(false).margin(egui::Margin::ZERO).width(inner.width());
+    let field = if lines > 1 { field.rows(lines) } else { field };
+    field.show(&mut child)
 }
 
 /// A row whose control column holds something that flows (chips) and so has no height known in advance: `add` draws
@@ -136,14 +135,13 @@ pub fn flow<R>(ui: &mut Ui, label: &str, add: impl FnOnce(&mut Ui) -> R) -> R {
         Draw::of(ui).label(&f.cols, f.left, top + g.control_h / 2.0, label, f.s.ink);
     }
     let room = Rect::from_min_size(pos2(f.left + f.cols.control_x, top), vec2(f.cols.control_w, 4000.0));
-    let out = ui.scope_builder(UiBuilder::new().max_rect(room).layout(Layout::top_down(Align::Min)), |ui| {
-        ui.spacing_mut().item_spacing = vec2(g.step, g.step);
-        add(ui)
-    });
-    let used = out.response.rect.height().max(g.control_h);
+    let mut child = ui.new_child(UiBuilder::new().max_rect(room).layout(Layout::top_down(Align::Min)));
+    child.spacing_mut().item_spacing = vec2(g.step, g.step);
+    let out = add(&mut child);
+    let used = (child.min_rect().bottom() - top).max(g.control_h);
     ui.allocate_exact_size(vec2(f.cols.width, used), Sense::hover());
     ui.add_space(g.step);
-    out.inner
+    out
 }
 
 /// One row of the form: `label` right aligned in the label column, and `add` draws the control in the
@@ -180,11 +178,9 @@ pub fn bare<R>(ui: &mut Ui, h: f32, add: impl FnOnce(&mut Ui, Rect) -> R) -> R {
 
 /// `add` in a child `Ui` that fills `rect` (centred on the line, left to right).
 pub fn control_ui<R>(ui: &mut Ui, rect: Rect, add: impl FnOnce(&mut Ui, Rect) -> R) -> R {
-    ui.scope_builder(UiBuilder::new().max_rect(rect).layout(Layout::left_to_right(Align::Center)), |ui| {
-        ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
-        add(ui, rect)
-    })
-    .inner
+    let mut child = ui.new_child(UiBuilder::new().max_rect(rect).layout(Layout::left_to_right(Align::Center)));
+    child.spacing_mut().item_spacing = vec2(0.0, 0.0);
+    add(&mut child, rect)
 }
 
 /// A section's title bar at the top of `ui`'s cursor: its rectangle, `grid.header_h` high.

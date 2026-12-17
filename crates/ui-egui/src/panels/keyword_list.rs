@@ -182,17 +182,15 @@ fn show_body_dense(app: &mut LccApp, ui: &mut egui::Ui, s: &'static crate::look:
 fn search_field(ui: &mut egui::Ui, s: &'static crate::look::Style, rect: Rect, filter: &mut String) {
     let g = s.grid;
     let d = crate::look::Draw::of(ui);
-    let focused = ui.memory(|m| m.has_focus(crate::text_field::id("field:keywordFilter")));
-    d.search(rect, "", "", if focused { crate::look::State::Focused } else { crate::look::State::Normal });
+    d.search(rect, "", "", crate::look::State::Normal);
     let inner = Rect::from_min_max(pos2(rect.left() + 1.5 * g.pad + g.tick, rect.top()), pos2(rect.right() - g.pad - g.tick, rect.bottom()));
-    ui.scope_builder(egui::UiBuilder::new().max_rect(inner).layout(egui::Layout::left_to_right(egui::Align::Center)), |ui| {
-        crate::text_field::TextField::singleline("field:keywordFilter", filter)
-            .hint(crate::i18n::tr("Filter Keywords"))
-            .frame(false)
-            .margin(egui::Margin::ZERO)
-            .width(inner.width())
-            .show(ui);
-    });
+    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(inner).layout(egui::Layout::left_to_right(egui::Align::Center)));
+    crate::text_field::TextField::singleline("field:keywordFilter", filter)
+        .hint(crate::i18n::tr("Filter Keywords"))
+        .frame(false)
+        .margin(egui::Margin::ZERO)
+        .width(inner.width())
+        .show(&mut child);
 }
 
 /// After the keyword `from` became `to` (renamed, moved or merged), the list's pick and open

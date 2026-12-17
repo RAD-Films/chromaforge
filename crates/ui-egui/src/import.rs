@@ -2385,6 +2385,22 @@ fn camera_profile_options(camera: Option<&str>) -> Vec<(String, String)> {
 /// screen): a narrow menu cut "R5 C · 74 (4)"'s profiles to a few letters.
 fn profile_combo(ui: &mut egui::Ui, id: &str, options: &[(String, String)], value: &mut String) {
     let cur = options.iter().find(|(o, _)| o == value).map(|(_, n)| n.clone()).unwrap_or_else(|| value.clone());
+    if crate::dialog_frame::lib_form(ui) {
+        // the new look: a drop-down across the control column, its profiles in a scrolling menu
+        let rect = ui.max_rect();
+        let r = crate::look::parts::dropdown(ui, rect, ("importProfile", id), &cur, crate::look::PLAIN);
+        register(ui.ctx(), format!("combo:{id}"), rect);
+        let width = rect.width();
+        egui::Popup::menu(&r).show(|ui| {
+            ui.set_min_width(width);
+            egui::ScrollArea::vertical().max_height(300.0).show(ui, |ui| {
+                for (o, name) in options {
+                    ui.selectable_value(value, o.clone(), name);
+                }
+            });
+        });
+        return;
+    }
     let list_w = combo_list_width(ui, options.iter().map(|(_, n)| n.as_str()));
     let width = ui.available_width().max(120.0);
     let combo = crate::widgets::combo_box(id.to_string()).selected_text(cur).width(width).height(300.0).show_ui(ui, |ui| {
@@ -2569,6 +2585,24 @@ pub(crate) fn preset_stack_section(app: &mut LccApp, ui: &mut egui::Ui, d: &mut 
     let mut added: Option<String> = None;
     let mut manage = false;
     row(ui, if n == 0 { "Presets" } else { "" }, &mut |ui: &mut egui::Ui| {
+        if screen && crate::dialog_frame::lib_form(ui) {
+            // the new look: the menu and Manage Presets… share the control column
+            let rect = ui.max_rect();
+            let w = (crate::look::style_of(ui).grid.number_w * 4.0).min((rect.width() / 2.0).floor());
+            let (clicked, rest) = crate::import_screen::key_at_end(ui, rect, "importPresetsManage", "Manage Presets…", w, true);
+            manage = clicked;
+            let r = crate::look::parts::dropdown(ui, rest, "importPresetAdd", &add_label, crate::look::PLAIN);
+            register(ui.ctx(), "combo:importPresetAdd", rest);
+            let width = rest.width();
+            egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
+                ui.set_min_width(width);
+                if let Some(pid) = crate::panels::presets::picker_rows(ui, "import-preset", &app.session, None) {
+                    added = Some(pid);
+                    ui.close();
+                }
+            });
+            return;
+        }
         let manage_w =
             ui.painter().layout_no_wrap(crate::i18n::tr("Manage Presets…").to_string(), egui::TextStyle::Button.resolve(ui.style()), t.text).size().x
                 + ui.spacing().button_padding.x * 2.0;
