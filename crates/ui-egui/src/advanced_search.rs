@@ -102,6 +102,14 @@ pub fn draft_query(search: &Search) -> Result<lcc_catalog::advanced_search::Adva
 /// A collapsible rule category: a `CollapsingHeader` whose content creates the category on first
 /// open (an empty category constrains nothing, so leaving one expanded is harmless).
 fn section<T: Default>(ui: &mut egui::Ui, id: &'static str, title: &str, value: &mut Option<T>, add: impl FnOnce(&mut egui::Ui, &mut T)) {
+    if crate::look::dense(ui).is_some() {
+        // the new look: the kit's header with its chevron
+        crate::widgets::folding_section(ui, id, tr(title).to_string(), value.is_some(), |ui| {
+            ui.add_space(2.0);
+            add(ui, value.get_or_insert_with(T::default));
+        });
+        return;
+    }
     egui::CollapsingHeader::new(RichText::new(tr(title)).strong()).id_salt(id).default_open(value.is_some()).show(ui, |ui| {
         ui.add_space(2.0);
         add(ui, value.get_or_insert_with(T::default));

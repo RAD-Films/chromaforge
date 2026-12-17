@@ -368,7 +368,7 @@ fn slider_laid_out(ui: &mut Ui, spec: &ControlSpec, value: f64, enabled: bool, l
     let two_rows = form_label.is_none() && crate::theme::slider_layout(ui.ctx()) == crate::theme::SliderLayout::TwoRows;
     let font = slider_font(ui);
     let k = text_scale(&font);
-    let compact = form_label.is_none() && crate::theme::compact(ui.ctx());
+    let compact = crate::theme::compact(ui.ctx());
     let row_h = if two_rows {
         t.slider_row_h + TWO_ROW_EXTRA + TWO_ROW_TEXT_H * (k - 1.0)
     } else if compact {
@@ -381,6 +381,8 @@ fn slider_laid_out(ui: &mut Ui, spec: &ControlSpec, value: f64, enabled: bool, l
     // one row: name (left-aligned flush with section header) | wide track | compact value
     let label_str = crate::i18n::tr(label_override.unwrap_or(spec.label)).to_string();
     let geo = match form_label {
+        // the new look: the track and the number of the kit in a form's control column
+        Some(label_w) if compact => SliderGeometry::form_kit(ui, row, label_w),
         Some(label_w) => SliderGeometry::form(row, label_w),
         None if two_rows => SliderGeometry::two_rows(row, k),
         // Compact: the name column fitted to the longest name of its section or flyout
@@ -1171,6 +1173,17 @@ impl SliderGeometry {
 
     /// A form row: the name in the label column (`label_w`), the track from the control column
     /// (the thumb at its minimum just inside it), the value at the right.
+    fn form_kit(ui: &Ui, row: Rect, label_w: f32) -> Self {
+        let s = crate::look::style_of(ui);
+        let g = &s.grid;
+        let label = Rect::from_min_size(row.left_top(), vec2(label_w.min(row.width()), row.height()));
+        let value = Rect::from_min_max(pos2((row.right() - g.number_w).max(label.right()), row.top()), pos2(row.right(), row.bottom()));
+        let ring = s.wheel[0] / 2.0;
+        let track_l = label.right() + g.gutter + ring;
+        let track_r = (value.left() - g.gutter - ring).max(track_l + 1.0);
+        Self { label, track: Rect::from_min_max(pos2(track_l, row.top()), pos2(track_r, row.bottom())), value }
+    }
+
     fn form(row: Rect, label_w: f32) -> Self {
         let pad_r = 8.0;
         let label = Rect::from_min_size(row.left_top(), vec2(label_w.min(row.width()), row.height()));
