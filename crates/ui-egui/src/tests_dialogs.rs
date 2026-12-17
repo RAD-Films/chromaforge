@@ -241,9 +241,10 @@ fn rename_with_a_text_preset_asks_for_the_text() {
     h.app.session.execute("library.select", &json!({"ids": [first.0]})).unwrap();
     h.app.ui.dialog = Some(crate::state::Dialog::Rename { template: "{name}".into(), start: 1, texts: Default::default() });
     h.settle(Duration::from_secs(60));
-    // the built-in "Custom Text - Number" preset is the fourth
-    let r = h.request("ui.clickWidget", json!({"id": "button:renamePreset-3"}), T);
-    assert_eq!(r["ok"], true, "{r}");
+    // the Add menu puts a text block in the name; its field asks for the text
+    if let Some(crate::state::Dialog::Rename { template, .. }) = h.app.ui.dialog.as_mut() {
+        *template = "{text:Name}-{seq:3}".into();
+    }
     h.settle(Duration::from_secs(60));
     assert!(h.app.widgets.iter().any(|(w, _)| w == "field:renameText-0"), "a field for the text tag");
     if let Some(crate::state::Dialog::Rename { texts, template, .. }) = h.app.ui.dialog.as_mut() {
