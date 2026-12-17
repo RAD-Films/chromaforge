@@ -101,6 +101,22 @@ pub fn card_tabbed<R>(
     (clicked, out.inner)
 }
 
+/// `text` cut at its end with "…" so that it fits `room` (as `measure` measures text).
+pub fn cut_end(text: &str, room: f32, measure: impl Fn(&str) -> f32) -> String {
+    if measure(text) <= room {
+        return text.to_string();
+    }
+    let chars: Vec<char> = text.chars().collect();
+    for n in (1..chars.len()).rev() {
+        let head: String = chars.iter().take(n).collect();
+        let candidate = format!("{}…", head.trim_end());
+        if measure(&candidate) <= room {
+            return candidate;
+        }
+    }
+    "…".to_string()
+}
+
 /// A sunken field of the look with the shared text field drawn inside it, frameless: `field` is the text field
 /// (its hint, id and width are the caller's), `lines` how many lines the box holds. The face follows the focus.
 pub fn text_in(ui: &mut Ui, rect: Rect, field: crate::text_field::TextField<'_>, widget: &str, lines: usize) -> crate::text_field::TextFieldResponse {
@@ -158,7 +174,8 @@ pub fn row_gap<R>(ui: &mut Ui, label: &str, h: f32, gap: f32, add: impl FnOnce(&
     let (rect, _) = ui.allocate_exact_size(vec2(f.cols.width, h), Sense::hover());
     let rect = Rect::from_min_size(pos2(f.left, rect.top()), rect.size());
     if !label.is_empty() {
-        Draw::of(ui).label(&f.cols, rect.left(), rect.top() + g.control_h / 2.0, crate::i18n::tr(label), f.s.ink);
+        // (level with the row's own line: a field shorter than a key has its label up with it)
+        Draw::of(ui).label(&f.cols, rect.left(), rect.top() + h.min(g.control_h) / 2.0, crate::i18n::tr(label), f.s.ink);
     }
     let control = f.control(rect.top(), h);
     let out = control_ui(ui, control, add);

@@ -1139,16 +1139,20 @@ fn settings_dense(app: &mut LccApp, ui: &mut egui::Ui) {
         d.text(head.shrink2(vec2(g.margin, 0.0)), egui::Align::Min, head.center().y, title, crate::i18n::tr("Import Settings"));
         card(ui, Some("Import Preset"), |ui| {
             preset_dense(app, ui, &mut s);
-            form_row(ui, "Take", |ui| {
-                let chosen = match s.take() {
-                    Take::Picks => 0,
-                    Take::Selected => 1,
-                    Take::All => 2,
-                };
-                if let Some(i) = crate::import_screen::segs(ui, "importTakeSettings", &["Picks", "Selected", "All"], Some(chosen)) {
-                    s.take = ["picks", "selected", "all"].get(i).copied().unwrap_or("picks").to_string();
-                }
-            });
+            // Take lives in the bar under the photos; here only while that bar has no room for it
+            let in_bar: bool = ui.data(|d| d.get_temp(egui::Id::new("import-bar-take-shown"))).unwrap_or(false);
+            if !in_bar {
+                form_row(ui, "Take", |ui| {
+                    let chosen = match s.take() {
+                        Take::Picks => 0,
+                        Take::Selected => 1,
+                        Take::All => 2,
+                    };
+                    if let Some(i) = crate::import_screen::segs(ui, "importTakeSettings", &["Picks", "Selected", "All"], Some(chosen)) {
+                        s.take = ["picks", "selected", "all"].get(i).copied().unwrap_or("picks").to_string();
+                    }
+                });
+            }
         });
         card(ui, Some("How"), |ui| crate::import_screen::how_rows(app, ui, &mut s.opts));
         card(ui, Some("Apply"), |ui| crate::import_screen::apply_card_rows(app, ui, &mut s.opts, true));
@@ -1265,8 +1269,19 @@ fn bar_dense(app: &mut LccApp, ui: &mut egui::Ui, s: &'static crate::look::Style
         let w = 2.0 * (each + g.gutter);
         if x + w <= limit {
             let new = crate::i18n::tr_format!("New {n}", n = all);
+            // the total is what the grid lists with Show All on; it is kept for the turns Show Not Imported is on
+            let total_id = egui::Id::new(("import-bar-total", b.path.as_str(), b.subfolders));
+            if !b.not_imported {
+                let listed = app.session.visible_cloned().len();
+                ui.data_mut(|d| d.insert_temp(total_id, listed));
+            }
+            let total: Option<usize> = ui.data(|d| d.get_temp(total_id));
+            let every = match total {
+                Some(n) => crate::i18n::tr_format!("All {n}", n = n),
+                None => crate::i18n::tr("All").to_string(),
+            };
             let chosen = if b.not_imported { 1 } else { 0 };
-            if let Some(i) = crate::import_screen::segs_in(ui, cell(x, w), "browseShow", &[crate::i18n::tr("All"), &new], Some(chosen))
+            if let Some(i) = crate::import_screen::segs_in(ui, cell(x, w), "browseShow", &[&every, &new], Some(chosen))
                 && (i == 1) != b.not_imported
             {
                 let show = if i == 0 { "all" } else { "notImported" };
@@ -1316,7 +1331,11 @@ fn bar_dense(app: &mut LccApp, ui: &mut egui::Ui, s: &'static crate::look::Style
     }
     // Take: what the Import key takes
     let take_w = 3.0 * each;
-    if x + take_w <= limit {
+    let take_name = crate::i18n::tr("Take");
+    let take_fits = x + measure(take_name) + g.step + take_w <= limit;
+    ui.data_mut(|d| d.insert_temp(egui::Id::new("import-bar-take-shown"), take_fits));
+    if take_fits {
+        x = word(x, take_name, false) + g.step;
         let chosen = match take {
             Take::Picks => 0,
             Take::Selected => 1,

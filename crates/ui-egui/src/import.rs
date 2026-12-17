@@ -2586,11 +2586,17 @@ pub(crate) fn preset_stack_section(app: &mut LccApp, ui: &mut egui::Ui, d: &mut 
     let mut manage = false;
     row(ui, if n == 0 { "Presets" } else { "" }, &mut |ui: &mut egui::Ui| {
         if screen && crate::dialog_frame::lib_form(ui) {
-            // the new look: the menu and Manage Presets… share the control column
+            // the new look: the menu and Manage Presets… share the control column when it is wide enough, else two rows
             let rect = ui.max_rect();
-            let w = (crate::look::style_of(ui).grid.number_w * 4.0).min((rect.width() / 2.0).floor());
-            let (clicked, rest) = crate::import_screen::key_at_end(ui, rect, "importPresetsManage", "Manage Presets…", w, true);
-            manage = clicked;
+            let narrow = rect.width() < 280.0;
+            let rest = if narrow {
+                rect
+            } else {
+                let w = (crate::look::style_of(ui).grid.number_w * 4.0).min((rect.width() / 2.0).floor());
+                let (clicked, rest) = crate::import_screen::key_at_end(ui, rect, "importPresetsManage", "Manage Presets…", w, true);
+                manage = clicked;
+                rest
+            };
             let r = crate::look::parts::dropdown(ui, rest, "importPresetAdd", &add_label, crate::look::PLAIN);
             register(ui.ctx(), "combo:importPresetAdd", rest);
             let width = rest.width();
@@ -2624,6 +2630,12 @@ pub(crate) fn preset_stack_section(app: &mut LccApp, ui: &mut egui::Ui, d: &mut 
             manage = true;
         }
     });
+    if screen && crate::dialog_frame::lib_form(ui) && crate::panels::lib_form::Form::of(ui).cols.control_w < 280.0 {
+        crate::panels::lib_form::row(ui, "", crate::look::style_of(ui).grid.control_h, |ui, rect| {
+            let (clicked, _) = crate::import_screen::key_at_end(ui, rect, "importPresetsManage", "Manage Presets…", rect.width(), true);
+            manage = clicked;
+        });
+    }
     if manage && let Err(e) = app.run("dialog.presetsManager", serde_json::json!({})) {
         app.toast(ui.ctx(), e);
     }
