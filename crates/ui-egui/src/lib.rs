@@ -355,6 +355,8 @@ mod tests_loading_cell;
 #[cfg(test)]
 mod tests_look_perf;
 #[cfg(test)]
+mod tests_quiet;
+#[cfg(test)]
 mod tests_loupe_area;
 #[cfg(test)]
 mod tests_lrc_menus;
