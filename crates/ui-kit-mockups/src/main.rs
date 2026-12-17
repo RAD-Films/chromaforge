@@ -55,6 +55,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     });
     render::save(&out.join("parts.png"), &sheet)?;
 
+    let round = out.join("round2");
+    std::fs::create_dir_all(&round)?;
+    for s in &style::ROUND_2 {
+        let (image, log) = develop_panel(s, 1.0);
+        render::save(&round.join(format!("{}.png", s.name)), &image)?;
+        density(&format!("round 2, {}", s.name), s, &log);
+        let (image, _) = develop_panel(s, 2.0);
+        render::save(&round.join(format!("{}-2x.png", s.name)), &image)?;
+    }
+
     let out = out.join("handles");
     std::fs::create_dir_all(&out)?;
     for (name, scale) in [("handles.png", 1.0), ("handles-2x.png", 2.0)] {

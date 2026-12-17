@@ -145,8 +145,9 @@ pub fn track(p: &Painter, s: &Style, rect: Rect, stops: &[Color32], rest: Option
     }
     let dim = if enabled { s.track_rest } else { s.track_rest * 0.6 };
     p.add(ribbon(rect, stops, 0.0, 1.0, if rest.is_none() && enabled { 1.0 } else { dim }));
-    let colour = stops.iter().any(|c| c.r().max(c.g()).max(c.b()) - c.r().min(c.g()).min(c.b()) > 24);
-    let lit = if colour { s.track_lit_colour } else { s.track_lit };
+    let strong = |c: Color32| c.r().max(c.g()).max(c.b()) - c.r().min(c.g()).min(c.b()) > 24;
+    // where a coloured track is still nearly grey (Tint near its middle), its trail is lit as a grey one
+    let lit = if strong(stop_at(stops, at)) || (!s.lit_all && stops.iter().copied().any(strong)) { s.track_lit_colour } else { s.track_lit };
     if let Some(rest) = rest
         && enabled
         && lit > s.track_rest

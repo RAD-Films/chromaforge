@@ -235,3 +235,36 @@ fn the_handle_sheets_cut_off_no_text() {
         assert!(!log.inks.is_empty() && log.inks.iter().all(|i| !i.elided));
     }
 }
+
+#[test]
+fn round_2_has_taller_buttons_and_keeps_its_rows() {
+    for s in &style::ROUND_2 {
+        let log = drawn(s);
+        let height = |name: &str| log.inks.iter().rfind(|i| i.text == name).map(|i| i.inside.height());
+        for name in ["Auto", "B&W", "HDR", "Mixer", "Point Color", "HSL", "Hue", "Saturation", "Luminance", "All"] {
+            let tall = log.inks.iter().any(|i| i.text == name && i.inside.height() == 22.0);
+            assert!(tall, "{}: {name}", s.name);
+        }
+        assert_eq!((height("Auto Sync"), height("Reset")), (Some(26.0), Some(26.0)));
+        assert!(log.inks.iter().all(|i| !i.elided && i.inside.expand(0.5).contains_rect(i.rect)));
+        assert_eq!(row(&log, "Contrast").0 - row(&log, "Exposure").0, 21.0);
+        // the hot pixel tick boxes are whole and clear of the bottom row
+        let (y, _) = row(&log, "Remove Hot Pixels, Fix Hot and Dead Pixels");
+        assert!(y + s.grid.tick / 2.0 + s.grid.step <= develop::SIZE[1] - s.grid.footer_h, "{}", s.name);
+    }
+}
+
+#[test]
+fn a_trail_shows_only_once_a_value_has_moved() {
+    let panel = |s: &Style, values: &[(&'static str, f32)]| {
+        let mut model = Model { values: values.iter().copied().collect(), ..Model::default() };
+        render::picture(s, develop::SIZE, 1.0, |ui| develop::show(ui, s, &mut model, &[], &mut Log::default())).pixels
+    };
+    for s in &style::ROUND_2 {
+        let plain = Style { track_lit: s.track_rest, track_lit_colour: s.track_rest, ..*s };
+        assert!(panel(s, &[]) == panel(&plain, &[]), "{}: a trail at the default", s.name);
+        for moved in [("temp", 9000.0), ("tint", 15.0), ("contrast", 20.0), ("green", -20.0), ("sharpen", 80.0), ("masking", 30.0)] {
+            assert!(panel(s, &[moved]) != panel(&plain, &[moved]), "{}: no trail on {}", s.name, moved.0);
+        }
+    }
+}

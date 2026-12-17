@@ -185,7 +185,7 @@ impl Screen<'_> {
         self.k.p().image(picture.id(), hole, whole, egui::Color32::WHITE);
 
         // clipping: one key in each top corner
-        let key = vec2(g.control_h, g.number_h);
+        let key = vec2(g.tick_row, g.number_h);
         for (id, name, to_left, at) in [
             ("clipShadows", "Show clipped shadows", true, pos2(well.left() + g.step + g.line, well.top() + g.step + g.line)),
             ("clipHighlights", "Show clipped highlights", false, pos2(well.right() - g.step - g.line - key.x, well.top() + g.step + g.line)),
@@ -197,14 +197,15 @@ impl Screen<'_> {
         self.y = well.bottom();
 
         // tick box, reading and channel on one line, each where it was: left, centre, right
-        let y = self.y + g.caption / 2.0;
+        let y = self.y + g.reading_row / 2.0;
         self.ticked(self.left(), y, "original", "Original Photo", false);
         let line = Rect::from_min_max(pos2(self.left(), y - g.control_h / 2.0), pos2(self.right(), y + g.control_h / 2.0));
         self.reading(line.shrink2(vec2(g.control_w / 4.0 + g.gutter, 0.0)), y);
-        self.y += g.step;
+        let side = (g.reading_row - g.control_h) / 2.0;
+        self.y += side;
         let channel = self.control(g.control_w * 0.75, g.control_w / 4.0, g.control_h);
         self.k.dropdown(channel, "rgb", "RGB", PLAIN);
-        self.y += g.caption - g.step;
+        self.y += g.reading_row - side;
     }
 
     fn reading(&mut self, room: Rect, y: f32) {
@@ -251,10 +252,10 @@ impl Screen<'_> {
         let g = self.k.s.grid;
         let place = self.k.under();
         let top = self.y + gap - g.caption_first + g.step;
-        self.k.caption(self.x, self.y + gap - g.control_h / 2.0, name);
+        let end = self.k.caption(self.x, top + (g.caption_first - g.step) / 2.0, name);
         self.y += gap;
         self.sliders(sets, off);
-        self.k.tray(place, self.x, top, self.y + g.step);
+        self.k.tray(place, self.x, top, self.y + g.step, Some(end));
     }
 
     fn sections(&mut self) {
@@ -275,7 +276,7 @@ impl Screen<'_> {
             self.white_balance();
             self.y += g.control_h + g.step;
             self.sliders(&[WHITE_BALANCE], &[]);
-            self.k.tray(place, self.x, top, self.y + g.step);
+            self.k.tray(place, self.x, top, self.y + g.step, None);
 
             let off = self.m.off.clone();
             self.group("Tone", g.caption, &TONE, &off);
@@ -341,7 +342,7 @@ impl Screen<'_> {
         self.choice(r, "channel", &[Mark::Text("Hue"), Mark::Text("Saturation"), Mark::Text("Luminance"), Mark::Text("All")]);
         self.y += g.control_h + g.step;
         self.sliders(&[MIXER], &[]);
-        self.k.tray(place, self.x, top, self.y + g.step);
+        self.k.tray(place, self.x, top, self.y + g.step, None);
         self.y += g.pad;
     }
 
@@ -352,22 +353,22 @@ impl Screen<'_> {
         // the tick box is the group's name: it says what it turns on
         let place = self.k.under();
         let top = self.y + g.caption - g.caption_first + g.step;
-        let y = self.y + g.caption - g.control_h / 2.0;
-        let end = self.ticked(self.left(), y, "aiDenoise", "AI Denoise", true);
+        let y = top + (g.caption_first - g.step) / 2.0;
+        let end = self.ticked(self.k.caption_x(self.x), y, "aiDenoise", "AI Denoise", true);
         self.k.caption_rule(self.x, y, end);
         self.y += g.caption;
         let on = self.m.ticks.get("aiDenoise").copied().unwrap_or(false);
         self.sliders(&[DENOISE], if on { &[] } else { &["denoise"] });
-        self.k.tray(place, self.x, top, self.y + g.step);
+        self.k.tray(place, self.x, top, self.y + g.step, Some(end));
 
         self.group("Noise Reduction", g.caption, &NOISE, &[]);
         self.y += g.pad;
-        let y = self.y + g.control_h / 2.0;
+        let y = self.y + g.tick_row / 2.0;
         let x = self.x + g.control_x();
         self.ticked(x, y, "remove", "Remove Hot Pixels", false);
         self.ticked(x + g.control_w / 2.0, y, "fix", "Fix Hot and Dead Pixels", false);
         self.k.log.rows.push(("Remove Hot Pixels, Fix Hot and Dead Pixels".into(), y, Rect::NOTHING));
-        self.y += g.control_h + g.pad;
+        self.y += g.tick_row + g.pad;
     }
 
     fn footer(&mut self, bar: Rect) {
@@ -382,16 +383,19 @@ impl Screen<'_> {
             p.add(paint::block(p, bar.with_max_y(bar.top() + g.line), s.seam));
         }
         let back = self.y;
-        self.y = bar.top() + g.pad;
-        let w = (g.control_w - g.step) / 2.0;
+        let h = g.footer_key;
+        self.y = bar.top() + (bar.height() - h) / 2.0;
+        // on the column grid, or from margin to margin with the switch first
+        let (switch_x, from) =
+            if s.wide_footer { (g.margin, g.margin + g.switch_w + g.gutter - g.control_x()) } else { (g.margin + g.label_w - g.switch_w, 0.0) };
+        let w = (g.control_w - from - g.step) / 2.0;
         let mut on = self.m.ticks.get("autosync").copied().unwrap_or(false);
-        let left = self.x + g.margin + g.label_w - g.switch_w;
-        let r = Rect::from_min_size(pos2(left, self.y + (g.control_h - g.switch_h) / 2.0), vec2(g.switch_w, g.switch_h));
+        let r = Rect::from_min_size(pos2(self.x + switch_x, self.y + (h - g.switch_h) / 2.0), vec2(g.switch_w, g.switch_h));
         self.k.switch(r, "autosync", "Auto Sync", &mut on, PLAIN);
         self.m.ticks.insert("autosync", on);
-        let r = self.control(0.0, w, g.control_h);
+        let r = self.control(from, w, h);
         self.k.key(r, "sync", Mark::Text("Auto Sync"), Is { selected: on, enabled: true });
-        let r = self.control(w + g.step, w, g.control_h);
+        let r = self.control(from + w + g.step, w, h);
         self.k.key(r, "reset", Mark::Text("Reset"), PLAIN);
         self.y = back;
     }

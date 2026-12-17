@@ -9,7 +9,7 @@ use egui::{Align, Color32, CornerRadius, FontData, FontDefinitions, FontFamily, 
 
 use crate::icons::{self, Icon};
 use crate::paint;
-use crate::style::{Backing, Face, State, Style, Track};
+use crate::style::{Backing, Caption, Face, State, Style, Track};
 
 const SEMIBOLD: &str = "semibold";
 
@@ -356,7 +356,8 @@ impl Kit<'_> {
         self.label(x, y, spec.label, self.ink(state));
         let at = spec.share(*value);
         let stops = spec.track.stops(self.s);
-        paint::track(self.p(), self.s, track, &stops, spec.rest.map(|v| spec.share(v)), at, on);
+        let rest = spec.rest.or(self.s.lit_all.then_some(spec.reset));
+        paint::track(self.p(), self.s, track, &stops, rest.map(|v| spec.share(v)), at, on);
         // typing changes the number, so only the number shows it
         let grip = paint::Grip {
             state: if state == State::Focused { State::Normal } else { state },
@@ -376,7 +377,7 @@ impl Kit<'_> {
         let mut y = top;
         for (i, set) in sets.iter().enumerate() {
             if i > 0 {
-                if self.s.backing != Backing::Bay {
+                if self.s.backing != Backing::Bay && self.s.caption == Caption::Rule {
                     let x0 = x + g.control_x();
                     paint::rule(self.p(), self.s, x0, x0 + g.control_w, y + g.divide / 2.0 - g.line);
                 }
@@ -418,27 +419,61 @@ impl Kit<'_> {
         self.p().add(Shape::Noop)
     }
 
-    /// The sunken tray that holds a captioned group, in the styles that have one.
-    pub fn tray(&self, place: egui::layers::ShapeIdx, x: f32, top: f32, bottom: f32) {
-        if self.s.backing == Backing::Tray {
-            let g = self.s.grid;
-            let r = Rect::from_min_max(pos2(x + g.step, top), pos2(x + g.panel_w() - g.step, bottom));
-            self.p().set(place, paint::face(self.p(), r, self.round(), &self.s.tray));
+    /// The sunken tray that holds a group, in the styles that have one. `name_end` is where the
+    /// group's name ends, when it has one: the strip or the tab is drawn for it.
+    pub fn tray(&self, place: egui::layers::ShapeIdx, x: f32, top: f32, bottom: f32, name_end: Option<f32>) {
+        if self.s.backing != Backing::Tray {
+            return;
         }
+        let g = self.s.grid;
+        let p = self.p();
+        let tray = &self.s.tray;
+        let r = Rect::from_min_max(pos2(x + g.step, top), pos2(x + g.panel_w() - g.step, bottom));
+        let name_h = g.caption_first - g.step;
+        let shape = match (self.s.caption, name_end) {
+            (Caption::Strip, Some(_)) => {
+                let strip = Rect::from_min_max(r.min + vec2(g.line, g.line), pos2(r.right() - g.line, top + name_h));
+                let round = CornerRadius { sw: 0, se: 0, ..CornerRadius::same(g.radius.saturating_sub(1)) };
+                Shape::Vec(vec![paint::face(p, r, self.round(), tray), paint::face(p, strip, round, &self.s.strip)])
+            }
+            (Caption::Tab, Some(end)) => {
+                let body = r.with_min_y(top + name_h - 2.0 * g.line);
+                let tab = Rect::from_min_max(r.min, pos2((end + g.pad).round(), body.top() + 2.0 * g.line));
+                let round = CornerRadius { sw: 0, se: 0, ..self.round() };
+                let open = Face { bottom: tray.top, under: Color32::TRANSPARENT, ..*tray };
+                // the tray's own top edge goes where the tab joins it
+                let join = Rect::from_min_max(pos2(tab.left() + g.line, body.top() - g.line), pos2(tab.right() - g.line, body.top() + 2.0 * g.line));
+                Shape::Vec(vec![
+                    paint::face(p, tab, round, &open),
+                    paint::face(p, body, CornerRadius { nw: 0, ..self.round() }, tray),
+                    paint::block(p, join, tray.top),
+                ])
+            }
+            _ => paint::face(p, r, self.round(), tray),
+        };
+        p.set(place, shape);
     }
 
-    /// A group's name, with a line to the right margin in the styles that draw one.
-    pub fn caption(&mut self, x: f32, y: f32, text: &str) {
+    /// Where a group's name starts, in a panel that starts at `x`.
+    pub fn caption_x(&self, x: f32) -> f32 {
         let g = self.s.grid;
-        let room = Rect::from_min_max(pos2(x + g.margin, y - g.control_h / 2.0), pos2(x + g.panel_w() - g.margin, y + g.control_h / 2.0));
+        x + if self.s.caption == Caption::Column { g.control_x() } else { g.margin }
+    }
+
+    /// A group's name, with a line to the right margin in the styles that draw one. Returns where it ends.
+    pub fn caption(&mut self, x: f32, y: f32, text: &str) -> f32 {
+        let g = self.s.grid;
+        let half = (g.caption_first - g.step) / 2.0;
+        let room = Rect::from_min_max(pos2(self.caption_x(x), y - half), pos2(x + g.panel_w() - g.margin, y + half));
         let r = self.text(room, Align::Min, y, self.strong(), text);
         self.caption_rule(x, y, r.right());
+        r.right()
     }
 
     /// The line from a caption to the panel's right margin.
     pub fn caption_rule(&self, x: f32, y: f32, from: f32) {
         let g = self.s.grid;
-        if self.s.backing != Backing::Bay {
+        if self.s.backing != Backing::Bay && self.s.caption == Caption::Rule {
             paint::rule(self.p(), self.s, (from + g.pad).round(), x + g.panel_w() - g.margin, y);
         }
     }

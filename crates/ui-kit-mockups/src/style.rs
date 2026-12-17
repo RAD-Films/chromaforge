@@ -163,6 +163,19 @@ pub enum Backing {
     Bay,
 }
 
+/// Where a group's name lives.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Caption {
+    /// In the corner, with a line to the right margin. Lines also part the sets inside a group.
+    Rule,
+    /// In a title strip across the top of the group's tray.
+    Strip,
+    /// At the head of the control column, right above the tracks it names.
+    Column,
+    /// On a tab that rises from the tray, in one piece with it.
+    Tab,
+}
+
 /// Sizes, in points. `step` is the one spacing unit: every gap below is a multiple of it.
 #[derive(Clone, Copy, Debug)]
 pub struct Grid {
@@ -182,6 +195,11 @@ pub struct Grid {
     pub footer_h: f32,
     pub list_row: f32,
     pub form_row: f32,
+    /// A row of tick boxes, and the line of readings under the histogram.
+    pub tick_row: f32,
+    pub reading_row: f32,
+    /// The bottom row's buttons, when they leave the column grid ([`Style::wide_footer`]).
+    pub footer_key: f32,
     /// Extra space between two groups of sliders: without a caption, with one, and for a section's first caption.
     pub divide: f32,
     pub caption: f32,
@@ -230,6 +248,11 @@ pub struct Style {
     pub text: Type,
     pub thumb: Thumb,
     pub backing: Backing,
+    pub caption: Caption,
+    /// The title strip of [`Caption::Strip`]: level with the panel, so it looks neither raised nor sunken.
+    pub strip: Face,
+    /// The bottom row runs from margin to margin.
+    pub wide_footer: bool,
 
     pub ink: Color32,
     pub ink_dim: Color32,
@@ -273,6 +296,8 @@ pub struct Style {
     pub track_lit_colour: f32,
     /// How much the lit span is taller than its track, above and below.
     pub lit_grow: f32,
+    /// Trails also on sliders whose default depends on the photo (Temp, Tint).
+    pub lit_all: bool,
     /// The line through a group's shared zero.
     pub axis: Color32,
     /// The empty ring round a round thumb.
@@ -302,6 +327,9 @@ const GRID: Grid = Grid {
     footer_h: 36.0,
     list_row: 20.0,
     form_row: 24.0,
+    tick_row: 20.0,
+    reading_row: 28.0,
+    footer_key: 20.0,
     divide: 12.0,
     caption: 28.0,
     caption_first: 24.0,
@@ -337,6 +365,9 @@ pub const A: Style = Style {
     text: TYPE,
     thumb: Thumb::Round { size: 10.0 },
     backing: Backing::Open,
+    caption: Caption::Rule,
+    strip: Face::flat(NONE, NONE),
+    wide_footer: false,
     ink: Color32::WHITE,
     ink_dim: grey(0xc8),
     ink_off: grey(0x78),
@@ -401,6 +432,7 @@ pub const A: Style = Style {
     track_lit: 1.0,
     track_lit_colour: 1.0,
     lit_grow: 0.0,
+    lit_all: false,
     axis: NONE,
     thumb_gap: 2.0,
     histogram: [
@@ -558,6 +590,37 @@ pub const C: Style = Style {
 };
 
 pub const ALL: [Style; 3] = [A, B, C];
+
+/// Round 2: B at 21 px rows with taller buttons, trails from the default, the slim blade, and three
+/// homes for a group's name.
+pub const ROUND_2: [Style; 3] = [round_2("1", Caption::Strip), round_2("2", Caption::Column), round_2("3", Caption::Tab)];
+
+const fn round_2(name: &'static str, caption: Caption) -> Style {
+    Style {
+        name,
+        grid: Grid {
+            slider_row: 21.0,
+            control_h: 22.0,
+            form_row: 26.0,
+            footer_key: 26.0,
+            footer_h: 38.0,
+            caption: 26.0,
+            caption_first: 22.0,
+            switch_w: 28.0,
+            ..B.grid
+        },
+        thumb: Thumb::Blade { w: 5.0, wide: 7.0, h: 16.0 },
+        caption,
+        strip: Face { top: grey(0x3b), bottom: grey(0x3b), edge: NONE, lit: NONE, shade: grey(0x1a), under: NONE },
+        wide_footer: true,
+        track_rest: 0.82,
+        track_lit: 1.7,
+        track_lit_colour: 1.4,
+        lit_grow: 1.0,
+        lit_all: true,
+        ..B
+    }
+}
 
 /// `style` with another handle.
 pub fn with_handle(style: Style, thumb: Thumb) -> Style {
