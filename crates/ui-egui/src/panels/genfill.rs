@@ -496,7 +496,7 @@ pub fn remove_section(app: &mut LccApp, ui: &mut egui::Ui, spot: Option<(usize, 
         error_box(app, ui, &t, Some((index, &current)));
     }
     if sp.generated.is_none() && !running && last_error(app).is_none() && refused.is_none() {
-        note(ui, lay, &t, crate::i18n::tr("Not generated yet: the area is only marked. Nothing is sent until you click Generate."), Tone::Dim);
+        note(ui, lay, &t, crate::i18n::tr("Not generated yet: the area is only marked. Your picture is sent when you click Generate."), Tone::Dim);
     }
     // the variations of a generated spot, and what to know about it
     if let Some(g) = &sp.generated {
