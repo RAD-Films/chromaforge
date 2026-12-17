@@ -13,14 +13,18 @@ pub(crate) fn edges(app: &mut LccApp, ui: &mut egui::Ui, ctx: &egui::Context) ->
         app.ui.visualize_spots = false;
     }
     module::auto_show(app, ctx);
+    let mut lap = crate::now_ms();
     let m = module::get(app.ui.module);
     if app.ui.screen_mode != module::ScreenMode::FullScreen && app.ui.screen_mode != module::ScreenMode::FullScreenHidePanels {
         panels::topbar::show(app, ui);
     }
+    app.lap(&mut lap, "edge.topbar");
     if module::edge_visible(app, module::Edge::Top) {
         module::module_bar(app, ui);
     }
+    app.lap(&mut lap, "edge.modulebar");
     panels::library_problem::banner(app, ui);
+    app.lap(&mut lap, "edge.banner");
     if module::edge_visible(app, module::Edge::Right) && !m.own_sides() {
         // (the tool strip that stood at the far right is gone: its show/hide button is in the top
         // bar, Versions is in the left column and About in the Help menu)
@@ -34,12 +38,15 @@ pub(crate) fn edges(app: &mut LccApp, ui: &mut egui::Ui, ctx: &egui::Context) ->
             right(app, ui);
         }
     }
+    app.lap(&mut lap, "edge.right");
     if module::edge_visible(app, module::Edge::Left) && !m.own_sides() {
         left(app, ui);
     }
+    app.lap(&mut lap, "edge.left");
     if app.ui.toolbar && app.ui.screen_mode != module::ScreenMode::FullScreenHidePanels {
         m.toolbar(ui, app);
     }
+    app.lap(&mut lap, "edge.toolbar");
     m
 }
 
