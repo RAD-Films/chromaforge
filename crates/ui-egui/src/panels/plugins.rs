@@ -1248,6 +1248,18 @@ fn approval_ui(ctx: &egui::Context, s: &mut State, installs: &Installs, actions:
             });
             layout.footer(ui, |ui| {
                 ui.separator();
+                if crate::look::dense(ui).is_some() {
+                    let label = if downgrade { "Install Older Version" } else { "Install" };
+                    match crate::dialog_look::foot_keys(ui, &[("Cancel", "button:pluginInstallCancel", true), (label, "button:pluginInstall", !blocked)]) {
+                        Some(0) => keep = false,
+                        Some(_) => {
+                            actions.push(("plugins.userInstall", json!({"path": pending.path, "allowDowngrade": downgrade})));
+                            keep = false;
+                        }
+                        None => {}
+                    }
+                    return;
+                }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     use crate::button::{Button, Kind};
                     let label = if downgrade { "Install Older Version" } else { "Install" };
@@ -1414,10 +1426,28 @@ fn dialog_ui(ctx: &egui::Context, s: &mut State, actions: &mut Vec<(&'static str
                 ui.colored_label(ui.visuals().warn_fg_color, e);
             }
             let scope = format!("{}:{}", d.plugin, d.command);
-            for f in &d.fields {
-                field_ui(ui, &scope, f, &mut d.values);
+            if crate::look::dense(ui).is_some() {
+                crate::dialog_frame::form(ui, 140.0, |ui| {
+                    for f in &d.fields {
+                        field_ui(ui, &scope, f, &mut d.values);
+                    }
+                });
+            } else {
+                for f in &d.fields {
+                    field_ui(ui, &scope, f, &mut d.values);
+                }
             }
             ui.add_space(6.0);
+            if crate::look::dense(ui).is_some() {
+                match crate::dialog_look::foot_keys(ui, &[("Cancel", "button:pluginRunCancel", true), ("Run", "button:pluginRun", true)]) {
+                    Some(0) => keep = false,
+                    Some(_) => {
+                        actions.push(("plugin.run", json!({"plugin": d.plugin, "command": d.command, "args": d.values})));
+                        keep = false;
+                    }
+                    None => {}
+                }
+            } else {
             button_row(ui, |ui| {
                 use crate::button::{Button, Kind};
                 if Button::new("Run").kind(Kind::Primary).widget("button:pluginRun").show(ui).clicked() {
@@ -1428,6 +1458,7 @@ fn dialog_ui(ctx: &egui::Context, s: &mut State, actions: &mut Vec<(&'static str
                     keep = false;
                 }
             });
+            }
         },
     );
     if keep {
@@ -2001,8 +2032,9 @@ fn field_ui(ui: &mut egui::Ui, scope: &str, f: &Value, values: &mut Value) -> bo
     let Some(k) = f["key"].as_str() else { return false };
     let label = f["label"].as_str().unwrap_or(k);
     let v = &mut values[k];
-    ui.horizontal(|ui| {
-        ui.label(label);
+    // (the new look in a form: the name right-aligned in the label column, the control beside it)
+    let formed = crate::look::dense(ui).is_some() && crate::dialog_frame::in_form(ui);
+    let mut row = |ui: &mut egui::Ui| {
         match f["type"].as_str() {
             Some("number") => {
                 let (min, max) = (f["min"].as_f64().unwrap_or(0.0), f["max"].as_f64().unwrap_or(1.0));
@@ -2042,8 +2074,16 @@ fn field_ui(ui: &mut egui::Ui, scope: &str, f: &Value, values: &mut Value) -> bo
                 t != was
             }
         }
-    })
-    .inner
+    };
+    if formed {
+        crate::dialog_frame::form_row(ui, label, row)
+    } else {
+        ui.horizontal(|ui| {
+            ui.label(label);
+            row(ui)
+        })
+        .inner
+    }
 }
 
 #[cfg(test)]
