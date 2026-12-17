@@ -67,18 +67,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let more = out.join("handles2");
     std::fs::create_dir_all(&more)?;
+    let base = style::trial();
     for f in &style::FAMILIES {
         let sheet = handles::family(f);
         for (end, scale) in [("", 1.0), ("-2x", 2.0)] {
-            let image = render::picture(&style::ROUND_2[0], sheet.size(), scale, |ui| sheet.show(ui, &mut Log::default()));
+            let image = render::picture(&base, sheet.size(), scale, |ui| sheet.show(ui, &mut Log::default()));
             render::save(&more.join(format!("{}{end}.png", f.file)), &image)?;
         }
         let colour = if f.file == "window" { egui::Color32::from_rgb(0xbb, 0x66, 0x00) } else { handles::PLAIN_TRACK };
         let size = handles::closeup_size(&sheet);
-        let image = render::picture(&style::ROUND_2[0], size, handles::CLOSE, |ui| handles::closeup(ui, &sheet, colour, &mut Log::default()));
+        let image = render::picture(&base, size, handles::CLOSE, |ui| handles::closeup(ui, &sheet, colour, &mut Log::default()));
         render::save(&more.join(format!("{}-closeup.png", f.file)), &image)?;
         if let Some((_, thumb)) = f.variations.get(f.pick) {
-            let (image, _) = develop_panel(&style::with_handle(style::ROUND_2[0], *thumb), 1.0);
+            let (image, _) = develop_panel(&style::with_handle(base, *thumb), 1.0);
             render::save(&more.join(format!("panel-{}.png", f.file)), &image)?;
         }
     }

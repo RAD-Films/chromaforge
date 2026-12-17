@@ -6,7 +6,7 @@ use egui::{Align, Color32, CornerRadius, Pos2, Rect, Ui, UiBuilder, pos2, vec2};
 
 use crate::kit::{Kit, Log, Slider, Text};
 use crate::paint::{self, Grip};
-use crate::style::{C, Family, GREEN, HANDLES, ORANGE, ROUND_2, State, Style, TEMP, TINT, TODAY_ON_C, Track, with_handle};
+use crate::style::{C, Family, GREEN, HANDLES, ORANGE, State, Style, TEMP, TINT, TODAY_ON_C, Track, trial, with_handle};
 
 /// Every handle on style C, with its name: today's, C's own, then the new ones.
 pub fn looks() -> Vec<(String, Style)> {
@@ -71,9 +71,9 @@ pub fn first() -> Sheet {
     Sheet { looks: looks(), rows: &ROWS, across: 4, base: C }
 }
 
-/// A handle and its variations, in the round 2 look.
+/// A handle and its variations, on B at 21 px rows with the trail.
 pub fn family(f: &Family) -> Sheet {
-    let base = ROUND_2[0];
+    let base = trial();
     let looks = std::iter::once(&f.original)
         .chain(&f.variations)
         .map(|(name, thumb)| ((*name).to_owned(), Style { cap_index: C.cap_index, ..with_handle(base, *thumb) }));

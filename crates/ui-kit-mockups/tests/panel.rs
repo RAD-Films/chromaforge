@@ -240,7 +240,7 @@ fn the_handle_sheets_cut_off_no_text() {
 
 #[test]
 fn every_variation_fits_stands_apart_and_rests() {
-    let look = style::ROUND_2[0];
+    let look = style::trial();
     let light = |v: &[egui::Color32]| v.iter().map(|c| u32::from(c.r()) + u32::from(c.g()) + u32::from(c.b())).sum::<u32>();
     let mut seen: Vec<Vec<egui::Color32>> = Vec::new();
     for (name, thumb) in style::FAMILIES.iter().flat_map(|f| f.variations) {
@@ -261,6 +261,29 @@ fn every_variation_fits_stands_apart_and_rests() {
         let [normal, hover, drag] = [State::Normal, State::Hover, State::Pressed].map(shown);
         assert!(normal < hover && hover < drag, "{name}: {normal} {hover} {drag}");
         seen.push(moved);
+    }
+}
+
+#[test]
+fn the_trial_panel_is_b_at_21_px_but_for_handle_and_trail() {
+    let panel = |s: &Style| {
+        let mut log = Log::default();
+        let image = render::picture(s, develop::SIZE, 1.0, |ui| {
+            log = Log::default();
+            develop::show(ui, s, &mut Model::default(), develop::SHOWN, &mut log);
+        });
+        (image, log)
+    };
+    let (seen, log) = panel(&style::with_rows(style::B, 21.0));
+    for f in &style::FAMILIES {
+        let (name, thumb) = f.variations[f.pick];
+        let (image, _) = panel(&style::with_handle(style::trial(), thumb));
+        for (i, (a, b)) in seen.pixels.iter().zip(&image.pixels).enumerate() {
+            let at = egui::pos2((i % seen.size[0]) as f32 + 0.5, (i / seen.size[0]) as f32 + 0.5);
+            // a handle reaches 8 px past the track's ends and 10 px above and below it
+            let near = log.rows.iter().any(|(_, _, track)| track.expand2(egui::vec2(8.0, 10.0)).contains(at));
+            assert!(a == b || near, "{name} changes the panel at {at:?}");
+        }
     }
 }
 

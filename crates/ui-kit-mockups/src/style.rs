@@ -707,6 +707,11 @@ const fn round_2(name: &'static str, caption: Caption) -> Style {
 }
 
 /// `style` with another handle.
+/// B at 21 px rows with the trail from the default. Everything else, the resting tracks included, is B's.
+pub fn trial() -> Style {
+    Style { track_lit: 1.7, track_lit_colour: 1.4, lit_grow: 1.0, lit_all: true, ..with_rows(B, 21.0) }
+}
+
 pub fn with_handle(style: Style, thumb: Thumb) -> Style {
     Style { thumb, ..style }
 }

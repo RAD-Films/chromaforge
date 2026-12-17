@@ -3,6 +3,8 @@
 **Overall pick: C2, Colour cap.** The white line gives the exact value. In the Color Mixer each handle wears its own colour, so
 a moved slider is found by colour; on grey tracks the cap is neutral grey. Blacks -6 shows 4 px of trail.
 
+Everything here is drawn on style B at 21 px rows, as in `B-21px.png`, with the trail added.
+
 The trail is the bright part of the track from the default to the handle. The last column says how much of it shows at
 Blacks -6, the smallest move on the sheets. Sizes are in pixels at 100 %.
 
@@ -34,10 +36,11 @@ Blacks -6, the smallest move on the sheets. Sizes are in pixels at 100 %.
   value only by its middle.
 
 All twelve rest darker at the default, turn lighter when hovered and dragged, and keep at least 4 px between stacked rows.
-The three originals keep their shape and size and are drawn in round 2's greys.
+The three originals keep their shape and size and are drawn in B's greys.
 W1 fixes the blurred ribs only: at Blacks -6 it shows as little trail as the original.
 
 ## Pictures
 
 `fader.png`, `wheel.png`, `window.png` at real size, each with `-2x.png` and `-closeup.png` (8 times; the window close-ups are on
-an orange track). `panel-fader.png`, `panel-wheel.png` and `panel-window.png` show F1, W3 and C2 in round 2's panel 1.
+an orange track). `panel-fader.png`, `panel-wheel.png` and `panel-window.png` show F1, W3 and C2 in the
+`B-21px.png` panel: only the handle and the trail differ from it.
