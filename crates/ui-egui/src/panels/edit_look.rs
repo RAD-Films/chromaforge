@@ -551,7 +551,7 @@ pub(crate) fn point_color(app: &mut LccApp, ui: &mut Ui, d: &DevelopSettings) {
         }
     }
     if n == 0 {
-        note(ui, crate::i18n::tr("Pick a colour on the photo with the eyedropper."));
+        note(ui, crate::i18n::tr("Pick a colour on the photo"));
         return;
     }
     for k in ["hueShift", "satShift", "lumShift", "variance"] {

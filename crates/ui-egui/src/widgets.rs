@@ -1418,7 +1418,16 @@ fn dense_section_header(ui: &mut Ui, id: &str, title: &str, open: bool, enabled:
         let d = crate::look::Draw::of(ui);
         let text = crate::i18n::tr(b);
         let _ = id;
-        d.badge(x - 4.0 + d.badge_w(text), r.center().y, text);
+        if ui.visuals().dark_mode {
+            d.badge(x - 4.0 + d.badge_w(text), r.center().y, text);
+        } else {
+            // on the light bar the dark plate takes white text, so it reads in Silver and Paper
+            let g = &s.grid;
+            let w = d.badge_w(text);
+            let plate = Rect::from_min_size(pos2(x - 4.0, r.center().y - g.badge_h / 2.0), vec2(w, g.badge_h));
+            ui.painter().rect_filled(plate, 2.0, Color32::from_gray(0x4a));
+            ui.painter().text(plate.center(), Align2::CENTER_CENTER, text, egui::FontId::proportional(s.text.body), Color32::WHITE);
+        }
     }
     let mut toggled = None;
     if let Some(on) = enabled

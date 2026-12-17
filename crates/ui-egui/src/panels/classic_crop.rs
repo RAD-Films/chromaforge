@@ -238,7 +238,7 @@ fn dense_show(app: &mut LccApp, ui: &mut egui::Ui, id: PhotoId, d: &lcc_develop:
             let _ = app.run("crop.aspect", json!({"aspect": "toggle"}));
         }
         // rotate and flip, here as well as in Photo > Rotate & Flip
-        let (row, _, _) = lr::row(ui, g.control_h + g.step);
+        let (row, cols, _) = lr::row(ui, g.control_h + g.step);
         let keys = [
             ("cropRotateLeft", Icon::RotateLeft, "Rotate Left", "photo.rotateLeft", false),
             ("cropRotateRight", Icon::RotateRight, "Rotate Right", "photo.rotateRight", false),
@@ -248,7 +248,7 @@ fn dense_show(app: &mut LccApp, ui: &mut egui::Ui, id: PhotoId, d: &lcc_develop:
         ];
         for (i, (wid, icon, label, command, on)) in keys.into_iter().enumerate() {
             let r = egui::Rect::from_min_size(
-                egui::pos2(row.left() + g.margin + i as f32 * (g.control_h + g.step), row.top()),
+                egui::pos2(row.left() + cols.control_x + i as f32 * (g.control_h + g.step), row.top()),
                 egui::vec2(g.control_h, g.control_h),
             );
             if cmd_key(app, ui, r, wid, icon, label, Some(command), on) {
@@ -280,7 +280,9 @@ fn dense_show(app: &mut LccApp, ui: &mut egui::Ui, id: PhotoId, d: &lcc_develop:
     // Reset and Close at the track's right end
     let (row, cols, _) = lr::row(ui, g.control_h + g.step);
     let dw = crate::look::Draw::of(ui);
-    let (close_w, reset_w) = (dw.key_w(crate::i18n::tr("Close")), dw.key_w(crate::i18n::tr("Reset")));
+    // the two keys of one width, as wide as the longer word needs (never narrower than the other keys' 52 px)
+    let close_w = dw.key_w(crate::i18n::tr("Close")).max(dw.key_w(crate::i18n::tr("Reset"))).max(52.0);
+    let reset_w = close_w;
     let end = row.left() + cols.control_x + cols.track_w;
     let close = egui::Rect::from_min_size(egui::pos2(end - close_w, row.top()), egui::vec2(close_w, g.control_h));
     let reset = egui::Rect::from_min_size(egui::pos2(close.left() - g.step - reset_w, row.top()), egui::vec2(reset_w, g.control_h));
