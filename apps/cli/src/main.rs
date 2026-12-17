@@ -1184,6 +1184,7 @@ fn snapshot(args: &[String]) -> Result<(), String> {
             let method = msg.get("method").and_then(Value::as_str).unwrap_or("").to_string();
             let mut params = msg.get("params").cloned().unwrap_or(json!({}));
             let ts = Instant::now();
+            let frames0 = h.frames();
             let mut reply = match method.as_str() {
                 "ui.settle" => {
                     let ms = params.get("timeoutMs").and_then(Value::as_u64).unwrap_or(20_000);
@@ -1223,6 +1224,8 @@ fn snapshot(args: &[String]) -> Result<(), String> {
                 o.insert("id".into(), id);
                 // wall time of the request (incl. the frames it ran), and since the start
                 o.insert("ms".into(), json!((ts.elapsed().as_secs_f64() * 1e4).round() / 10.0));
+                // the frames the request ran (a screen that needs more of them to settle shows here)
+                o.insert("frames".into(), json!(h.frames() - frames0));
                 o.insert("t".into(), json!((t0.elapsed().as_secs_f64() * 1e4).round() / 10.0));
             }
             writeln!(out, "{reply}").map_err(|e| e.to_string())?;
