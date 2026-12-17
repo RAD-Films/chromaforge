@@ -101,6 +101,22 @@ pub struct Cell<'a> {
 pub struct Placed {
     pub stack: Option<Rect>,
     pub away: Option<Rect>,
+    pub crop: Option<Rect>,
+    pub video: Option<Rect>,
+    pub copy: Option<Rect>,
+}
+
+impl Placed {
+    fn note(&mut self, mark: Mark<'_>, r: Rect) {
+        match mark {
+            Mark::Alarm => self.away = Some(r),
+            Mark::Plate(_, _, _, true) => self.stack = Some(r),
+            Mark::Plate(Some(Icon::Filmstrip), ..) => self.video = Some(r),
+            Mark::Plate(None, ..) => self.copy = Some(r),
+            Mark::Icon(Icon::Crop) => self.crop = Some(r),
+            _ => {}
+        }
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -180,11 +196,7 @@ impl Draw<'_> {
         for mark in about {
             to -= self.film_mark_w(*mark);
             let r = self.film_mark(to, y, *mark, ink);
-            match mark {
-                Mark::Alarm => out.away = Some(r),
-                Mark::Plate(_, _, _, true) => out.stack = Some(r),
-                _ => {}
-            }
+            out.note(*mark, r);
             to -= LIP;
         }
         let kind = self.wide(c.kind);
@@ -228,11 +240,7 @@ impl Draw<'_> {
         for m in right {
             x -= self.film_mark_w(m);
             let r = self.film_mark(x, y, m, ink);
-            match m {
-                Mark::Alarm => out.away = Some(r),
-                Mark::Plate(_, _, _, true) => out.stack = Some(r),
-                _ => {}
-            }
+            out.note(m, r);
             x -= GAP;
         }
     }
