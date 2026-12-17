@@ -10,6 +10,7 @@
 
 mod info;
 mod side;
+mod side_dense;
 #[cfg(test)]
 mod tests;
 pub mod tiles;
