@@ -131,6 +131,7 @@ pub(super) fn overlay_card(app: &mut LccApp, ui: &mut Ui, lay: Lay, shown: Optio
         let mut on = app.ui.mask_overlay;
         let r = lay.tick(ui, line, ctl.left(), "maskOverlay", crate::i18n::tr("Show Overlay"), &mut on);
         register(ui.ctx(), "maskOverlay", r.rect);
+        register(ui.ctx(), "icon:maskOverlayOn", r.rect);
         if r.clicked() {
             let _ = app.run("view.maskOverlay", json!({"show": on}));
         }
