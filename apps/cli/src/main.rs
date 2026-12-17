@@ -1184,11 +1184,15 @@ fn snapshot(args: &[String]) -> Result<(), String> {
             let method = msg.get("method").and_then(Value::as_str).unwrap_or("").to_string();
             let mut params = msg.get("params").cloned().unwrap_or(json!({}));
             let ts = Instant::now();
+            let frames0 = h.frames();
             let mut reply = match method.as_str() {
                 "ui.settle" => {
                     let ms = params.get("timeoutMs").and_then(Value::as_u64).unwrap_or(20_000);
                     json!({"ok": true, "result": {"settled": h.settle(Duration::from_millis(ms))}})
                 }
+                // measuring the screen as it stands (see `Headless::idle` / `Headless::frame_time`)
+                "harness.idle" => h.idle(params.get("seconds").and_then(Value::as_f64).unwrap_or(10.0)),
+                "harness.frameTime" => h.frame_time(params.get("n").and_then(Value::as_u64).unwrap_or(100) as usize),
                 "ui.screenshot" => {
                     if params.get("path").and_then(Value::as_str).is_none() {
                         match next_path(&mut shots) {
@@ -1220,6 +1224,8 @@ fn snapshot(args: &[String]) -> Result<(), String> {
                 o.insert("id".into(), id);
                 // wall time of the request (incl. the frames it ran), and since the start
                 o.insert("ms".into(), json!((ts.elapsed().as_secs_f64() * 1e4).round() / 10.0));
+                // the frames the request ran (a screen that needs more of them to settle shows here)
+                o.insert("frames".into(), json!(h.frames() - frames0));
                 o.insert("t".into(), json!((t0.elapsed().as_secs_f64() * 1e4).round() / 10.0));
             }
             writeln!(out, "{reply}").map_err(|e| e.to_string())?;
