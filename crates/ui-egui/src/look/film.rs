@@ -11,6 +11,11 @@ use super::parts::{Draw, Text};
 use super::style::{State, Style};
 use crate::icons::Icon;
 
+/// The window frame: menu bar, module bar and one module key (the kit's numbers).
+pub const MENU_BAR: f32 = 34.0;
+pub const MODULE_BAR: f32 = 42.0;
+pub const MODULE_W: f32 = 92.0;
+
 /// The strip's source line, and the room under the cells that holds the scroll bar.
 pub const HEAD: f32 = 20.0;
 pub const FOOT: f32 = 18.0;
