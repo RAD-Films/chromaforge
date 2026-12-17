@@ -9,7 +9,7 @@ use egui::{Align, Color32, CornerRadius, FontData, FontDefinitions, FontFamily, 
 
 use crate::icons::{self, Icon};
 use crate::paint;
-use crate::style::{Backing, Caption, Face, State, Style, Track};
+use crate::style::{Backing, Caption, Face, Faces, State, Style, Track};
 
 const SEMIBOLD: &str = "semibold";
 
@@ -115,6 +115,10 @@ pub enum Mark<'a> {
     Text(&'a str),
     /// An icon and its name (tooltip, screen reader).
     Icon(Icon, &'a str),
+    /// An icon with its name beside it.
+    Both(Icon, &'a str),
+    /// A chip of colour, and its name.
+    Chip(Color32, &'a str),
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -212,17 +216,19 @@ impl Kit<'_> {
     }
 
     /// A raised key: a button, a tool, or one part of a switch. `quiet` text waits in the second ink.
-    fn key_in(&mut self, rect: Rect, content: Rect, radius: CornerRadius, id: &str, what: Mark<'_>, is: Is, quiet: bool) -> Response {
+    fn key_in(&mut self, faces: &Faces, [rect, content]: [Rect; 2], radius: CornerRadius, id: &str, what: Mark<'_>, is: Is, quiet: bool) -> Response {
         let resp = self.touch(rect, id, if is.enabled { Sense::click() } else { Sense::hover() });
-        let (Mark::Text(name) | Mark::Icon(_, name)) = what;
+        let (Mark::Text(name) | Mark::Icon(_, name) | Mark::Both(_, name) | Mark::Chip(_, name)) = what;
         resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, is.enabled, is.selected, name));
         let state = self.state(id, &resp, is);
-        let face = *self.s.key.at(state);
+        let face = *faces.at(state);
         self.p().add(paint::face(self.p(), rect, radius, &face));
         match what {
             Mark::Text(text) => {
                 let color = if quiet && state == State::Normal { self.s.ink_dim } else { self.ink(state) };
-                let room = content.shrink2(vec2(self.s.grid.pad, 0.0));
+                // a square key holds one letter
+                let pad = if content.width() <= self.s.grid.control_h { self.s.grid.step } else { self.s.grid.pad };
+                let room = content.shrink2(vec2(pad, 0.0));
                 self.text(room, Align::Center, content.center().y, Text { color, ..self.body() }, text);
                 resp
             }
@@ -236,30 +242,69 @@ impl Kit<'_> {
                 self.icon(content.center(), size, icon, color);
                 resp.on_hover_text(name)
             }
+            Mark::Both(icon, text) => {
+                let g = self.s.grid;
+                let color = if quiet && state == State::Normal { self.s.ink_dim } else { self.ink(state) };
+                let at = pos2(content.left() + g.pad + g.icon / 2.0, content.center().y);
+                self.icon(at, g.icon, icon, if state == State::Normal { self.s.icon } else { color });
+                let room =
+                    Rect::from_min_max(pos2(content.left() + g.pad + g.icon + g.step + 2.0 * g.line, content.top()), content.max - vec2(g.step, 0.0));
+                self.text(room, Align::Min, content.center().y, Text { color, ..self.body() }, text);
+                resp
+            }
+            Mark::Chip(color, _) => {
+                let side = self.s.grid.tick - 2.0 * self.s.grid.line;
+                let chip = Rect::from_center_size(content.center(), vec2(side, side));
+                let color = if state == State::Disabled { color.lerp_to_gamma(self.s.panel, 0.65) } else { color };
+                self.p().add(paint::plate(self.p(), chip, CornerRadius::same(2), color, color));
+                resp.on_hover_text(name)
+            }
         }
     }
 
     pub fn key(&mut self, rect: Rect, id: &str, what: Mark<'_>, is: Is) -> Response {
-        self.key_in(rect, rect, self.round(), id, what, is, false)
+        let faces = self.s.key;
+        self.key_in(&faces, [rect, rect], self.round(), id, what, is, false)
+    }
+
+    /// The default key of a window or a card: the one Enter presses.
+    pub fn go(&mut self, rect: Rect, id: &str, text: &str, is: Is) -> Response {
+        let faces = self.s.go;
+        self.key_in(&faces, [rect, rect], self.round(), id, Mark::Text(text), is, false)
     }
 
     /// Joined keys of one width, one of them chosen. Returns the key that was clicked.
     pub fn segments(&mut self, rect: Rect, id: &str, items: &[Mark<'_>], chosen: Option<usize>, enabled: bool) -> Option<usize> {
-        let n = items.len().max(1);
-        let w = rect.width() / n as f32;
+        self.array(rect, id, &[items], chosen, enabled)
+    }
+
+    /// Joined keys in rows of one height; each row fills the whole width. They count from the top left.
+    pub fn array(&mut self, rect: Rect, id: &str, rows: &[&[Mark<'_>]], chosen: Option<usize>, enabled: bool) -> Option<usize> {
         let r = self.s.grid.radius;
+        let h = rect.height() / rows.len().max(1) as f32;
+        let mut cells = Vec::new();
+        for (j, items) in rows.iter().enumerate() {
+            let w = rect.width() / items.len().max(1) as f32;
+            let (first, last) = (j == 0, j + 1 == rows.len());
+            for (i, item) in items.iter().enumerate() {
+                let cell = Rect::from_min_size(rect.min + vec2(w * i as f32, h * j as f32), vec2(w, h));
+                // neighbours share one outline
+                let left = if i > 0 { cell.left() - self.s.grid.line } else { cell.left() };
+                let top = if first { cell.top() } else { cell.top() - self.s.grid.line };
+                let at = |x: bool, y: bool| if x && y { r } else { 0 };
+                let (start, end) = (i == 0, i + 1 == items.len());
+                let radius = CornerRadius { nw: at(start, first), sw: at(start, last), ne: at(end, first), se: at(end, last) };
+                cells.push(([Rect::from_min_max(pos2(left, top), cell.max), cell], radius, *item));
+            }
+        }
+        let faces = self.s.key;
         let mut clicked = None;
         // the chosen key last: its outline lies over its neighbours'
-        let order = (0..n).filter(|i| Some(*i) != chosen).chain(chosen);
+        let order = (0..cells.len()).filter(|i| Some(*i) != chosen).chain(chosen);
         for i in order {
-            let Some(item) = items.get(i) else { continue };
-            let cell = Rect::from_min_size(pos2(rect.left() + w * i as f32, rect.top()), vec2(w, rect.height()));
-            // neighbours share one outline
-            let face = if i > 0 { cell.with_min_x(cell.left() - self.s.grid.line) } else { cell };
-            let (left, right) = (if i == 0 { r } else { 0 }, if i + 1 == n { r } else { 0 });
-            let radius = CornerRadius { nw: left, sw: left, ne: right, se: right };
+            let Some((rects, radius, item)) = cells.get(i) else { continue };
             let is = Is { selected: Some(i) == chosen, enabled };
-            if self.key_in(face, cell, radius, &format!("{id}:{i}"), *item, is, true).clicked() {
+            if self.key_in(&faces, *rects, *radius, &format!("{id}:{i}"), *item, is, true).clicked() {
                 clicked = Some(i);
             }
         }
@@ -270,13 +315,19 @@ impl Kit<'_> {
     /// into the card: one surface, no line between them. Returns the tab that was clicked.
     pub fn tabs(&mut self, x: f32, top: f32, id: &str, items: &[&str], chosen: usize) -> Option<usize> {
         let g = self.s.grid;
-        let w = (g.panel_w() - 2.0 * g.step) / items.len().max(1) as f32;
+        self.tabs_at([x + g.step, x + g.panel_w() - g.step], top, id, items, chosen)
+    }
+
+    /// [`Self::tabs`] from one x to another.
+    pub fn tabs_at(&mut self, [from, to]: [f32; 2], top: f32, id: &str, items: &[&str], chosen: usize) -> Option<usize> {
+        let g = self.s.grid;
+        let w = (to - from) / items.len().max(1) as f32;
         let round = CornerRadius { sw: 0, se: 0, ..self.round() };
         let mut clicked = None;
         // the chosen tab last: it lies in front
         for i in (0..items.len()).filter(|i| *i != chosen).chain([chosen]) {
             let Some(name) = items.get(i) else { continue };
-            let cell = Rect::from_min_size(pos2(x + g.step + w * i as f32, top - g.control_h), vec2(w, g.control_h));
+            let cell = Rect::from_min_size(pos2(from + w * i as f32, top - g.control_h), vec2(w, g.control_h));
             let is = Is { selected: i == chosen, enabled: true };
             let key = format!("{id}:{i}");
             let resp = self.touch(cell, &key, Sense::click());
@@ -338,7 +389,7 @@ impl Kit<'_> {
         resp
     }
 
-    fn caret(&self, x: f32, rect: Rect) {
+    pub fn caret(&self, x: f32, rect: Rect) {
         let h = self.s.grid.tick;
         let r = Rect::from_min_size(pos2(x.round(), (rect.center().y - h / 2.0).round()), vec2(self.s.grid.line, h));
         self.p().add(paint::block(self.p(), r, self.s.ink));
@@ -523,6 +574,15 @@ impl Kit<'_> {
 
     /// A tick box and its name, one target; `strong` when it names a group. Returns the response and where the name ends.
     pub fn tick(&mut self, left: f32, y: f32, id: &str, text: &str, strong: bool, on: &mut bool, is: Is) -> (Response, f32) {
+        let (resp, end) = self.tick_as(left, y, id, text, strong, if *on { Some(Icon::Check) } else { None }, is);
+        if resp.clicked() {
+            *on = !*on;
+        }
+        (resp, end)
+    }
+
+    /// A tick box that shows `mark`: a tick, a dash when some of its photos have it, or nothing.
+    pub fn tick_as(&mut self, left: f32, y: f32, id: &str, text: &str, strong: bool, mark: Option<Icon>, is: Is) -> (Response, f32) {
         let g = self.s.grid;
         let side = g.tick;
         let square = Rect::from_min_size(pos2(left, y - side / 2.0), vec2(side, side));
@@ -531,15 +591,12 @@ impl Kit<'_> {
         let r = self.text(room, Align::Min, y, Text { color: ink, strong, ..self.body() }, text);
         // the whole name answers the pointer
         let resp = self.touch(square.union(r).expand2(vec2(0.0, g.step)), id, if is.enabled { Sense::click() } else { Sense::hover() });
-        if resp.clicked() {
-            *on = !*on;
-        }
-        let checked = *on;
+        let checked = mark == Some(Icon::Check);
         resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Checkbox, is.enabled, checked, text));
         let state = self.state(id, &resp, is);
         self.p().add(paint::face(self.p(), square, CornerRadius::same(g.radius.min(2)), self.s.field.at(state)));
-        if checked {
-            self.icon(square.center(), side - 2.0 * g.line, Icon::Check, self.ink(state));
+        if let Some(mark) = mark {
+            self.icon(square.center(), side - 2.0 * g.line, mark, self.ink(state));
         }
         (resp, r.right())
     }

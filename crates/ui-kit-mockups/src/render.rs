@@ -9,7 +9,15 @@ use crate::softpaint::{self, TextureStore};
 use crate::style::Style;
 
 /// Draws `screen` at `size` points and `scale` pixels per point.
-pub fn picture(s: &Style, size: [f32; 2], scale: f32, mut screen: impl FnMut(&mut Ui)) -> ColorImage {
+pub fn picture(s: &Style, size: [f32; 2], scale: f32, screen: impl FnMut(&mut Ui)) -> ColorImage {
+    picture_of(s, size, scale, TEXTURE, screen)
+}
+
+/// The widest texture a picture without photos needs, which is egui's own limit.
+pub const TEXTURE: usize = 2048;
+
+/// [`picture`] for a screen whose photos are up to `side` pixels wide.
+pub fn picture_of(s: &Style, size: [f32; 2], scale: f32, side: usize, mut screen: impl FnMut(&mut Ui)) -> ColorImage {
     let ctx = egui::Context::default();
     kit::install(&ctx, s);
     let mut textures = TextureStore::default();
@@ -17,7 +25,7 @@ pub fn picture(s: &Style, size: [f32; 2], scale: f32, mut screen: impl FnMut(&mu
     let mut last = None;
     // the first frame loads the fonts, the second one is laid out with them
     for _ in 0..3 {
-        let mut raw = RawInput { screen_rect: Some(rect), ..Default::default() };
+        let mut raw = RawInput { screen_rect: Some(rect), max_texture_side: Some(side), ..Default::default() };
         raw.viewports.entry(egui::ViewportId::ROOT).or_default().native_pixels_per_point = Some(scale);
         let mut out = ctx.run_ui(raw, &mut screen);
         textures.apply(std::mem::take(&mut out.textures_delta));

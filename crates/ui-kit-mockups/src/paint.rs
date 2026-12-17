@@ -361,8 +361,11 @@ pub fn histogram(s: &Style, size: [usize; 2]) -> ColorImage {
 
 /// The soft shadow a floating window or menu throws.
 pub fn shadow(p: &Painter, rect: Rect, radius: u8, color: Color32) {
-    let sh = egui::epaint::Shadow { offset: [0, 4], blur: 16, spread: 0, color };
-    p.add(sh.as_shape(rect, CornerRadius::same(radius)));
+    p.add(shadow_shape(rect, radius, color));
+}
+
+pub fn shadow_shape(rect: Rect, radius: u8, color: Color32) -> Shape {
+    egui::epaint::Shadow { offset: [0, 4], blur: 16, spread: 0, color }.as_shape(rect, CornerRadius::same(radius)).into()
 }
 
 /// A clipping triangle pointing at its end of the histogram.

@@ -5,7 +5,7 @@ use egui_kittest::Harness;
 use ui_kit_mockups::develop::{self, Model};
 use ui_kit_mockups::kit::{self, Log};
 use ui_kit_mockups::style::{self, State, Style, Thumb};
-use ui_kit_mockups::{handles, parts, render};
+use ui_kit_mockups::{full, handles, parts, render};
 
 fn styles() -> Vec<Style> {
     style::ALL.into_iter().chain([style::with_rows(style::B, 21.0)]).collect()
@@ -368,4 +368,79 @@ fn round_3_changes_only_the_handle_and_the_head_of_the_mixer() {
         let step = a.r().abs_diff(b.r()).max(a.g().abs_diff(b.g())).max(a.b().abs_diff(b.b()));
         assert!(step <= 1 || head.contains(&(y as f32)), "changed by {step} at {x}, {y}");
     }
+}
+
+#[test]
+fn the_whole_design_keeps_its_words_inside_and_whole() {
+    for screen in full::ALL {
+        let size = screen.size();
+        assert!(size[1] > 100.0 && size[1] <= 1444.0, "{}: {size:?}", screen.file);
+        let log = screen.picture(size, 1.0).1;
+        let page = Rect::from_min_size(Pos2::ZERO, size.into());
+        assert!(!log.inks.is_empty());
+        for ink in &log.inks {
+            assert!(!ink.elided, "{}: {:?} is cut off", screen.file, ink.text);
+            assert!(ink.inside.expand(0.5).contains_rect(ink.rect), "{}: {ink:?}", screen.file);
+            assert!(page.contains_rect(ink.rect), "{}: {ink:?}", screen.file);
+        }
+    }
+}
+
+#[test]
+fn every_screen_shares_one_set_of_rows_and_columns() {
+    for screen in full::ALL {
+        let g = screen.style.grid;
+        let log = screen.picture(screen.size(), 1.0).1;
+        let rows: Vec<&(String, f32, Rect)> = log.rows.iter().collect();
+        for pair in rows.windows(2) {
+            let (a, b) = (pair[0], pair[1]);
+            // neighbours in one card: list rows touch, and tracks are one slider row apart
+            if a.2.height() == g.list_row && b.2.height() == g.list_row && a.2.left() == b.2.left() && b.1 > a.1 && b.1 - a.1 < 1.5 * g.list_row {
+                assert_eq!(b.1 - a.1, g.list_row, "{}: {} and {}", screen.file, a.0, b.0);
+            }
+            if a.2.height() == g.track_h && b.2.height() == g.track_h && a.2.left() == b.2.left() && b.1 > a.1 && b.1 - a.1 < 1.5 * g.slider_row {
+                assert_eq!(b.1 - a.1, g.slider_row, "{}: {} and {}", screen.file, a.0, b.0);
+            }
+        }
+        for (name, _, r) in rows {
+            assert_eq!((r.left().fract(), r.right().fract()), (0.0, 0.0), "{}: {name}", screen.file);
+        }
+    }
+}
+
+#[test]
+fn remove_shows_no_mask_controls_and_only_one_picture_has_the_overlay() {
+    let words = |file: &str| -> Vec<String> {
+        let screen = full::ALL.iter().find(|s| s.file == file).unwrap();
+        screen.picture(screen.size(), 1.0).1.inks.into_iter().map(|i| i.text).collect()
+    };
+    assert!(!words("8-remove-panel").iter().any(|w| w.to_lowercase().contains("mask") || w.contains("Overlay")));
+    let photo = |file: &str| {
+        let screen = full::ALL.iter().find(|s| s.file == file).unwrap();
+        screen.picture(screen.size(), 1.0).0
+    };
+    let (off, on) = (photo("7-masks-on-photo-overlay-off"), photo("7-masks-on-photo-overlay-on"));
+    let redder = |y: usize| {
+        let at = |i: &egui::ColorImage| i.pixels[y * i.size[0] + 40];
+        i32::from(at(&on).r()) - i32::from(at(&on).g()) - i32::from(at(&off).r()) + i32::from(at(&off).g())
+    };
+    assert!(redder(20) > 40, "the gradient is covered");
+    assert_eq!(redder(700), 0, "the rest of the photo is untouched");
+}
+
+#[test]
+fn the_target_sits_on_whole_pixels() {
+    let image = full::icon_target();
+    // below the words every pixel of a key is a block of 8 by 8
+    let top = image.size[1] - 30 * 8;
+    for y in (top..image.size[1]).step_by(8) {
+        for x in (0..image.size[0]).step_by(8) {
+            let at = |dx: usize, dy: usize| image.pixels[(y + dy) * image.size[0] + x + dx];
+            assert!((0..64).all(|i| at(i % 8, i / 8) == at(0, 0)));
+        }
+    }
+    // the icon has one flat colour: no line of it is spread over two pixels
+    let white = image.pixels[top * image.size[0]..].iter().filter(|c| **c == egui::Color32::WHITE).count() / 64;
+    // a frame of 11 by 9 is 36 pixels round; the four arms of 5 each cross it once; one point in the middle
+    assert_eq!(white, 2 * (36 - 4 + 4 * 5 + 1), "two keys have the target in white");
 }

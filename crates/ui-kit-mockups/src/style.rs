@@ -3,6 +3,8 @@
 
 use egui::Color32;
 
+use crate::icons::Icon;
+
 const fn grey(v: u8) -> Color32 {
     Color32::from_gray(v)
 }
@@ -302,6 +304,19 @@ pub struct Grid {
     /// The dark seam above a section header.
     pub seam: f32,
     pub line: f32,
+    /// From one line of a paragraph to the next.
+    pub leading: f32,
+    /// Photos: a mask's thumbnail in a list row, and a thumbnail cell.
+    pub thumb_w: f32,
+    pub cell_w: f32,
+    pub cell_h: f32,
+    pub badge_h: f32,
+    pub scroll_w: f32,
+    /// A drive or a card in the Import list.
+    pub drive_row: f32,
+    /// On the photo: a pin, and a handle.
+    pub pin: f32,
+    pub handle: f32,
 }
 
 impl Grid {
@@ -392,6 +407,26 @@ pub struct Style {
     /// The empty ring round a round thumb.
     pub thumb_gap: f32,
 
+    /// The icon of every tool that works on a spot of the photo.
+    pub on_photo: Icon,
+    /// The one key a window starts with Enter.
+    pub go: Faces,
+    /// A row of a list: under the pointer, pressed, and chosen.
+    pub row: [Color32; 3],
+    /// A thumbnail's cell: plain, under the pointer, selected, active.
+    pub cell: [Color32; 4],
+    /// Behind a type badge or a count.
+    pub badge: Color32,
+    /// What went wrong: the outline of its field, and its words.
+    pub alarm: Color32,
+    pub alarm_ink: Color32,
+    /// The scroll bar's lane and its thumb at rest, under the pointer and dragged.
+    pub scroll: [Color32; 4],
+    /// On the photo: a mask's lines, the dark line round them, and the overlay.
+    pub guide: Color32,
+    pub guide_shade: Color32,
+    pub overlay: Color32,
+
     /// Histogram: red, green, blue, yellow, magenta, cyan, and all three.
     pub histogram: [Color32; 7],
     pub zone: Color32,
@@ -434,6 +469,15 @@ const GRID: Grid = Grid {
     radius: 3,
     seam: 2.0,
     line: 1.0,
+    leading: 15.0,
+    thumb_w: 24.0,
+    cell_w: 160.0,
+    cell_h: 148.0,
+    badge_h: 14.0,
+    scroll_w: 10.0,
+    drive_row: 30.0,
+    pin: 18.0,
+    handle: 7.0,
 };
 
 const TYPE: Type = Type { body: 10.5, list: 12.0, title: 13.0, window: 15.0 };
@@ -446,6 +490,18 @@ const LABELS: [Color32; 5] = [
     Color32::from_rgb(0x46, 0x78, 0xc4),
     Color32::from_rgb(0x8c, 0x5c, 0xb8),
 ];
+
+const fn blue(top: u32, bottom: u32, lit: u32) -> Face {
+    Face { top: rgb(top), bottom: rgb(bottom), edge: grey(0x14), lit: rgb(lit), shade: NONE, under: grey(0x22) }
+}
+const GO: Faces = Faces {
+    normal: blue(0x2070de, 0x0455bb, 0x5596ec),
+    hover: blue(0x2e7eec, 0x1264cc, 0x6ca6f4),
+    pressed: Face { lit: NONE, ..blue(0x03408e, 0x0450ac, 0) },
+    focused: Face { edge: Color32::WHITE, ..blue(0x2070de, 0x0455bb, 0x5596ec) },
+    selected: blue(0x2070de, 0x0455bb, 0x5596ec),
+    disabled: Face { top: rgb(0x343c48), bottom: rgb(0x303742), edge: grey(0x22), lit: rgb(0x3c4450), shade: NONE, under: grey(0x2c) },
+};
 
 /// A: today's Charcoal look on a strict grid. Flat faces, the app's own colours.
 pub const A: Style = Style {
@@ -533,6 +589,17 @@ pub const A: Style = Style {
     lit_all: false,
     axis: NONE,
     thumb_gap: 2.0,
+    on_photo: Icon::PickDrag,
+    go: GO,
+    row: [grey(0x36), grey(0x1c), grey(0x5c)],
+    cell: [grey(0x28), grey(0x3a), grey(0x4c), grey(0x74)],
+    badge: grey(0x18),
+    alarm: Color32::from_rgb(0xd2, 0x4c, 0x4c),
+    alarm_ink: Color32::from_rgb(0xff, 0xa0, 0x98),
+    scroll: [grey(0x1a), grey(0x56), grey(0x6c), grey(0x88)],
+    guide: Color32::WHITE,
+    guide_shade: Color32::from_black_alpha(0x90),
+    overlay: Color32::from_rgb(0xe0, 0x30, 0x30),
     histogram: [
         Color32::from_rgb(0xa4, 0x24, 0x24),
         Color32::from_rgb(0x26, 0x96, 0x26),
@@ -734,6 +801,26 @@ const fn round_2(name: &'static str, caption: Caption) -> Style {
 /// Round 3: version 2 of round 2 with tabs on the mixer's card, switches as wide as a track, and the bold wheel.
 pub const ROUND_3: Style = Style { thumb: FAMILIES[1].variations[0].1, card_tabs: true, ..ROUND_2[1] };
 
+/// The approved style: round 3 with the new target on every on-photo tool. The whole design is drawn in it.
+pub const APPROVED: Style = Style { name: "approved", on_photo: Icon::Target, ..ROUND_3 };
+
+/// The approved style in the left column: the same rows, gaps and parts on narrower columns.
+pub const SIDE: Style = Style { grid: Grid { label_w: 56.0, control_w: 176.0, ..APPROVED.grid }, ..APPROVED };
+
+/// The approved style in one of two cards side by side, which together fill the right column.
+pub const PAIR: Style = Style { grid: Grid { label_w: 44.0, control_w: 147.0, ..APPROVED.grid }, ..APPROVED };
+
+/// [`PAIR`] for the card that waits: its words step back to the second ink and its wheels rest darker.
+pub const PAIR_WAITS: Style = Style {
+    ink: PAIR.ink_dim,
+    cap: Faces { normal: Face::raised(0x8c, 0x5c, 0x10, 0xa0, 0x18), selected: Face::raised(0x8c, 0x5c, 0x10, 0xa0, 0x18), ..PAIR.cap },
+    track_lit: 1.2,
+    ..PAIR
+};
+
+/// A slider in a card that waits, on the right column's own grid.
+pub const WAITS: Style = Style { grid: APPROVED.grid, ..PAIR_WAITS };
+
 /// B at 21 px rows with the trail from the default. Everything else, the resting tracks included, is B's.
 pub fn trial() -> Style {
     Style { track_lit: 1.7, track_lit_colour: 1.4, lit_grow: 1.0, lit_all: true, ..with_rows(B, 21.0) }
@@ -786,6 +873,7 @@ pub const TEMP: Track = Track::Colour(&[rgb(0x193961), rgb(0x47566a), rgb(0x6066
 pub const TINT: Track = Track::Colour(&[rgb(0x246123), rgb(0x2c552c), rgb(0x394739), rgb(0x4a3d4c), rgb(0x6b336b), rgb(0x872c87)]);
 pub const VIBRANCE: Track = Track::Colour(&[rgb(0x787878), rgb(0xa05a70), rgb(0xd04068)]);
 pub const SATURATION: Track = Track::Colour(&[rgb(0x787878), rgb(0xa8604e), rgb(0xdc4632)]);
+pub const HUE: Track = Track::Colour(&[rgb(0x8c3a3a), rgb(0x8c8438), rgb(0x3f8a42), rgb(0x3a8688), rgb(0x3f4f96), rgb(0x84408a), rgb(0x8c3a3a)]);
 pub const RED: Track = Track::Band(rgb(0xaa0000));
 pub const ORANGE: Track = Track::Band(rgb(0xbb6600));
 pub const YELLOW: Track = Track::Band(rgb(0xaaaa00));

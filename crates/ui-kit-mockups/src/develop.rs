@@ -12,10 +12,10 @@ use crate::style::{self, Backing, SATURATION, State, Style, TEMP, TINT, Track, V
 /// The space this panel has on a 2560 x 1600 screen.
 pub const SIZE: [f32; 2] = [450.0, 1444.0];
 
-const fn centred(id: &'static str, label: &'static str, track: Track) -> Slider {
+pub(crate) const fn centred(id: &'static str, label: &'static str, track: Track) -> Slider {
     Slider { id, label, min: -100.0, max: 100.0, reset: 0.0, rest: Some(0.0), decimals: 0, signed: true, log: false, track }
 }
-const fn amount(id: &'static str, label: &'static str, reset: f32, track: Track) -> Slider {
+pub(crate) const fn amount(id: &'static str, label: &'static str, reset: f32, track: Track) -> Slider {
     Slider { id, label, min: 0.0, max: 100.0, reset, rest: Some(reset), decimals: 0, signed: false, log: false, track }
 }
 
@@ -129,6 +129,21 @@ pub fn show(ui: &mut Ui, s: &Style, m: &mut Model, shown: &[(&str, State)], log:
     inner.set_clip_rect(room.intersect(ui.clip_rect()));
     let mut body = Screen { k: Kit { s, ui: &mut inner, log, shown }, m, x: area.left(), y: start };
     body.sections();
+}
+
+/// The histogram and the tool strip, which stay at the top of the column whatever tool is in use.
+/// Returns the y below them.
+pub fn head(k: &mut Kit<'_>, m: &mut Model, at: egui::Pos2) -> f32 {
+    let mut s = Screen { k: Kit { s: k.s, ui: &mut *k.ui, log: &mut *k.log, shown: k.shown }, m, x: at.x, y: at.y };
+    s.histogram();
+    s.tools();
+    s.y
+}
+
+/// The bar at the foot of the column.
+pub fn foot(k: &mut Kit<'_>, m: &mut Model, bar: Rect) {
+    let mut s = Screen { k: Kit { s: k.s, ui: &mut *k.ui, log: &mut *k.log, shown: k.shown }, m, x: bar.left(), y: bar.top() };
+    s.footer(bar);
 }
 
 impl Screen<'_> {
@@ -347,7 +362,7 @@ impl Screen<'_> {
         self.choice(r, "adjust", &[Mark::Text("HSL"), Mark::Text("Color")]);
         self.y += g.control_h + g.step;
 
-        self.margin_key("onPhoto", Icon::Target, "Drag on the photo to adjust the colour under the pointer");
+        self.margin_key("onPhoto", self.k.s.on_photo, "Drag on the photo to adjust the colour under the pointer");
         let r = self.control(0.0, wide, g.control_h);
         self.choice(r, "channel", &[Mark::Text("Hue"), Mark::Text("Saturation"), Mark::Text("Luminance"), Mark::Text("All")]);
         self.y += g.control_h + g.step;

@@ -9390,6 +9390,8 @@ version = "26.46.2"
 dependencies = [
  "egui",
  "egui_kittest",
+ "lcc-brand",
+ "lcc-scenes",
  "png 0.18.1",
 ]
 

@@ -26,6 +26,9 @@ pub enum Icon {
     Mask,
     Reset,
     Picker,
+    /// The app's present on-photo icon: an eyedropper beside an up and down arrow.
+    PickDrag,
+    /// A rectangular target with a crosshair: every tool that works on a spot of the photo.
     Target,
     ProfileGrid,
     Check,
@@ -35,6 +38,44 @@ pub enum Icon {
     Star,
     FlagPickFilled,
     FlagReject,
+    Brush,
+    Linear,
+    Radial,
+    Luminance,
+    Subject,
+    Sky,
+    Background,
+    Object,
+    Describe,
+    People,
+    Tag,
+    MaskAdd,
+    MaskSubtract,
+    MaskIntersect,
+    MaskInvert,
+    Eye,
+    EyeOff,
+    Trash,
+    Plus,
+    Minus,
+    More,
+    Search,
+    Link,
+    Clock,
+    Photos,
+    Album,
+    SmartAlbum,
+    Bandage,
+    Stamp,
+    Sparkle,
+    Cloud,
+    FlagPick,
+    Stack,
+    RotateRight,
+    Info,
+    Drive,
+    Card,
+    Warning,
 }
 
 struct Pen<'a> {
@@ -80,6 +121,18 @@ impl Pen<'_> {
     }
     fn dot(&self, x: f32, y: f32, r: f32) {
         self.p.circle_filled(self.pt(x, y), r * self.k, self.s.color);
+    }
+    fn rect(&self, x0: f32, y0: f32, x1: f32, y1: f32, round: f32) {
+        self.p.rect_stroke(Rect::from_min_max(self.pt(x0, y0), self.pt(x1, y1)), round * self.k, self.s, egui::StrokeKind::Middle);
+    }
+    fn half_disc(&self, cx: f32, cy: f32, r: f32, from_deg: f32) {
+        let half: Vec<(f32, f32)> = (0..=16)
+            .map(|i| {
+                let a = (from_deg + 180.0 * i as f32 / 16.0).to_radians();
+                (cx + r * a.cos(), cy + r * a.sin())
+            })
+            .collect();
+        self.fill(&half);
     }
     fn rect_fill(&self, x0: f32, y0: f32, x1: f32, y1: f32, round: f32) {
         self.p.rect_filled(Rect::from_min_max(self.pt(x0, y0), self.pt(x1, y1)), round * self.k, self.s.color);
@@ -140,6 +193,37 @@ fn star_pts(cx: f32, cy: f32, r: f32) -> Vec<(f32, f32)> {
         .collect()
 }
 
+/// The room the target takes, its lines one point thick.
+pub const TARGET: [f32; 2] = [15.0, 13.0];
+
+/// A rectangle, a crosshair arm through the middle of each side, and the point it picks. All of it sits on
+/// whole pixels, so it looks the same on every key.
+fn target(p: &Painter, centre: Pos2, color: Color32) {
+    let [w, h] = TARGET;
+    let px = p.pixels_per_point();
+    let at = |v: f32| (v * px + 0.01).floor() / px;
+    let (x0, y0) = (at(centre.x - w / 2.0), at(centre.y - h / 2.0));
+    let block = |x: f32, y: f32, w: f32, h: f32| p.add(crate::paint::block(p, Rect::from_min_size(pos2(x0 + x, y0 + y), vec2(w, h)), color));
+    let (mx, my) = ((w - 1.0) / 2.0, (h - 1.0) / 2.0);
+    let (left, right, top, bottom) = (2.0, w - 3.0, 2.0, h - 3.0);
+    // the frame, open where an arm crosses it so no pixel is drawn twice
+    for y in [top, bottom] {
+        block(left, y, mx - left, 1.0);
+        block(mx + 1.0, y, right - mx, 1.0);
+    }
+    for x in [left, right] {
+        block(x, top + 1.0, 1.0, my - top - 1.0);
+        block(x, my + 1.0, 1.0, bottom - my - 1.0);
+    }
+    for y in [0.0, h - 5.0] {
+        block(mx, y, 1.0, 5.0);
+    }
+    for x in [0.0, w - 5.0] {
+        block(x, my, 5.0, 1.0);
+    }
+    block(mx, my, 1.0, 1.0);
+}
+
 /// Paint `icon` centred in `rect` with `color`.
 pub fn paint(p: &Painter, rect: Rect, icon: Icon, color: Color32) {
     let side = rect.width().min(rect.height());
@@ -184,7 +268,7 @@ pub fn paint(p: &Painter, rect: Rect, icon: Icon, color: Color32) {
                 ["m2 22 1-1h3l9-9", "M3 21v-3l9-9", "m15 6 3.4-3.4a2.1 2.1 0 1 1 3 3L18 9l.4.4a2.1 2.1 0 1 1-3 3l-3.8-3.8a2.1 2.1 0 1 1 3-3l.4.4Z",]
             );
         }
-        Target => {
+        PickDrag => {
             // the picker (pick a colour or tone on the photo) with an up/down arrow beside it (drag up or down there)
             pen.line(&[(2.5, 15.5), (8.5, 9.5)]);
             pen.closed(&[(8.0, 6.0), (12.0, 10.0), (14.0, 8.0), (10.0, 4.0)]);
@@ -218,6 +302,273 @@ pub fn paint(p: &Painter, rect: Rect, icon: Icon, color: Color32) {
         FlagReject => {
             // the flag struck through (Lucide `flag-off`)
             lucide!(pen, ["M8 2c3 0 5 2 8 2s4-1 4-1v11", "M4 22V4", "M4 15s1-1 4-1 5 2 8 2", "m2 2 20 20"]);
+        }
+        Brush => {
+            // Lucide `brush`
+            lucide!(
+                pen,
+                [
+                    "m9.06 11.9 8.07-8.06a2.85 2.85 0 1 1 4.03 4.03l-8.06 8.08",
+                    "M7.07 14.94c-1.66 0-3 1.35-3 3.02 0 1.33-2.5 1.52-2 2.02 1.08 1.1 2.49 2.02 4 2.02 2.2 0 4-1.8 4-4.04a3.01 3.01 0 0 0-3-3.02z",
+                ]
+            );
+        }
+        Linear => {
+            // the gradient's guides as drawn on the photo: start and end lines, a dashed centre line and its pin
+            pen.line(&[(2.5, 4.0), (17.5, 4.0)]);
+            pen.line(&[(2.5, 16.0), (17.5, 16.0)]);
+            for (x0, x1) in [(2.5, 4.5), (6.0, 7.2), (12.8, 14.0), (15.5, 17.5)] {
+                pen.line(&[(x0, 10.0), (x1, 10.0)]);
+            }
+            pen.circle(10.0, 10.0, 1.6);
+        }
+        Radial => {
+            // the outer edge solid, the feathered inner edge dashed, and the centre pin
+            pen.circle(10.0, 10.0, 7.5);
+            pen.dashed_circle(10.0, 10.0, 4.3, 6);
+            pen.dot(10.0, 10.0, 1.1);
+        }
+        Luminance => {
+            // a disc, its right half solid (as Lucide `contrast`, filled)
+            pen.circle(10.0, 10.0, 7.5);
+            pen.half_disc(10.0, 10.0, 5.0, -90.0);
+        }
+        Subject => {
+            pen.circle(10.0, 7.0, 3.0);
+            pen.arc(10.0, 18.0, 6.5, 200.0, 340.0);
+            pen.rect(2.5, 2.5, 17.5, 17.5, 2.0);
+        }
+        Sky => {
+            // a cloud in front of the sun (Lucide `cloud-sun`)
+            lucide!(
+                pen,
+                [
+                    "M12 2v2",
+                    "m4.93 4.93 1.41 1.41",
+                    "M20 12h2",
+                    "m19.07 4.93-1.41 1.41",
+                    "M15.947 12.65a4 4 0 0 0-5.925-4.128",
+                    "M13 22H7a5 5 0 1 1 4.9-6H13a3 3 0 0 1 0 6Z",
+                ]
+            );
+        }
+        Background => {
+            // our own: the Subject frame with a ridge behind the person
+            pen.rect(2.5, 2.5, 17.5, 17.5, 2.0);
+            pen.line(&[(2.5, 11.5), (5.5, 8.0), (7.3, 10.0)]);
+            pen.line(&[(12.7, 10.0), (14.5, 8.0), (17.5, 11.5)]);
+            pen.circle(10.0, 9.0, 2.3);
+            pen.arc(10.0, 17.5, 4.8, 200.0, 340.0);
+        }
+        Object => {
+            // Lucide `square-dashed-mouse-pointer`
+            lucide!(
+                pen,
+                [
+                    "M12.034 12.681a.498.498 0 0 1 .647-.647l9 3.5a.5.5 0 0 1-.033.943l-3.444 1.068a1 1 0 0 0-.66.66l-1.067 3.443a.5.5 0 0 1-.943.033z",
+                    "M5 3a2 2 0 0 0-2 2",
+                    "M19 3a2 2 0 0 1 2 2",
+                    "M5 21a2 2 0 0 1-2-2",
+                    "M9 3h1",
+                    "M9 21h2",
+                    "M14 3h1",
+                    "M3 9v1",
+                    "M21 9v2",
+                    "M3 14v1",
+                ]
+            );
+        }
+        Describe => {
+            // Lucide `message-square-text`
+            lucide!(pen, ["M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z", "M13 8H7", "M17 12H7"]);
+        }
+        People => {
+            // Lucide `users`
+            lucide!(
+                pen,
+                [
+                    "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2",
+                    "M5 7a4 4 0 1 0 8 0a4 4 0 1 0 -8 0Z",
+                    "M22 21v-2a4 4 0 0 0-3-3.87",
+                    "M16 3.13a4 4 0 0 1 0 7.75",
+                ]
+            );
+        }
+        Tag => {
+            pen.closed(&[(3.0, 3.5), (10.0, 3.5), (17.0, 10.5), (10.5, 17.0), (3.0, 10.0)]);
+            pen.dot(7.0, 7.5, 1.2);
+        }
+        MaskAdd => {
+            // Lucide `squares-unite`
+            lucide!(
+                pen,
+                [
+                    "M4 16a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v3a1 1 0 0 0 1 1h3a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H10a2 2 0 0 1-2-2v-3a1 1 0 0 0-1-1z"
+                ]
+            );
+        }
+        MaskSubtract => {
+            // Lucide `squares-subtract`
+            lucide!(
+                pen,
+                [
+                    "M10 22a2 2 0 0 1-2-2",
+                    "M16 22h-2",
+                    "M16 4a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3a1 1 0 0 0 1-1v-5a2 2 0 0 1 2-2h5a1 1 0 0 0 1-1z",
+                    "M20 8a2 2 0 0 1 2 2",
+                    "M22 14v2",
+                    "M22 20a2 2 0 0 1-2 2",
+                ]
+            );
+        }
+        MaskIntersect => {
+            // Lucide `squares-intersect`
+            lucide!(
+                pen,
+                [
+                    "M10 22a2 2 0 0 1-2-2",
+                    "M14 2a2 2 0 0 1 2 2",
+                    "M16 22h-2",
+                    "M2 10V8",
+                    "M2 4a2 2 0 0 1 2-2",
+                    "M20 8a2 2 0 0 1 2 2",
+                    "M22 14v2",
+                    "M22 20a2 2 0 0 1-2 2",
+                    "M4 16a2 2 0 0 1-2-2",
+                    "M8 10a2 2 0 0 1 2-2h5a1 1 0 0 1 1 1v5a2 2 0 0 1-2 2H9a1 1 0 0 1-1-1z",
+                    "M8 2h2",
+                ]
+            );
+        }
+        MaskInvert => {
+            pen.rect(3.0, 3.0, 17.0, 17.0, 2.0);
+            pen.fill(&[(10.0, 3.0), (17.0, 3.0), (17.0, 17.0), (10.0, 17.0)]);
+        }
+        Eye => {
+            // Lucide `eye`; Red Eye fills the pupil
+            lucide!(pen, ["M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"]);
+            pen.circle(10.0, 10.0, 2.5);
+        }
+        EyeOff => {
+            // Lucide `eye-off`
+            lucide!(
+                pen,
+                [
+                    "M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49",
+                    "M14.084 14.158a3 3 0 0 1-4.242-4.242",
+                    "M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143",
+                    "m2 2 20 20",
+                ]
+            );
+        }
+        Trash => {
+            pen.line(&[(3.0, 5.5), (17.0, 5.5)]);
+            pen.line(&[(8.0, 5.5), (8.0, 3.0), (12.0, 3.0), (12.0, 5.5)]);
+            pen.closed(&[(5.0, 5.5), (15.0, 5.5), (14.0, 17.0), (6.0, 17.0)]);
+        }
+        Plus => {
+            pen.line(&[(10.0, 4.0), (10.0, 16.0)]);
+            pen.line(&[(4.0, 10.0), (16.0, 10.0)]);
+        }
+        Minus => {
+            pen.line(&[(4.0, 10.0), (16.0, 10.0)]);
+        }
+        More => {
+            for x in [5.0, 10.0, 15.0] {
+                pen.dot(x, 10.0, 1.3);
+            }
+        }
+        Search => {
+            pen.circle(8.5, 8.5, 5.0);
+            pen.line(&[(12.2, 12.2), (16.5, 16.5)]);
+        }
+        Link => {
+            // Lucide `link-2`
+            lucide!(pen, ["M9 17H7A5 5 0 0 1 7 7h2", "M15 7h2a5 5 0 1 1 0 10h-2", "M8 12h8"]);
+        }
+        Clock => {
+            pen.circle(10.0, 10.0, 7.0);
+            pen.line(&[(10.0, 5.5), (10.0, 10.0), (13.5, 11.5)]);
+        }
+        Photos => {
+            pen.rect(2.5, 4.0, 17.5, 16.0, 1.5);
+            pen.line(&[(2.5, 13.5), (7.0, 9.5), (11.0, 13.0), (13.5, 11.0), (17.5, 14.5)]);
+            pen.dot(13.5, 7.5, 1.3);
+        }
+        Album => {
+            pen.rect(3.0, 5.0, 15.0, 17.0, 1.0);
+            pen.line(&[(6.0, 2.5), (17.5, 2.5), (17.5, 14.0)]);
+        }
+        SmartAlbum => {
+            pen.rect(3.0, 5.0, 15.0, 17.0, 1.0);
+            pen.line(&[(6.0, 2.5), (17.5, 2.5), (17.5, 14.0)]);
+            // a small funnel: the album is a saved filter
+            pen.closed(&[(5.5, 8.5), (12.5, 8.5), (10.0, 11.5), (10.0, 14.5), (8.0, 13.5), (8.0, 11.5)]);
+        }
+        Bandage => {
+            // A band-aid tilted at 45°
+            pen.line(&[(4.0, 12.0), (12.0, 4.0)]);
+            pen.arc(14.0, 6.0, 2.83, 225.0, 405.0);
+            pen.line(&[(16.0, 8.0), (8.0, 16.0)]);
+            pen.arc(6.0, 14.0, 2.83, 45.0, 225.0);
+            // Center pad lines
+            pen.line(&[(7.0, 9.0), (11.0, 13.0)]);
+            pen.line(&[(9.0, 7.0), (13.0, 11.0)]);
+            // Center pad dots
+            pen.dot(10.0, 10.0, 0.7);
+        }
+        Stamp => {
+            // Top knob
+            pen.circle(10.0, 4.5, 2.2);
+            // Shaft / neck
+            pen.line(&[(9.2, 6.7), (9.2, 9.5), (5.5, 13.5)]);
+            pen.line(&[(10.8, 6.7), (10.8, 9.5), (14.5, 13.5)]);
+            // Base plate
+            pen.closed(&[(4.5, 13.5), (15.5, 13.5), (15.5, 15.5), (4.5, 15.5)]);
+            // Ink cushion line
+            pen.line(&[(3.0, 17.5), (17.0, 17.5)]);
+        }
+        Sparkle => {
+            pen.closed(&[(10.0, 2.5), (11.5, 8.5), (17.5, 10.0), (11.5, 11.5), (10.0, 17.5), (8.5, 11.5), (2.5, 10.0), (8.5, 8.5)]);
+            pen.closed(&[(15.5, 3.0), (16.0, 4.5), (17.5, 5.0), (16.0, 5.5), (15.5, 7.0), (15.0, 5.5), (13.5, 5.0), (15.0, 4.5)]);
+        }
+        Cloud => {
+            // Lucide `cloud`
+            lucide!(pen, ["M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"]);
+        }
+        FlagPick => {
+            // Lucide `flag`
+            lucide!(pen, ["M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z", "M4 22v-7"]);
+        }
+        Stack => {
+            pen.rect(2.5, 7.0, 13.5, 17.5, 1.0);
+            pen.line(&[(5.0, 4.5), (16.0, 4.5), (16.0, 14.5)]);
+            pen.line(&[(7.5, 2.0), (18.5, 2.0), (18.5, 11.5)]);
+        }
+        RotateRight => {
+            // Lucide `rotate-cw`
+            lucide!(pen, ["M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8", "M21 3v5h-5"]);
+        }
+        Info => {
+            pen.circle(10.0, 10.0, 7.5);
+            pen.line(&[(10.0, 9.0), (10.0, 14.0)]);
+            pen.dot(10.0, 6.3, 0.9);
+        }
+        Target => target(p, rect.center(), color),
+        Drive => {
+            pen.rect(2.5, 6.0, 17.5, 14.5, 1.5);
+            pen.dot(14.2, 11.8, 1.2);
+            pen.line(&[(5.5, 11.8), (9.5, 11.8)]);
+        }
+        Card => {
+            pen.closed(&[(4.5, 2.5), (12.0, 2.5), (15.5, 6.0), (15.5, 17.5), (4.5, 17.5)]);
+            pen.line(&[(7.3, 5.5), (7.3, 8.0)]);
+            pen.line(&[(10.2, 5.5), (10.2, 8.0)]);
+        }
+        Warning => {
+            pen.closed(&[(10.0, 3.0), (18.0, 17.0), (2.0, 17.0)]);
+            pen.line(&[(10.0, 8.0), (10.0, 12.0)]);
+            pen.dot(10.0, 14.3, 1.0);
         }
     }
 }

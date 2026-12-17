@@ -1,4 +1,4 @@
-//! Draws every picture of stage 1 into `mockups/out/` and prints the density table.
+//! Draws every picture of the mockups into `mockups/out/` and prints the density table.
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use ui_kit_mockups::develop::{self, Model};
 use ui_kit_mockups::kit::Log;
 use ui_kit_mockups::style::{self, Style};
-use ui_kit_mockups::{handles, parts, render};
+use ui_kit_mockups::{full, handles, parts, render};
 
 fn develop_panel(s: &Style, scale: f32) -> (egui::ColorImage, Log) {
     let mut model = Model::default();
@@ -89,6 +89,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         if let Some((_, thumb)) = f.variations.get(f.pick) {
             let (image, _) = develop_panel(&style::with_handle(base, *thumb), 1.0);
             render::save(&more.join(format!("panel-{}.png", f.file)), &image)?;
+        }
+    }
+
+    let full = out.join("full");
+    std::fs::create_dir_all(&full)?;
+    render::save(&full.join("icon-target.png"), &full::icon_target())?;
+    for screen in full::ALL {
+        let size = screen.size();
+        println!("{}: {} x {}", screen.file, size[0], size[1]);
+        for (end, scale) in [("", 1.0), ("-2x", 2.0)] {
+            render::save(&full.join(format!("{}{end}.png", screen.file)), &screen.picture(size, scale).0)?;
         }
     }
 

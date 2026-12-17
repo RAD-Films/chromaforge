@@ -334,21 +334,7 @@ impl Sheet<'_> {
 }
 
 fn radio(k: &mut Kit<'_>, r: Rect, id: &str, st: State) {
-    let g = k.s.grid;
-    let ring = Rect::from_min_size(pos2(r.left(), r.center().y - g.tick / 2.0), vec2(g.tick, g.tick));
-    k.touch(ring, id, Sense::click());
-    let round = CornerRadius::same((g.tick / 2.0) as u8);
-    let f = *k.s.field.at(st);
-    let p = k.p();
-    p.add(paint::plate(p, ring, round, f.edge, f.edge));
-    p.add(paint::plate(p, ring.shrink(g.line), round, f.top, f.bottom));
-    if st == State::Selected {
-        p.add(paint::plate(p, ring.shrink(g.step - g.line), round, k.s.ink, k.s.ink));
-    }
-    let color = k.ink(st);
-    let room = r.with_min_x(ring.right() + g.pad);
-    let t = Text { color, ..k.body() };
-    k.text(room, Align::Min, r.center().y, t, "All photos");
+    k.radio(r.left(), r.center().y, id, "All photos", st == State::Selected, is(st));
 }
 
 /// A row of a list or tree: fold arrow, folder, name, count. `fold` holds the depth and whether it is
