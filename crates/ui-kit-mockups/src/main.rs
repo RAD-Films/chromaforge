@@ -65,13 +65,34 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         render::save(&round.join(format!("{}-2x.png", s.name)), &image)?;
     }
 
+    let more = out.join("handles2");
+    std::fs::create_dir_all(&more)?;
+    for f in &style::FAMILIES {
+        let sheet = handles::family(f);
+        for (end, scale) in [("", 1.0), ("-2x", 2.0)] {
+            let image = render::picture(&style::ROUND_2[0], sheet.size(), scale, |ui| sheet.show(ui, &mut Log::default()));
+            render::save(&more.join(format!("{}{end}.png", f.file)), &image)?;
+        }
+        let colour = if f.file == "window" { egui::Color32::from_rgb(0xbb, 0x66, 0x00) } else { handles::PLAIN_TRACK };
+        let size = handles::closeup_size(&sheet);
+        let image = render::picture(&style::ROUND_2[0], size, handles::CLOSE, |ui| handles::closeup(ui, &sheet, colour, &mut Log::default()));
+        render::save(&more.join(format!("{}-closeup.png", f.file)), &image)?;
+        if let Some((_, thumb)) = f.variations.get(f.pick) {
+            let (image, _) = develop_panel(&style::with_handle(style::ROUND_2[0], *thumb), 1.0);
+            render::save(&more.join(format!("panel-{}.png", f.file)), &image)?;
+        }
+    }
+
     let out = out.join("handles");
+    let sheet = handles::first();
     std::fs::create_dir_all(&out)?;
     for (name, scale) in [("handles.png", 1.0), ("handles-2x.png", 2.0)] {
-        let image = render::picture(&style::C, handles::sheet_size(), scale, |ui| handles::sheet(ui, &mut Log::default()));
+        let image = render::picture(&style::C, sheet.size(), scale, |ui| sheet.show(ui, &mut Log::default()));
         render::save(&out.join(name), &image)?;
     }
-    let image = render::picture(&style::C, handles::closeup_size(), handles::CLOSE, |ui| handles::closeup(ui, &mut Log::default()));
+    let image = render::picture(&style::C, handles::closeup_size(&sheet), handles::CLOSE, |ui| {
+        handles::closeup(ui, &sheet, handles::PLAIN_TRACK, &mut Log::default());
+    });
     render::save(&out.join("handles-closeup.png"), &image)?;
     for (i, (_, thumb)) in style::HANDLES.iter().enumerate() {
         let (image, _) = develop_panel(&style::with_handle(style::C, *thumb), 1.0);

@@ -263,6 +263,7 @@ pub fn thumb(p: &Painter, s: &Style, x: f32, y: f32, grip: Grip) {
             let w = if matches!(grip.state, State::Hover | State::Pressed) { wide } else { w };
             p.add(face(p, place(w, h), CornerRadius::same(1), f));
         }
+        Thumb::More { kind, w, h } => crate::grips::draw(p, s, kind, place(w, h), f, grip),
         Thumb::Wedges { w, h } => {
             let r = place(w, h);
             let mid = r.center();

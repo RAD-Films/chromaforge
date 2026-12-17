@@ -121,6 +121,12 @@ pub enum Thumb {
         w: f32,
         h: f32,
     },
+    /// One of the variations.
+    More {
+        kind: Kind,
+        w: f32,
+        h: f32,
+    },
     /// A four-sided pyramid seen from above. Its upper and lower points mark the value.
     Pyramid {
         w: f32,
@@ -128,16 +134,94 @@ pub enum Thumb {
     },
 }
 
+/// The variations of the fader cap, the camera wheel and the colour window, drawn in `grips.rs`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    /// A dark cap whose centre line turns white once the value has moved.
+    DarkCap,
+    /// Light on the left, dark on the right: the ridge between them is the value.
+    RidgeCap,
+    /// Light ends joined by a thin stem, so the track shows through the waist.
+    BeamCap,
+    /// A light cap with a broad stripe, in the track's colour on coloured tracks.
+    StripeCap,
+    /// Three broad ribs, the middle one light.
+    BoldWheel,
+    /// A narrow wheel standing upright, ribs across, with a line at the value.
+    UprightWheel,
+    /// No ribs: a smooth drum, lightest at the value.
+    Drum,
+    /// The wheel sits under the track and a pointer rises from it.
+    HalfWheel,
+    /// A narrow, tall pane in a thin frame.
+    SlimWindow,
+    /// The whole cap takes the track's colour.
+    ColourCap,
+    /// A chip of colour above the track on a thin stem.
+    ColourFlag,
+    /// A dark frame, closed at the default, open on the colour once the value has moved.
+    Shutter,
+}
+
+/// One handle and its variations.
+pub struct Family {
+    pub file: &'static str,
+    pub original: (&'static str, Thumb),
+    pub variations: [(&'static str, Thumb); 4],
+    /// The best of the four.
+    pub pick: usize,
+}
+
+const fn more(kind: Kind, w: f32, h: f32) -> Thumb {
+    Thumb::More { kind, w, h }
+}
+
+pub const FAMILIES: [Family; 3] = [
+    Family {
+        file: "fader",
+        original: ("Fader cap", C.thumb),
+        variations: [
+            ("F1  Dark cap", more(Kind::DarkCap, 9.0, 16.0)),
+            ("F2  Ridge cap", more(Kind::RidgeCap, 9.0, 16.0)),
+            ("F3  Beam cap", more(Kind::BeamCap, 11.0, 16.0)),
+            ("F4  Stripe cap", more(Kind::StripeCap, 11.0, 14.0)),
+        ],
+        pick: 0,
+    },
+    Family {
+        file: "wheel",
+        original: ("Camera wheel", HANDLES[3].1),
+        variations: [
+            ("W1  Bold wheel", more(Kind::BoldWheel, 13.0, 12.0)),
+            ("W2  Upright wheel", more(Kind::UprightWheel, 9.0, 16.0)),
+            ("W3  Smooth drum", more(Kind::Drum, 11.0, 12.0)),
+            ("W4  Half wheel", more(Kind::HalfWheel, 13.0, 16.0)),
+        ],
+        pick: 2,
+    },
+    Family {
+        file: "window",
+        original: ("Colour window", HANDLES[0].1),
+        variations: [
+            ("C1  Slim window", more(Kind::SlimWindow, 9.0, 16.0)),
+            ("C2  Colour cap", more(Kind::ColourCap, 9.0, 14.0)),
+            ("C3  Colour flag", more(Kind::ColourFlag, 11.0, 16.0)),
+            ("C4  Shutter", more(Kind::Shutter, 11.0, 14.0)),
+        ],
+        pick: 1,
+    },
+];
+
 impl Thumb {
     /// The room it takes at rest.
     pub fn size(self) -> [f32; 2] {
         match self {
             Thumb::Round { size } => [size, size],
             Thumb::Cap { w, h } | Thumb::Window { w, h } | Thumb::Blade { w, h, .. } => [w, h],
-            Thumb::Wedges { w, h } | Thumb::Wheel { w, h } | Thumb::Pyramid { w, h } => [w, h],
+            Thumb::Wedges { w, h } | Thumb::Wheel { w, h } | Thumb::Pyramid { w, h } | Thumb::More { w, h, .. } => [w, h],
         }
     }
-    /// The five new handles rest darker at their default and turn light once the value has moved.
+    /// The new handles rest darker at their default and turn light once the value has moved.
     pub fn rests(self) -> bool {
         !matches!(self, Thumb::Round { .. } | Thumb::Cap { .. })
     }

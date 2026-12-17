@@ -4,7 +4,7 @@ use egui::{Pos2, Rect, vec2};
 use egui_kittest::Harness;
 use ui_kit_mockups::develop::{self, Model};
 use ui_kit_mockups::kit::{self, Log};
-use ui_kit_mockups::style::{self, Style, Thumb};
+use ui_kit_mockups::style::{self, State, Style, Thumb};
 use ui_kit_mockups::{handles, parts, render};
 
 fn styles() -> Vec<Style> {
@@ -225,14 +225,42 @@ fn a_new_handle_is_quieter_at_its_default() {
 
 #[test]
 fn the_handle_sheets_cut_off_no_text() {
-    for closeup in [false, true] {
-        let mut log = Log::default();
-        let size = if closeup { handles::closeup_size() } else { handles::sheet_size() };
-        render::picture(&style::C, size, if closeup { handles::CLOSE } else { 1.0 }, |ui| {
-            log = Log::default();
-            if closeup { handles::closeup(ui, &mut log) } else { handles::sheet(ui, &mut log) }
-        });
-        assert!(!log.inks.is_empty() && log.inks.iter().all(|i| !i.elided));
+    for sheet in std::iter::once(handles::first()).chain(style::FAMILIES.iter().map(handles::family)) {
+        for closeup in [false, true] {
+            let mut log = Log::default();
+            let size = if closeup { handles::closeup_size(&sheet) } else { sheet.size() };
+            render::picture(&style::C, size, if closeup { handles::CLOSE } else { 1.0 }, |ui| {
+                log = Log::default();
+                if closeup { handles::closeup(ui, &sheet, handles::PLAIN_TRACK, &mut log) } else { sheet.show(ui, &mut log) }
+            });
+            assert!(!log.inks.is_empty() && log.inks.iter().all(|i| !i.elided));
+        }
+    }
+}
+
+#[test]
+fn every_variation_fits_stands_apart_and_rests() {
+    let look = style::ROUND_2[0];
+    let light = |v: &[egui::Color32]| v.iter().map(|c| u32::from(c.r()) + u32::from(c.g()) + u32::from(c.b())).sum::<u32>();
+    let mut seen: Vec<Vec<egui::Color32>> = Vec::new();
+    for (name, thumb) in style::FAMILIES.iter().flat_map(|f| f.variations) {
+        let [w, h] = thumb.size();
+        assert!(h + 1.0 + 3.0 <= look.grid.slider_row && w <= look.grid.gutter + 1.0, "{name}");
+        let s = style::with_handle(look, thumb);
+        let (rest, moved) = (close(&s, 0.0), close(&s, 1.0));
+        assert!(light(&rest) < light(&moved), "{name} looks the same at its default");
+        assert!(!seen.contains(&moved), "{name}");
+        // hover and drag each show on the handle
+        let shown = |state| {
+            let mut model = Model::default();
+            let image = render::picture(&s, develop::SIZE, 1.0, |ui| develop::show(ui, &s, &mut model, &[("green", state)], &mut Log::default()));
+            let track = row(&drawn(&s), "Green").1;
+            let (x, y) = ((track.left() + track.width() * 0.4) as usize, track.center().y as usize);
+            light(&(y - 8..y + 8).flat_map(|y| image.pixels[y * image.size[0] + x - 6..y * image.size[0] + x + 7].to_vec()).collect::<Vec<_>>())
+        };
+        let [normal, hover, drag] = [State::Normal, State::Hover, State::Pressed].map(shown);
+        assert!(normal < hover && hover < drag, "{name}: {normal} {hover} {drag}");
+        seen.push(moved);
     }
 }
 
