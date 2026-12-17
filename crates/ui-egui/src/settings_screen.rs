@@ -81,7 +81,7 @@ const SECTIONS: &[Section] = &[
         label: "Interface",
         icon: Icon::Palette,
         tabs: &["interface"],
-        words: "layout classic modern appearance mode dark light font size sliders slider text pill filmstrip grid badges ratings flags wheel scroll info overlay loupe",
+        words: "layout classic modern compact dense advanced simple appearance mode dark light font size sliders slider text pill filmstrip grid badges ratings flags wheel scroll info overlay loupe",
     },
     Section { key: "slideshow", label: "Slideshow", icon: Icon::Slideshow, tabs: &["slideshow"], words: "slide duration fade playback export" },
     Section { key: "faces", label: "Faces", icon: Icon::FaceBox, tabs: &["faces"], words: "faces people recognition" },
