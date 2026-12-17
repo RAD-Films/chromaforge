@@ -26,9 +26,20 @@ fn label_index(l: lcc_catalog::ColorLabel) -> Option<usize> {
     lcc_catalog::ColorLabel::ALL.iter().position(|c| *c == l)
 }
 
-/// The cell's own height for a strip of `height`, and its width: what `film_cell_width` is for Classic.
-pub(crate) fn cell_pitch(height: f32, names: bool) -> f32 {
-    Size::of(height, names).pitch()
+/// Tests turn the old Compact strip back on to time the two against each other.
+#[cfg(test)]
+pub(crate) static OLD_STRIP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Is the old Compact strip asked for? Only a test can ask.
+pub(crate) fn old_strip() -> bool {
+    #[cfg(test)]
+    {
+        OLD_STRIP.load(std::sync::atomic::Ordering::Relaxed)
+    }
+    #[cfg(not(test))]
+    {
+        false
+    }
 }
 
 pub(crate) fn strip(app: &mut LccApp, ui: &mut egui::Ui, r: Rect) {
@@ -289,6 +300,11 @@ fn one(app: &mut LccApp, ui: &mut egui::Ui, d: &Draw<'_>, id: lcc_catalog::Photo
     register(ui.ctx(), format!("filmmarks:{}", id.0), cr.with_min_y(cr.bottom() - crate::look::film::MARKS));
     let placed = d.film_cell(cr, &data, size, state, selected, is_active, photo, &picture);
     let picture_rect = photo;
+    for (kind, at) in [("crop", placed.crop), ("video", placed.video), ("copy", placed.copy)] {
+        if let Some(at) = at {
+            register(ui.ctx(), format!("film{kind}:{}", id.0), at);
+        }
+    }
 
     if let Some(lines) = away
         && let Some(at) = placed.away

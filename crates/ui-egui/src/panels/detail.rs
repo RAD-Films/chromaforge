@@ -6776,7 +6776,7 @@ pub(crate) fn filmstrip(app: &mut LccApp, ui: &mut egui::Ui, r: Rect) {
 
 fn filmstrip_strip(app: &mut LccApp, ui: &mut egui::Ui, r: Rect) {
     // the new look draws its own strip (`panels/film.rs`)
-    if crate::look::dense(ui).is_some() {
+    if crate::look::dense(ui).is_some() && !super::film::old_strip() {
         return super::film::strip(app, ui, r);
     }
     let t = Tokens::get(ui.ctx());

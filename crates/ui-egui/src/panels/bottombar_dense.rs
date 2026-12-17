@@ -96,7 +96,7 @@ pub(crate) fn show(app: &mut LccApp, ui: &mut Ui, s: &'static Style) {
 
         // ---- the right end, from the edge in
         let mut right = right_x;
-        let mut place = |w: f32, right: &mut f32| {
+        let place = |w: f32, right: &mut f32| {
             *right -= w;
             at(*right, w)
         };
@@ -275,7 +275,7 @@ pub(crate) fn show(app: &mut LccApp, ui: &mut Ui, s: &'static Style) {
         let active = app.session.active().and_then(|id| app.session.catalog.photo(id).map(|p| (p.rating, p.flag, p.label)));
         let (rating, flag, label) = active.unwrap_or((0, Flag::None, None));
         let library = app.ui.module == crate::module::ModuleId::Library;
-        let labels = library_grid(app);
+        let labels = library;
         let has_clip = app.session.clipboard.is_some();
         let copy_text = crate::i18n::tr(if has_clip { "Paste Edit Settings" } else { "Copy Edit Settings" });
         let stars_w = d.stars_w();

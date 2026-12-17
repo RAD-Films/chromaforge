@@ -277,7 +277,7 @@ pub fn show(app: &mut LccApp, ui: &mut egui::Ui) {
             let ch = dense.map_or(30.0, |s| s.grid.control_h);
             let step = dense.map_or(8.0, |s| s.grid.step);
             let mut x = full.right() - if dense.is_some() { ch / 2.0 } else { 18.0 };
-            let (module_x, right_x) = if dense.is_some() { (x - ch - step, x) } else { (x, x - 38.0) };
+            let (module_x, right_x) = if dense.is_some() { (x, x - ch - step) } else { (x, x - 38.0) };
             let r = Rect::from_center_size(pos2(module_x, full.center().y), vec2(30.0, 30.0));
             let mut top = ui.new_child(egui::UiBuilder::new().max_rect(r).layout(egui::Layout::left_to_right(egui::Align::Center)));
             if icon_button(&mut top, "moduleBar", Icon::SidebarTop, vec2(30.0, 30.0), app.ui.module_bar, true, crate::i18n::tr("Show/hide top panel"))
@@ -285,7 +285,7 @@ pub fn show(app: &mut LccApp, ui: &mut egui::Ui) {
             {
                 let _ = app.run("panel.top", json!({}));
             }
-            x = if dense.is_some() { module_x - ch / 2.0 - dense.map_or(0.0, |s| s.grid.gutter) } else { x - 38.0 };
+            x = if dense.is_some() { right_x - ch / 2.0 - dense.map_or(0.0, |s| s.grid.gutter) } else { x - 38.0 };
             // show/hide the right panel (it used to head the tool strip at the far right)
             let r = Rect::from_center_size(pos2(right_x, full.center().y), vec2(30.0, 30.0));
             let mut right = ui.new_child(egui::UiBuilder::new().max_rect(r).layout(egui::Layout::left_to_right(egui::Align::Center)));
