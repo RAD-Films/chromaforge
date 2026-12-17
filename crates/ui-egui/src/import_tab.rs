@@ -1249,6 +1249,7 @@ fn bar_dense(app: &mut LccApp, ui: &mut egui::Ui, s: &'static crate::look::Style
     let limit = go.left() - g.gutter;
     let resp = parts::go(ui, go, "importGo", &label, Is::when(n > 0));
     register(ui.ctx(), "button:importGo", go);
+    register(ui.ctx(), "importGo", go);
     if resp.on_hover_text(crate::i18n::tr_format!("Import {n} into {library}", n = n, library = library_name(app))).clicked() && n > 0 {
         match app.run("import.start", json!({})) {
             Ok(v) => {

@@ -546,13 +546,15 @@ fn the_import_bar_keeps_the_folder_name_whole_and_stays_inside_its_row() {
                 (w.starts_with("button:browse")
                     || w.starts_with("button:importTake-")
                     || w.starts_with("importCrumb:")
-                    || w.contains("importGo")
                     || w.contains("importDevelop"))
                     && r.width() > 0.0
             })
             .cloned()
             .collect();
-        assert!(items.iter().any(|(w, _)| w.contains("importGo")), "{size:?}: the Import button is on the bar");
+        // (the new look's Import key is in the bar under the photos)
+        let go = widget_rect(&h, "importGo").expect("the Import button");
+        let bottom = widget_rect(&h, "importBottomBar").expect("the bottom bar");
+        assert!(bottom.expand(0.5).contains_rect(go), "{size:?}: the Import button {go:?} is in the bottom bar {bottom:?}");
         for (w, r) in &items {
             assert!(bar.expand(0.5).contains_rect(*r), "{size:?}: {w} {r:?} stays inside the bar {bar:?}");
             if !w.starts_with("importCrumb:") {
