@@ -99,7 +99,7 @@ pub struct Tokens {
 }
 
 /// The largest corner radius (points) anything has in the Compact layout.
-pub const DENSE_RADIUS: f32 = 2.0;
+pub const DENSE_RADIUS: f32 = 3.0;
 
 impl Tokens {
     /// The corner radius of a shape Classic rounds by `classic` (a pill: half its height): the
@@ -647,6 +647,10 @@ pub fn set_compact(ctx: &egui::Context, on: bool) {
 /// corners ([`DENSE_RADIUS`] on controls, cards, menus and windows). Only called when Compact is
 /// on, so Classic's style is untouched.
 fn apply_compact(ctx: &egui::Context) {
+    // egui's own checkboxes, selectable labels, combo boxes, menus and fields take the look's faces
+    let look = crate::look::style_ctx(ctx);
+    let [key, key_hover, key_pressed] = crate::look::rows::widget_fills(&look.key);
+    let field = look.field.normal.top.lerp_to_gamma(look.field.normal.bottom, 0.5);
     for theme in [egui::Theme::Dark, egui::Theme::Light] {
         ctx.style_mut_of(theme, |s| {
             let v = &mut s.visuals;
@@ -656,6 +660,29 @@ fn apply_compact(ctx: &egui::Context) {
             {
                 state.corner_radius = CornerRadius::same(DENSE_RADIUS as u8);
             }
+            v.panel_fill = look.panel;
+            v.window_fill = look.window.bottom;
+            v.window_stroke = Stroke::new(look.grid.line, look.window.edge);
+            v.extreme_bg_color = field;
+            v.override_text_color = Some(look.ink);
+            v.selection.bg_fill = look.accent.gamma_multiply(0.6);
+            v.selection.stroke = Stroke::new(look.grid.line, look.focus);
+            for (state, fill, edge) in [
+                (&mut v.widgets.inactive, key, look.key.normal.edge),
+                (&mut v.widgets.hovered, key_hover, look.key.hover.edge),
+                (&mut v.widgets.active, key_pressed, look.key.pressed.edge),
+                (&mut v.widgets.open, key_hover, look.key.hover.edge),
+            ] {
+                state.bg_fill = fill;
+                state.weak_bg_fill = fill;
+                state.bg_stroke = Stroke::new(look.grid.line, edge);
+                state.fg_stroke.color = look.ink;
+            }
+            v.widgets.noninteractive.bg_fill = look.panel;
+            v.widgets.noninteractive.bg_stroke = Stroke::new(look.grid.line, look.rule);
+            s.text_styles.insert(egui::TextStyle::Body, FontId::proportional(look.text.body));
+            s.text_styles.insert(egui::TextStyle::Button, FontId::proportional(look.text.body));
+            s.animation_time = 0.0;
             s.spacing.item_spacing = egui::vec2(4.0, 2.0);
             s.spacing.button_padding = egui::vec2(6.0, 2.0);
             s.spacing.interact_size.y = 18.0;
@@ -668,9 +695,9 @@ fn apply_compact(ctx: &egui::Context) {
 }
 
 /// A panel slider row's height in the Compact layout.
-pub const COMPACT_SLIDER_ROW_H: f32 = 19.0;
+pub const COMPACT_SLIDER_ROW_H: f32 = 21.0;
 /// A panel section header's height in the Compact layout (Classic: 40).
-pub const COMPACT_SECTION_H: f32 = 26.0;
+pub const COMPACT_SECTION_H: f32 = 32.0;
 
 fn slider_layout_id() -> egui::Id {
     egui::Id::new("app-slider-layout")
