@@ -1448,6 +1448,30 @@ pub fn folding_section<R>(
         .data(|d| d.get_temp::<(bool, std::collections::BTreeMap<String, bool>)>(id))
         .and_then(|(_, m)| m.get(key).copied())
         .unwrap_or(default_open);
+    let title = title.into();
+    // the new look: the section bar of the panels, the body under it inset by one gutter
+    if let Some(s) = crate::look::dense(ui) {
+        let name = title.text().to_string();
+        let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), s.grid.header_h), Sense::hover());
+        let header_response = crate::look::parts::header(ui, rect, ("folding-section", key), &name, open, crate::look::PLAIN);
+        register(ui.ctx(), format!("section:{key}"), rect);
+        let mut returned = None;
+        let mut body_response = None;
+        if open {
+            let g = s.grid;
+            let framed = egui::Frame::new().inner_margin(egui::Margin::symmetric(g.margin as i8, g.step as i8)).show(ui, |ui| body(ui));
+            body_response = Some(framed.response);
+            returned = Some(framed.inner);
+        }
+        if header_response.clicked() {
+            ui.ctx().data_mut(|d| {
+                let (dirty, folds) = d.get_temp_mut_or_default::<(bool, std::collections::BTreeMap<String, bool>)>(id);
+                *dirty = true;
+                folds.insert(key.to_string(), !open);
+            });
+        }
+        return egui::CollapsingResponse { header_response, body_response, body_returned: returned, openness: if open { 1.0 } else { 0.0 } };
+    }
     let r = egui::CollapsingHeader::new(title).id_salt(("folding-section", key)).open(Some(open)).show(ui, body);
     if r.header_response.clicked() {
         ui.ctx().data_mut(|d| {

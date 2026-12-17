@@ -63,3 +63,18 @@ visuals (`theme::apply_compact`).
 Other themes: Midnight, Silver and Paper derive their faces from their tokens with the same rule (light from above:
 raised parts light on top with a shadow under, sunken parts dark on top with a light lip). Ask `style.dark` when a
 colour must differ.
+
+## Windows, tool windows and messages (package nui-dialogs)
+
+- **Dialog shell** (`dialog_look.rs`): `panels::dialogs::show` draws a header bar (15 pt title, close key `dialog:close`), a body inset
+  by one gutter, and at the foot keys of one size (`footer_key` high, as wide as the longest name, never under two number
+  boxes), the default one blue. `dialog_frame::card_frame` / `card_header` give every tool window (Edit In, Plug-in
+  Manager, Find Duplicates, quit prompts...) the same bar; keep calling them as before.
+- **Settings tree** (Create Preset, Copy / Paste / Sync Settings): `group_checklist` puts the tree in a sunken card
+  with Check All / Check None keys under it.
+- **Delete Photos**: with a trash and files on disk the foot has three keys of one size, and "Remove from Catalog" is the blue one.
+- **Menus**: `menubar::menu_look` sets rows one control tall; the photo menu (`grid::context_menu`) shows the keymap's shortcut in
+  its own column.
+- **Messages**: toasts and the Undo toast are drawn as notices; the Activity list has a head ("Activity", Stop all) and a Cancel key per job.
+- **Side panels** of Map, Book and Slideshow: `widgets::folding_section` draws the panels' section bar when the look is on.
+- Screenshots of every small dialog: `NUI_SHOTS=<folder> cargo test -p lcc-ui-egui --lib tests_nui_dialogs` (`NUI_SIZE=1366x768`, `NUI_CLASSIC=1`).
