@@ -134,41 +134,56 @@ impl Module for ExportModule {
         let line = if drag.hovered() || drag.dragged() { t.accent } else { t.divider };
         ui.painter().vline(col_rect.left(), col_rect.y_range(), Stroke::new(1.0, line));
         register(ui.ctx(), "panel:export:settings", col_rect);
-        let body = Rect::from_min_max(col_rect.min, pos2(col_rect.right(), col_rect.bottom() - FOOTER_H));
+        let dense = crate::look::dense(ui);
+        let foot_h = dense.map_or(FOOTER_H, |s| s.grid.footer_h);
+        let body = Rect::from_min_max(col_rect.min, pos2(col_rect.right(), col_rect.bottom() - foot_h));
         let foot = Rect::from_min_max(pos2(col_rect.left(), body.bottom()), col_rect.max);
-        let mut col = ui.new_child(egui::UiBuilder::new().max_rect(body.shrink2(vec2(10.0, 8.0))).id_salt("export-module-settings"));
-        egui::ScrollArea::both().id_salt("export-module-scroll").auto_shrink([false, false]).show(&mut col, |ui| {
-            let label_w = (ui.available_width() * 0.4).clamp(110.0, 180.0);
-            crate::dialog_frame::form(ui, label_w, |ui| {
-                let f = crate::panels::dialogs::ExportForm {
-                    opts: &mut form.opts,
-                    full_size: &mut form.full_size,
-                    resize: &mut form.resize,
-                    preset_name: &mut form.preset_name,
-                    limit_kb: &mut form.limit_kb,
-                    dir: &mut form.dir,
-                };
-                crate::panels::dialogs::export_settings(app, ui, f, true);
+        {
+            let mut col = ui.new_child(egui::UiBuilder::new().max_rect(body.shrink2(vec2(10.0, 8.0))).id_salt("export-module-settings"));
+            egui::ScrollArea::both().id_salt("export-module-scroll").auto_shrink([false, false]).show(&mut col, |ui| {
+                let label_w = (ui.available_width() * 0.4).clamp(110.0, 180.0);
+                crate::dialog_frame::form(ui, label_w, |ui| {
+                    let f = crate::panels::dialogs::ExportForm {
+                        opts: &mut form.opts,
+                        full_size: &mut form.full_size,
+                        resize: &mut form.resize,
+                        preset_name: &mut form.preset_name,
+                        limit_kb: &mut form.limit_kb,
+                        dir: &mut form.dir,
+                    };
+                    crate::panels::dialogs::export_settings(app, ui, f, true);
+                });
             });
-        });
+        }
 
         // footer: what is exported, and the button
-        ui.painter().hline(foot.x_range(), foot.top(), Stroke::new(1.0, t.divider));
         let n = ids.len();
+        let busy = app.export.is_some();
+        let label = crate::i18n::tr_format!("Export {n} Photo{}", if n == 1 { "" } else { "s" }, n = n);
+        let start = if dense.is_some() {
+            let mut strip = crate::module_form::Strip::new(ui, foot);
+            let key = crate::module_form::BarKey { id: "button:export:start".into(), mark: crate::look::Mark::Text(&label), tip: "", on: false };
+            let clicked = strip.key(ui, false, &key, None, n > 0 && !busy).clicked();
+            if busy {
+                strip.text(ui, false, crate::i18n::tr("Exporting…"), true);
+            }
+            clicked
+        } else {
+        ui.painter().hline(foot.x_range(), foot.top(), Stroke::new(1.0, t.divider));
         let mut foot_ui = ui.new_child(
             egui::UiBuilder::new()
                 .max_rect(foot.shrink2(vec2(10.0, 8.0)))
                 .layout(egui::Layout::right_to_left(egui::Align::Center))
                 .id_salt("export-module-foot"),
         );
-        let busy = app.export.is_some();
-        let label = crate::i18n::tr_format!("Export {n} Photo{}", if n == 1 { "" } else { "s" }, n = n);
-        let b = foot_ui.add_enabled(n > 0 && !busy, egui::Button::new(label).min_size(vec2(140.0, 28.0)));
+        let b = foot_ui.add_enabled(n > 0 && !busy, egui::Button::new(label.clone()).min_size(vec2(140.0, 28.0)));
         register(ui.ctx(), "button:export:start", b.rect);
         if busy {
             foot_ui.label(egui::RichText::new(crate::i18n::tr("Exporting…")).color(t.text_dim));
         }
-        if b.clicked() {
+        b.clicked()
+        };
+        if start {
             match crate::panels::dialogs::start_export(app, &form.opts, form.full_size, &form.resize, form.limit_kb, &form.dir, &form.preset_name) {
                 Ok(_) => form.preset_name.clear(),
                 Err(e) => app.ui.status = e,
