@@ -877,6 +877,38 @@ pub fn bar_keys(ui: &mut Ui, rect: Rect, items: &[BarKey<'_>], enabled: bool) ->
     clicked
 }
 
+/// A thin slider inside a bar, `width` wide at the next free spot of the run (from the left or the right). `id` is registered
+/// on the track. Returns the track's response, marked changed when the value was.
+pub fn bar_slider(strip: &mut Strip, ui: &mut Ui, from_left: bool, id: &str, value: &mut f32, range: RangeInclusive<f32>, width: f32) -> Response {
+    let s = strip.s;
+    let rect = strip.take(from_left, width);
+    let (lo, hi) = (*range.start(), *range.end());
+    let mut changed = false;
+    let mut resp = ui.interact(rect, egui::Id::new(("mf-bar-slider", id)), Sense::click_and_drag());
+    if (resp.dragged() || resp.clicked() || resp.is_pointer_button_down_on())
+        && let Some(p) = resp.interact_pointer_pos()
+    {
+        let t = ((p.x - rect.left()) / rect.width().max(1.0)).clamp(0.0, 1.0);
+        let v = lo + (hi - lo) * t;
+        if (v - *value).abs() > f32::EPSILON {
+            *value = v;
+            changed = true;
+        }
+    }
+    let at = if hi > lo { ((*value - lo) / (hi - lo)).clamp(0.0, 1.0) } else { 0.0 };
+    let y = rect.center().y;
+    let track = Rect::from_min_size(pos2(rect.left(), y - s.grid.track_h / 2.0), vec2(rect.width(), s.grid.track_h));
+    let [_, middle, _] = s.track;
+    let state = if resp.dragged() { State::Pressed } else if resp.hovered() { State::Hover } else { State::Normal };
+    look::paint::track(ui.painter(), s, track, &[middle, middle], None, at, true);
+    look::paint::thumb(ui.painter(), s, track.left() + track.width() * at, y, look::paint::Grip { state, moved: false });
+    register(ui.ctx(), id.to_owned(), rect);
+    if changed {
+        resp.mark_changed();
+    }
+    resp
+}
+
 /// The mark of a plain left or right arrow key.
 pub fn arrow(left: bool) -> Mark<'static> {
     Mark::Icon(if left { Icon::ChevronLeft } else { Icon::ChevronRight }, "")
