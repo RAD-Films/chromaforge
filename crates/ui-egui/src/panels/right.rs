@@ -740,7 +740,7 @@ pub(crate) const REMOVE_MODES: [(Icon, &str, &str, &str); 5] = [
         Icon::Cloud,
         "Generative",
         "generate",
-        "Replaces the painted area using an online image service, with your own account. Nothing is sent until you click Generate.",
+        "Replaces the painted area using an online image service, with your own account. Your picture is sent when you click Generate.",
     ),
     (
         Icon::Bandage,

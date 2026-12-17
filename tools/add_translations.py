@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Add translations for new UI strings to crates/ui-egui/locales/fork/ (the fork's overlay, merged over upstream's).
 
-Usage: python tools/add_translations.py tools/translations/<batch>.json
+Usage: python tools/add_translations.py [--replace] tools/translations/<batch>.json  (--replace overwrites keys the fork already has)
 
 A batch is {"messages": {english: {lang: text}}, "formats": {english: {lang: text}}}; `formats` holds the
 strings with {placeholders} that go through `tr_format!` (files `<lang>-formats.json`). Every language the app
@@ -28,7 +28,7 @@ def save(path, data):
         f.write(text)
 
 
-def main(batch_path):
+def main(batch_path, replace=False):
     with open(batch_path, encoding="utf-8") as f:
         batch = json.load(f)
     problems = []
@@ -52,7 +52,7 @@ def main(batch_path):
             path = os.path.join(DIR, f"{lang}{suffix}.json")
             data = load(path)
             for english, by_lang in batch.get(kind, {}).items():
-                if english not in data:
+                if replace or english not in data:
                     data[english] = by_lang[lang]
                     added += 1
             save(path, data)
@@ -60,4 +60,5 @@ def main(batch_path):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1])
+    args = [a for a in sys.argv[1:] if a != "--replace"]
+    main(args[0], "--replace" in sys.argv)
