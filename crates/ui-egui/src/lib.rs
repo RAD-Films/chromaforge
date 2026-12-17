@@ -85,6 +85,7 @@ pub mod lightroom_destination;
 pub mod lightroom_import;
 pub mod links;
 pub mod look;
+pub mod module_form;
 pub mod loupe_timing;
 pub mod lrc_menus;
 pub mod machine_test;
@@ -244,6 +245,8 @@ mod tests_develop_panels;
 mod tests_dialog_fit;
 #[cfg(test)]
 mod tests_nui_dialogs;
+#[cfg(test)]
+mod tests_nui_modules;
 #[cfg(test)]
 mod tests_dialog_frame;
 #[cfg(test)]

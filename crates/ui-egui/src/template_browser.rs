@@ -55,13 +55,29 @@ pub struct Cmds {
     pub delete_folder: &'static str,
 }
 
+/// A group's name over its templates: the quiet caption of the old look, the list caption of the new one.
+fn caption(ui: &mut egui::Ui, text: &str) {
+    if crate::module_form::dense(ui).is_some() {
+        crate::module_form::caption(ui, text);
+    } else {
+        ui.label(dim(ui, text));
+    }
+}
+
 fn dim(ui: &egui::Ui, text: &str) -> RichText {
     RichText::new(crate::i18n::tr(text)).small().color(ui.visuals().weak_text_color())
 }
 
 fn row_ui(ui: &mut egui::Ui, ids: &Ids, r: &Row, current: Option<&str>, listed: &[String], out: &mut Vec<Action>) {
-    let resp = ui.selectable_label(current == Some(r.name.as_str()), r.shown.as_str());
-    register(ui.ctx(), format!("{}{}", ids.template, r.name), resp.rect);
+    let selected = current == Some(r.name.as_str());
+    let resp = if crate::module_form::dense(ui).is_some() {
+        // the new look: a list row across the panel
+        crate::module_form::list_row(ui, &format!("{}{}", ids.template, r.name), &r.shown, "", selected)
+    } else {
+        let resp = ui.selectable_label(selected, r.shown.as_str());
+        register(ui.ctx(), format!("{}{}", ids.template, r.name), resp.rect);
+        resp
+    };
     if resp.clicked() {
         out.push(Action::Apply(r.name.clone()));
     }
@@ -98,21 +114,46 @@ fn user_rows<'a>(rows: &'a [Row], folder: Option<&'a str>) -> impl Iterator<Item
 pub fn show(ui: &mut egui::Ui, ids: &Ids, rows: &[Row], listed: &[String], current: Option<&str>) -> Vec<Action> {
     let mut out = Vec::new();
     if rows.iter().any(|r| r.builtin) {
-        ui.label(dim(ui, "Built-in"));
+        caption(ui, "Built-in");
         for r in rows.iter().filter(|r| r.builtin) {
             row_ui(ui, ids, r, current, listed, &mut out);
         }
         ui.add_space(6.0);
     }
     if user_rows(rows, None).next().is_some() || !listed.is_empty() {
-        ui.label(dim(ui, DEFAULT_FOLDER));
+        caption(ui, DEFAULT_FOLDER);
         for r in user_rows(rows, None) {
             row_ui(ui, ids, r, current, listed, &mut out);
         }
     }
     for f in listed {
         let n = user_rows(rows, Some(f.as_str())).count();
-        let header = egui::CollapsingHeader::new(format!("{f} ({n})")).id_salt((ids.salt, f)).default_open(true).show(ui, |ui| {
+        if crate::module_form::dense(ui).is_some() {
+            // the new look: the folder is a row that folds, its templates stand under it
+            let key = egui::Id::new((ids.salt, f, "open"));
+            let open = ui.data(|d| d.get_temp::<bool>(key)).unwrap_or(true);
+            let header = crate::module_form::list_row_full(ui, &format!("{}{}", ids.folder, f), &format!("{f} ({n})"), "", false, 0, Some(open));
+            if header.clicked() {
+                ui.data_mut(|d| d.insert_temp(key, !open));
+            }
+            header.context_menu(|ui| {
+                if ui.button(crate::i18n::tr("Rename Folder…")).clicked() {
+                    out.push(Action::RenameFolder(f.clone()));
+                    ui.close();
+                }
+                if ui.button(crate::i18n::tr("Delete Folder")).clicked() {
+                    out.push(Action::DeleteFolder(f.clone()));
+                    ui.close();
+                }
+            });
+            if open {
+                for r in user_rows(rows, Some(f.as_str())) {
+                    row_ui(ui, ids, r, current, listed, &mut out);
+                }
+            }
+            continue;
+        }
+        let header =egui::CollapsingHeader::new(format!("{f} ({n})")).id_salt((ids.salt, f)).default_open(true).show(ui, |ui| {
             for r in user_rows(rows, Some(f.as_str())) {
                 row_ui(ui, ids, r, current, listed, &mut out);
             }
@@ -128,6 +169,14 @@ pub fn show(ui: &mut egui::Ui, ids: &Ids, rows: &[Row], listed: &[String], curre
                 ui.close();
             }
         });
+    }
+    if crate::module_form::dense(ui).is_some() {
+        ui.add_space(ui.spacing().item_spacing.y.max(4.0));
+        let keys = [crate::module_form::Key::new("New Template Folder", ids.folder.to_string())];
+        if crate::module_form::keys(ui, "", &keys).is_some() {
+            out.push(Action::NewFolder);
+        }
+        return out;
     }
     let b = ui.small_button(crate::i18n::tr("New Template Folder"));
     register(ui.ctx(), ids.folder.to_string(), b.rect);

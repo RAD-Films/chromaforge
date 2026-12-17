@@ -219,9 +219,14 @@ pub fn browser(ui: &mut egui::Ui, app: &mut LccApp) {
     let actions = crate::template_browser::show(ui, &ids, &rows, &w.template_folders, Some(current.as_str()));
     let ctx = ui.ctx().clone();
     crate::template_browser::dispatch(app, &ctx, actions, &CMDS);
-    let b = ui.small_button(crate::i18n::tr("Save Template"));
-    crate::widgets::register(ui.ctx(), "webTemplateSave", b.rect);
-    if b.clicked() {
+    let clicked = if crate::module_form::dense(ui).is_some() {
+        crate::module_form::keys(ui, "", &[crate::module_form::Key::new("Save Template", "webTemplateSave")]).is_some()
+    } else {
+        let b = ui.small_button(crate::i18n::tr("Save Template"));
+        crate::widgets::register(ui.ctx(), "webTemplateSave", b.rect);
+        b.clicked()
+    };
+    if clicked {
         crate::panels::dialogs::prompt(app, crate::i18n::tr("New Template"), "Template name", "", "webui.saveTemplate", json!({}), "name");
     }
 }

@@ -146,10 +146,14 @@ impl Module for WebModule {
         ui.painter().rect_filled(col_rect, 0.0, t.chrome);
         ui.painter().vline(col_rect.left(), col_rect.y_range(), egui::Stroke::new(1.0, t.divider));
         preview(ui, app, &st.settings, preview_rect);
-        let mut col = ui.new_child(egui::UiBuilder::new().max_rect(col_rect.shrink2(vec2(10.0, 8.0))).id_salt("web-settings"));
-        egui::ScrollArea::vertical().id_salt("web-settings-scroll").auto_shrink([false, false]).show(&mut col, |ui| {
-            settings_column(ui, app, &mut st);
-        });
+        if crate::look::dense(ui).is_some() {
+            crate::module_form::column(ui, col_rect, "web-settings-scroll", |ui| settings_column(ui, app, &mut st));
+        } else {
+            let mut col = ui.new_child(egui::UiBuilder::new().max_rect(col_rect.shrink2(vec2(10.0, 8.0))).id_salt("web-settings"));
+            egui::ScrollArea::vertical().id_salt("web-settings-scroll").auto_shrink([false, false]).show(&mut col, |ui| {
+                settings_column(ui, app, &mut st);
+            });
+        }
         ui.allocate_rect(area, Sense::hover());
         store(ui.ctx(), st);
     }
@@ -343,7 +347,165 @@ fn color_row(ui: &mut egui::Ui, label: &str, hex: &mut String) {
     });
 }
 
+/// The settings column in the new look: a bar per section across the panel, the rows in cards.
+fn settings_column_dense(ui: &mut egui::Ui, app: &mut LccApp, st: &mut WebUi) {
+    use crate::module_form as mf;
+    use crate::module_form::Slide;
+    let field = |ui: &mut egui::Ui, id: &str, label: &str, text: &mut String| {
+        mf::text(ui, &format!("field:web:{id}"), label, text, "");
+    };
+    mf::section(ui, "Template Browser", "Template Browser", true, |ui| {
+        // templates apply through their command (queued, taken on the next frame); keep what is typed
+        SHOWN.with(|x| *x.borrow_mut() = Some(st.settings.clone()));
+        crate::web_templates::browser(ui, app);
+    });
+    mf::section(ui, "Site Info", "Site Info", true, |ui| {
+        mf::card(ui, None, |ui| {
+            let s = &mut st.settings.site;
+            field(ui, "title", "Site title", &mut s.title);
+            field(ui, "collection", "Collection title", &mut s.collection_title);
+            field(ui, "description", "Description", &mut s.description);
+            field(ui, "contact", "Contact info", &mut s.contact);
+            field(ui, "link", "Web or mail link", &mut s.link);
+        });
+    });
+    mf::section(ui, "Color Palette", "Color Palette", true, |ui| {
+        mf::card(ui, None, |ui| {
+            let p = &mut st.settings.palette;
+            for (label, hex) in [
+                ("Background", &mut p.background),
+                ("Text", &mut p.text),
+                ("Detail text", &mut p.detail_text),
+                ("Cells", &mut p.cell),
+                ("Rollover", &mut p.cell_hover),
+                ("Grid lines", &mut p.border),
+                ("Links", &mut p.accent),
+            ] {
+                let mut c = lcc_webgallery::settings::color_rgb(hex);
+                if mf::color(ui, &format!("web:color:{label}"), label, label, &mut c).changed() {
+                    *hex = to_hex(c);
+                }
+            }
+        });
+    });
+    mf::section(ui, "Appearance", "Appearance", true, |ui| {
+        let a = &mut st.settings.appearance;
+        mf::card(ui, None, |ui| {
+            mf::slider(ui, "web:columns", "Columns", &mut a.columns, 2..=10, Slide::default());
+            mf::slider(ui, "web:thumbSize", "Thumbnail size", &mut a.thumb_size, 80..=400, Slide::default());
+            mf::slider(ui, "web:borderWidth", "Border width", &mut a.border_width, 0..=20, Slide::default());
+            mf::slider(ui, "web:imagePageSize", "Image page size", &mut a.image_page_size, 300..=4096, Slide::default());
+            mf::check(ui, &mut a.cell_numbers, "Show cell numbers");
+            mf::check(ui, &mut a.photo_borders, "Photo borders");
+            mf::check(ui, &mut a.thumb_captions, "Captions under thumbnails");
+        });
+    });
+    mf::section(ui, "Image Info", "Image Info", true, |ui| {
+        mf::card(ui, None, |ui| {
+            let i = &mut st.settings.image_info;
+            field(ui, "imageTitle", "Title", &mut i.title);
+            field(ui, "imageCaption", "Caption", &mut i.caption);
+            mf::note(ui, &lcc_webgallery::tokens::KNOWN.iter().map(|k| format!("{{{k}}}")).collect::<Vec<_>>().join(" "));
+        });
+    });
+    mf::section(ui, "Output Settings", "Output Settings", true, |ui| {
+        mf::card(ui, None, |ui| {
+            let o = &mut st.settings.output;
+            mf::slider(ui, "web:largeSize", "Large image size", &mut o.large_size, 300..=4096, Slide::default());
+            mf::slider(ui, "web:quality", "Quality", &mut o.quality, 1..=100, Slide::default());
+            let chosen = usize::from(o.metadata == MetadataMode::CopyrightOnly);
+            let regs = ["web:metadata:all".to_string(), "web:metadata:copyright".to_string()];
+            match mf::choice(ui, "web-metadata", "Metadata", &["All", "Copyright only"], &regs, chosen) {
+                Some(0) => o.metadata = MetadataMode::All,
+                Some(_) => o.metadata = MetadataMode::CopyrightOnly,
+                None => {}
+            }
+            field(ui, "watermark", "Watermark text", &mut o.watermark);
+            mf::check(ui, &mut o.sharpen, "Sharpen for screen");
+        });
+        if mf::keys(ui, "", &[mf::Key::new("Export…", "button:web:export")]).is_some() {
+            export(app, st);
+        }
+    });
+    mf::section(ui, "Upload Settings", "Upload Settings", true, |ui| {
+        mf::card(ui, None, |ui| {
+            let sv = &mut st.server;
+            field(ui, "serverName", "Server name", &mut sv.name);
+            field(ui, "host", "Host", &mut sv.host);
+            let mut port = if sv.port == 0 { "22".to_string() } else { sv.port.to_string() };
+            field(ui, "port", "Port", &mut port);
+            sv.port = port.trim().parse().unwrap_or(22);
+            field(ui, "user", "User", &mut sv.user);
+            field(ui, "path", "Server path", &mut sv.path);
+            field(ui, "keyFile", "Private key file", &mut sv.key_file);
+            mf::secret(ui, "field:web:password", "Password", &mut st.password);
+        });
+        match mf::keys(ui, "", &[mf::Key::new("Save Server", "button:web:saveServer"), mf::Key::new("Upload", "button:web:upload")]) {
+            Some(0) => {
+                let mut p = json!({"server": st.server});
+                if !st.password.is_empty() {
+                    p["password"] = json!(st.password);
+                }
+                st.status = match app.session.execute("web.saveServer", &p) {
+                    Ok(_) => crate::i18n::tr("Server saved").to_string(),
+                    Err(e) => e.to_string(),
+                };
+                refresh_lists(app, st);
+            }
+            Some(_) => upload(app, st),
+            None => {}
+        }
+        host_key_row(ui, app, st);
+        if !st.servers.is_empty() {
+            let servers = st.servers.clone();
+            let keys: Vec<mf::Key<'_>> = servers.iter().map(|x| mf::Key::new(&x.name, format!("button:web:server:{}", x.name))).collect();
+            if let Some(i) = mf::keys(ui, "", &keys)
+                && let Some(x) = servers.get(i)
+            {
+                st.server = x.clone();
+            }
+        }
+    });
+    share_section(ui, app, st);
+    mf::section(ui, "Saved Galleries", "Saved Galleries", true, |ui| {
+        mf::card(ui, None, |ui| {
+            field(ui, "galleryName", "Name", &mut st.gallery_name);
+        });
+        if mf::keys(ui, "", &[mf::Key::new("Save Gallery", "button:web:saveGallery")]).is_some() {
+            let r = app.session.execute("web.saveGallery", &json!({"name": st.gallery_name, "settings": st.settings}));
+            st.status = match r {
+                Ok(_) => crate::i18n::tr("Gallery saved").to_string(),
+                Err(e) => e.to_string(),
+            };
+            refresh_lists(app, st);
+        }
+        for name in st.galleries.clone() {
+            let tails = [crate::look::Tail { icon: crate::icons::Icon::Trash, name: crate::i18n::tr("Delete"), on_hover: false }];
+            let (row, tail, _) = mf::list_row_tail(ui, &format!("web:gallery:{name}"), &name, false, None, &tails);
+            let row = row.on_hover_text(crate::i18n::tr("Load"));
+            if tail.is_some() {
+                let _ = app.session.execute("web.deleteGallery", &json!({"name": name}));
+                refresh_lists(app, st);
+            } else if row.clicked()
+                && let Ok(Value::Array(all)) = app.session.execute("web.galleries", &json!({}))
+            {
+                let found = all.iter().find(|g| g["name"] == json!(name)).map(|g| g["settings"].clone());
+                if let Some(g) = found.and_then(|x| GallerySettings::from_json(&x).ok()) {
+                    st.settings = g;
+                    st.gallery_name = name.clone();
+                }
+            }
+        }
+        if !st.status.is_empty() {
+            mf::note(ui, &st.status.clone());
+        }
+    });
+}
+
 fn settings_column(ui: &mut egui::Ui, app: &mut LccApp, st: &mut WebUi) {
+    if crate::look::dense(ui).is_some() {
+        return settings_column_dense(ui, app, st);
+    }
     let s = &mut st.settings;
     heading(ui, "Template Browser");
     // templates apply through their command (queued, taken on the next frame); keep what is typed
@@ -577,7 +739,39 @@ fn start(app: &mut LccApp, id: &str, engine_id: &'static str, p: &Value) -> Resu
 
 /// The server's host key: uploads refuse until the user has checked and confirmed its fingerprint.
 fn host_key_row(ui: &mut egui::Ui, app: &mut LccApp, st: &mut WebUi) {
+    use crate::module_form as mf;
     let pinned = st.server.known_fingerprint.trim().to_string();
+    if mf::dense(ui).is_some() {
+        mf::card(ui, None, |ui| {
+            if pinned.is_empty() {
+                mf::note(ui, "Host key: not confirmed yet (uploads are refused until it is)");
+            } else {
+                mf::note(ui, &format!("{} {pinned}", crate::i18n::tr("Host key:")));
+            }
+            if mf::keys(ui, "", &[mf::Key::new("Check Host Key", "button:web:checkHostKey")]).is_some() {
+                match app.session.execute("web.hostKey", &json!({"server": st.server})) {
+                    Ok(v) => st.host_key_seen = v["fingerprint"].as_str().unwrap_or_default().to_string(),
+                    Err(e) => st.status = e.to_string(),
+                }
+            }
+            if !st.host_key_seen.is_empty() && st.host_key_seen != pinned {
+                mf::note(ui, "Trust this server only if this SHA-256 fingerprint matches the one its administrator gives you:");
+                mf::note(ui, &st.host_key_seen.clone());
+                if mf::keys(ui, "", &[mf::Key::new("Trust This Host Key", "button:web:trustHostKey")]).is_some() {
+                    let fp = std::mem::take(&mut st.host_key_seen);
+                    st.server.known_fingerprint = fp.clone();
+                    if st.servers.iter().any(|x| x.name == st.server.name) {
+                        st.status = match app.session.execute("web.trustServer", &json!({"name": st.server.name, "fingerprint": fp})) {
+                            Ok(_) => crate::i18n::tr("Host key trusted").to_string(),
+                            Err(e) => e.to_string(),
+                        };
+                        refresh_lists(app, st);
+                    }
+                }
+            }
+        });
+        return;
+    }
     if pinned.is_empty() {
         ui.label(egui::RichText::new(crate::i18n::tr("Host key: not confirmed yet (uploads are refused until it is)")).small());
     } else {
@@ -656,6 +850,33 @@ fn result_text(r: Result<Value, String>) -> String {
 
 /// "Share via Immich" (IMM-SHARELINK): album, expiry, password, download and metadata switches.
 fn share_section(ui: &mut egui::Ui, app: &mut LccApp, st: &mut WebUi) {
+    use crate::module_form as mf;
+    if mf::dense(ui).is_some() {
+        mf::section(ui, "Share via Immich", "Share via Immich", true, |ui| {
+            mf::card(ui, None, |ui| {
+                mf::text(ui, "field:web:shareAccount", "Account", &mut st.share_account, &crate::i18n::tr("blank: the connected one"));
+                mf::text(ui, "field:web:shareAlbum", "Album", &mut st.share_album, &crate::i18n::tr("blank: the collection title"));
+                mf::slider(ui, "web:shareDays", "Expiry (days)", &mut st.share_days, 0..=365, mf::Slide::default());
+                mf::secret(ui, "field:web:sharePassword", "Link password", &mut st.share_password);
+                let mut dl = !st.share_no_download;
+                mf::check(ui, &mut dl, "Allow download");
+                st.share_no_download = !dl;
+                let mut meta = !st.share_hide_metadata;
+                mf::check(ui, &mut meta, "Show metadata");
+                st.share_hide_metadata = !meta;
+            });
+            if mf::keys(ui, "", &[mf::Key::new("Share via Immich", "web:shareImmich")]).is_some() {
+                share(app, st);
+            }
+            if !st.share_url.is_empty() {
+                mf::note(ui, &st.share_url.clone());
+                if mf::keys(ui, "", &[mf::Key::new("Copy URL", "button:web:copyUrl")]).is_some() {
+                    ui.ctx().copy_text(st.share_url.clone());
+                }
+            }
+        });
+        return;
+    }
     heading(ui, "Share via Immich");
     field(ui, "shareAccount", "Account (blank: the connected one)", &mut st.share_account);
     field(ui, "shareAlbum", "Album name (blank: the collection title)", &mut st.share_album);
