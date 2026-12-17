@@ -8,13 +8,17 @@
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
+pub mod bars;
 pub mod develop;
+pub mod frame;
 pub mod full;
 pub mod grips;
 pub mod handles;
 pub mod icons;
+pub mod incoming;
 pub mod kit;
 pub mod left;
+pub mod library;
 pub mod masks;
 pub mod paint;
 pub mod panel;

@@ -4,7 +4,7 @@ use egui::{Color32, ColorImage, Ui};
 
 use crate::kit::Log;
 use crate::style::{self, Style};
-use crate::{left, masks, remove, render, sheets};
+use crate::{frame, incoming, left, library, masks, remove, render, sheets};
 
 /// One picture of the design.
 pub struct Screen {
@@ -19,7 +19,7 @@ pub struct Screen {
 const RIGHT: f32 = 450.0;
 const LEFT: f32 = 268.0;
 /// Room enough for the tallest screen while it is measured.
-const TALL: f32 = 2000.0;
+const TALL: f32 = 2400.0;
 
 const fn screen(file: &'static str, style: &'static Style, width: f32, draw: fn(&mut Ui, &Style, &mut Log) -> f32) -> Screen {
     Screen { file, style, width, draw }
@@ -37,6 +37,11 @@ pub const ALL: &[Screen] = &[
     screen("7-masks-on-photo-overlay-off", &style::APPROVED, masks::PHOTO[0], |ui, s, log| masks::on_photo(ui, s, log, false)),
     screen("7-masks-on-photo-overlay-on", &style::APPROVED, masks::PHOTO[0], |ui, s, log| masks::on_photo(ui, s, log, true)),
     screen("8-remove-panel", &style::APPROVED, RIGHT, remove::show),
+    screen("9-library-grid", &style::APPROVED, library::GRID_W, library::grid),
+    screen("10-library-right", &style::FORM, RIGHT, library::right),
+    screen("11-import-right", &style::FORM, RIGHT, incoming::settings),
+    screen("11-import-bottom-bar", &style::APPROVED, incoming::BAR_W, incoming::bar),
+    screen("12-window-frame", &style::APPROVED, frame::SIZE[0], frame::show),
 ];
 
 impl Screen {

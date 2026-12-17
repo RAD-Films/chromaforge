@@ -140,6 +140,13 @@ pub fn head(k: &mut Kit<'_>, m: &mut Model, at: egui::Pos2) -> f32 {
     s.y
 }
 
+/// The histogram alone, for a column without tools. Returns the y below it.
+pub fn histogram(k: &mut Kit<'_>, m: &mut Model, at: egui::Pos2) -> f32 {
+    let mut s = Screen { k: Kit { s: k.s, ui: &mut *k.ui, log: &mut *k.log, shown: k.shown }, m, x: at.x, y: at.y };
+    s.histogram();
+    s.y
+}
+
 /// The bar at the foot of the column.
 pub fn foot(k: &mut Kit<'_>, m: &mut Model, bar: Rect) {
     let mut s = Screen { k: Kit { s: k.s, ui: &mut *k.ui, log: &mut *k.log, shown: k.shown }, m, x: bar.left(), y: bar.top() };

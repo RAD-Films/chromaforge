@@ -16,6 +16,8 @@ pub struct Row<'a> {
     /// Whether it is open, when it holds other rows.
     pub fold: Option<bool>,
     pub icon: Option<Icon>,
+    /// A tick box in front of the name: ticked, a dash when some of the photos have it, or empty.
+    pub tick: Option<Option<Icon>>,
     /// A small picture in the icon's place: what to draw at the size it is asked for.
     pub picture: Option<&'a dyn Fn([usize; 2]) -> ColorImage>,
     pub name: &'a str,
@@ -256,6 +258,15 @@ impl Kit<'_> {
             self.image(r, &format!("row {id}"), make);
             from += g.thumb_w + g.step + 2.0 * g.line;
         }
+        if let Some(mark) = row.tick {
+            let square = Rect::from_min_size(pos2(from, y - g.tick / 2.0), vec2(g.tick, g.tick));
+            let face = self.s.field.at(if state == State::Disabled { state } else { State::Normal });
+            self.p().add(paint::face(self.p(), square, CornerRadius::same(g.radius.min(2)), face));
+            if let Some(mark) = mark {
+                self.icon(square.center(), g.tick - 2.0 * g.line, mark, ink);
+            }
+            from += g.tick + g.step + 2.0 * g.line;
+        }
         if let Some(icon) = row.icon {
             self.icon(pos2(from + g.tick / 2.0, y), g.tick, icon, quiet);
             from += g.tick + g.step + 2.0 * g.line;
@@ -338,11 +349,16 @@ impl Kit<'_> {
         resp
     }
 
-    /// The bar beside a list that is longer than its room. `at` is the part in view, 0 to 1.
+    /// The bar beside a list that is longer than its room, or under a strip that is. `at` is the part in view, 0 to 1.
     pub fn scroll(&mut self, lane: Rect, id: &str, at: [f32; 2]) -> Response {
         let g = self.s.grid;
         let y = |t: f32| (lane.top() + lane.height() * t).round();
-        let thumb = Rect::from_min_max(pos2(lane.left(), y(at[0])), pos2(lane.right(), y(at[1])));
+        let x = |t: f32| (lane.left() + lane.width() * t).round();
+        let thumb = if lane.width() > lane.height() {
+            Rect::from_min_max(pos2(x(at[0]), lane.top()), pos2(x(at[1]), lane.bottom()))
+        } else {
+            Rect::from_min_max(pos2(lane.left(), y(at[0])), pos2(lane.right(), y(at[1])))
+        };
         let resp = self.touch(thumb, id, Sense::click_and_drag());
         let [back, rest, hover, held] = self.s.scroll;
         let color = match self.state(id, &resp, PLAIN) {

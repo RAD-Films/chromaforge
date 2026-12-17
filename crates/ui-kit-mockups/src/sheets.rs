@@ -98,6 +98,11 @@ pub fn controls(ui: &mut Ui, s: &Style, log: &mut Log) -> f32 {
         let chosen = if c.state == State::Selected { 0 } else { 2 };
         k.segments(r, id, &[Mark::Text("Hue"), Mark::Text("Sat"), Mark::Text("Lum")], Some(chosen), c.state != State::Disabled);
     });
+    sheet.line("Modules", g.form_row, EACH, |k, r, id, c| {
+        let mut k = Kit { s: &style::MODULES, ui: &mut *k.ui, log: &mut *k.log, shown: k.shown };
+        let chosen = usize::from(c.state != State::Selected);
+        k.segments(r, id, &[Mark::Text("Map"), Mark::Text("Library")], Some(chosen), c.state != State::Disabled);
+    });
     sheet.line("Buttons with icons", g.form_row, EACH, |k, r, id, c| {
         let chosen = (c.state == State::Selected).then_some(0);
         k.segments(r, id, &[Mark::Both(Icon::Brush, "Brush"), Mark::Both(Icon::Linear, "Linear")], chosen, c.state != State::Disabled);
@@ -162,7 +167,7 @@ pub fn controls(ui: &mut Ui, s: &Style, log: &mut Log) -> f32 {
         let text = if c.state == State::Focused { "A calm sea with soft evening light" } else { "" };
         k.prompt(r, id, text, "What should be there", is(c.state));
     });
-    sheet.line("Drop-down", h, LIVE, |k, r, id, c| {
+    sheet.line("Drop-down", h, EACH, |k, r, id, c| {
         k.dropdown(r, id, "Craft Colour", is(c.state));
     });
     sheet.part();
@@ -311,6 +316,9 @@ const TREE: &[(&str, State)] = &[
     ("preset:Hover: star and hide", State::Hover),
     ("history:Crop", State::Hover),
     ("cell:1", State::Hover),
+    ("chip:Hover", State::Hover),
+    ("stepKeys:1", State::Hover),
+    ("stepKeys:2", State::Pressed),
     ("tipKey", State::Hover),
     ("pin:Hover", State::Hover),
     ("cell:4", State::Focused),
@@ -359,6 +367,16 @@ pub fn lists(ui: &mut Ui, s: &Style, log: &mut Log) -> f32 {
             &Row { fold: Some(false), icon: Some(Icon::Drive), name, strong: true, end, ..Row::default() },
             is,
         );
+    }
+    p.end(&card);
+    let card = p.card(Some(("Keyword row", p.x + names)));
+    for (name, tick, is) in [
+        ("On every photo", Some(Icon::Check), PLAIN),
+        ("On some photos", Some(Icon::Minus), PLAIN),
+        ("On none", None, PLAIN),
+        ("Selected word", Some(Icon::Check), CHOSEN),
+    ] {
+        p.row(&format!("tickRow:{name}"), &Row { fold: Some(false), tick: Some(tick), name, end: "512", ..Row::default() }, is);
     }
     p.end(&card);
     let mut bottom = p.y;
@@ -410,6 +428,21 @@ pub fn lists(ui: &mut Ui, s: &Style, log: &mut Log) -> f32 {
         p.k.text(room, Align::Min, room.center().y, t, name);
     }
     p.y += h;
+    p.end(&card);
+    let card = p.card(Some(("Keyword on a photo", p.x + names)));
+    let mut x = p.x + names;
+    for (name, is) in [("Harbour", PLAIN), ("Hover", PLAIN), ("Off", OFF)] {
+        p.k.chip(pos2(x, p.y), &format!("chip:{name}"), name, is);
+        x += p.k.chip_w(name) + g.step;
+    }
+    p.y += g.list_row;
+    p.end(&card);
+    let card = p.card(Some(("Step keys", p.x + names)));
+    let r = p.control(0.0, side.grid.control_w);
+    p.label("Exposure");
+    p.k.steps(r, "stepKeys");
+    p.next();
+    p.last();
     p.end(&card);
     bottom = bottom.max(p.y);
 

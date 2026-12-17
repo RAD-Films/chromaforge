@@ -312,8 +312,18 @@ pub struct Grid {
     pub cell_h: f32,
     pub badge_h: f32,
     pub scroll_w: f32,
-    /// A drive or a card in the Import list.
+    /// A thumbnail in the Library grid.
+    pub grid_w: f32,
+    pub grid_h: f32,
+    /// A drive or a card in the Import list, a tick box in the Import settings, and a row of step keys.
     pub drive_row: f32,
+    pub choice_row: f32,
+    pub step_row: f32,
+    /// The window's own bars: its name, its menus, and its modules.
+    pub name_bar: f32,
+    pub menu_bar: f32,
+    pub module_bar: f32,
+    pub module_w: f32,
     /// On the photo: a pin, and a handle.
     pub pin: f32,
     pub handle: f32,
@@ -475,7 +485,15 @@ const GRID: Grid = Grid {
     cell_h: 148.0,
     badge_h: 14.0,
     scroll_w: 10.0,
+    grid_w: 262.0,
+    grid_h: 216.0,
     drive_row: 30.0,
+    choice_row: 33.0,
+    step_row: 25.0,
+    name_bar: 24.0,
+    menu_bar: 34.0,
+    module_bar: 42.0,
+    module_w: 92.0,
     pin: 18.0,
     handle: 7.0,
 };
@@ -806,6 +824,12 @@ pub const APPROVED: Style = Style { name: "approved", on_photo: Icon::Target, ..
 
 /// The approved style in the left column: the same rows, gaps and parts on narrower columns.
 pub const SIDE: Style = Style { grid: Grid { label_w: 56.0, control_w: 176.0, ..APPROVED.grid }, ..APPROVED };
+
+/// The approved style for the right column's forms, whose names are longer: photo information and import settings.
+pub const FORM: Style = Style { grid: Grid { label_w: 114.0, control_w: 300.0, ..APPROVED.grid }, ..APPROVED };
+
+/// The keys that name the modules, in the size of a window's title.
+pub const MODULES: Style = Style { text: Type { body: APPROVED.text.window, ..APPROVED.text }, ..APPROVED };
 
 /// The approved style in one of two cards side by side, which together fill the right column.
 pub const PAIR: Style = Style { grid: Grid { label_w: 44.0, control_w: 147.0, ..APPROVED.grid }, ..APPROVED };

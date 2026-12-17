@@ -374,7 +374,7 @@ fn round_3_changes_only_the_handle_and_the_head_of_the_mixer() {
 fn the_whole_design_keeps_its_words_inside_and_whole() {
     for screen in full::ALL {
         let size = screen.size();
-        assert!(size[1] > 100.0 && size[1] <= 1444.0, "{}: {size:?}", screen.file);
+        assert!(size[1] >= screen.style.grid.footer_h && size[1] <= 1800.0, "{}: {size:?}", screen.file);
         let log = screen.picture(size, 1.0).1;
         let page = Rect::from_min_size(Pos2::ZERO, size.into());
         assert!(!log.inks.is_empty());
@@ -443,4 +443,32 @@ fn the_target_sits_on_whole_pixels() {
     let white = image.pixels[top * image.size[0]..].iter().filter(|c| **c == egui::Color32::WHITE).count() / 64;
     // a frame of 11 by 9 is 36 pixels round; the four arms of 5 each cross it once; one point in the middle
     assert_eq!(white, 2 * (36 - 4 + 4 * 5 + 1), "two keys have the target in white");
+}
+
+/// The fill of a thumbnail cell, just inside its left edge.
+fn cell_fill(image: &egui::ColorImage, log: &Log, name: &str, pad: f32) -> i32 {
+    let ink = log.inks.iter().find(|i| i.text == name).unwrap();
+    let (x, y) = ((ink.inside.left() - pad / 2.0) as usize, ink.rect.center().y as usize);
+    i32::from(image.pixels[y * image.size[0] + x].r())
+}
+
+#[test]
+fn plain_selected_and_active_photos_are_three_clear_greys() {
+    for file in ["9-library-grid", "12-window-frame"] {
+        let screen = full::ALL.iter().find(|s| s.file == file).unwrap();
+        let (image, log) = screen.picture(screen.size(), 1.0);
+        let at = |name| cell_fill(&image, &log, name, screen.style.grid.pad);
+        let (plain, hover, selected, active) = (at("HW_0412"), at("HW_0417"), at("HW_0414"), at("HW_0415"));
+        assert!(plain < hover && hover < selected, "{file}: {plain} {hover} {selected}");
+        assert!(selected - plain >= 24 && active - selected >= 24, "{file}: {plain} {selected} {active}");
+    }
+}
+
+#[test]
+fn the_window_shows_the_library_with_one_auto_sync_switch() {
+    let screen = full::ALL.iter().find(|s| s.file == "12-window-frame").unwrap();
+    let log = screen.picture(screen.size(), 1.0).1;
+    let count = |word: &str| log.inks.iter().filter(|i| i.text == word).count();
+    assert_eq!(count("Auto Sync"), 1);
+    assert_eq!(count(lcc_brand::DISPLAY_NAME), 1);
 }

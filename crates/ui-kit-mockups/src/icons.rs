@@ -76,6 +76,30 @@ pub enum Icon {
     Drive,
     Card,
     Warning,
+    ChevronLeft,
+    ChevronDoubleLeft,
+    ChevronDoubleRight,
+    ChevronUp,
+    Sidebar,
+    SidebarTop,
+    SidebarRight,
+    Moon,
+    Share,
+    Help,
+    Filter,
+    Filmstrip,
+    BeforeAfter,
+    FaceBox,
+    Pencil,
+    Circle,
+    GridPhoto,
+    GridSquare,
+    Single,
+    Compare,
+    Survey,
+    Sort,
+    Columns,
+    Maximize,
 }
 
 struct Pen<'a> {
@@ -570,6 +594,113 @@ pub fn paint(p: &Painter, rect: Rect, icon: Icon, color: Color32) {
             pen.line(&[(10.0, 8.0), (10.0, 12.0)]);
             pen.dot(10.0, 14.3, 1.0);
         }
+        ChevronLeft => pen.line(&[(12.5, 5.0), (7.5, 10.0), (12.5, 15.0)]),
+        ChevronDoubleLeft => {
+            pen.line(&[(9.0, 5.0), (4.0, 10.0), (9.0, 15.0)]);
+            pen.line(&[(16.0, 5.0), (11.0, 10.0), (16.0, 15.0)]);
+        }
+        ChevronDoubleRight => {
+            pen.line(&[(4.0, 5.0), (9.0, 10.0), (4.0, 15.0)]);
+            pen.line(&[(11.0, 5.0), (16.0, 10.0), (11.0, 15.0)]);
+        }
+        ChevronUp => pen.line(&[(5.0, 12.5), (10.0, 7.5), (15.0, 12.5)]),
+        Sidebar => {
+            pen.rect(3.0, 4.0, 17.0, 16.0, 1.5);
+            pen.line(&[(8.0, 4.0), (8.0, 16.0)]);
+        }
+        SidebarTop => {
+            pen.rect(3.0, 4.0, 17.0, 16.0, 1.5);
+            pen.line(&[(3.0, 8.5), (17.0, 8.5)]);
+        }
+        SidebarRight => {
+            pen.rect(3.0, 4.0, 17.0, 16.0, 1.5);
+            pen.line(&[(12.0, 4.0), (12.0, 16.0)]);
+        }
+        Moon => {
+            // outer arc of the disc, then the inner arc of the bite, meeting at the horns
+            pen.arc(10.0, 10.0, 6.5, 2.9, 263.8);
+            pen.arc(13.4, 6.4, 5.0, 214.9, 51.8);
+        }
+        Share => {
+            pen.line(&[(6.0, 8.0), (4.0, 8.0), (4.0, 17.0), (16.0, 17.0), (16.0, 8.0), (14.0, 8.0)]);
+            pen.line(&[(10.0, 12.0), (10.0, 2.5)]);
+            pen.line(&[(6.5, 6.0), (10.0, 2.5), (13.5, 6.0)]);
+        }
+        Help => {
+            pen.circle(10.0, 10.0, 7.5);
+            pen.arc(10.0, 8.0, 2.5, 180.0, 400.0);
+            pen.line(&[(10.0, 10.5), (10.0, 11.8)]);
+            pen.dot(10.0, 14.2, 0.9);
+        }
+        Filter => pen.closed(&[(3.0, 4.0), (17.0, 4.0), (11.5, 10.5), (11.5, 16.0), (8.5, 14.5), (8.5, 10.5)]),
+        Filmstrip => {
+            // Lucide `film`
+            lucide!(
+                pen,
+                [
+                    "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z",
+                    "M7 3v18",
+                    "M3 7.5h4",
+                    "M3 12h18",
+                    "M3 16.5h4",
+                    "M17 3v18",
+                    "M17 7.5h4",
+                    "M17 16.5h4",
+                ]
+            );
+        }
+        BeforeAfter => {
+            pen.rect(3.0, 4.0, 17.0, 16.0, 1.0);
+            pen.line(&[(10.0, 2.5), (10.0, 17.5)]);
+            pen.rect_fill(10.0, 4.0, 17.0, 16.0, 0.5);
+        }
+        FaceBox => {
+            pen.line(&[(2.5, 7.0), (2.5, 2.5), (7.0, 2.5)]);
+            pen.line(&[(13.0, 2.5), (17.5, 2.5), (17.5, 7.0)]);
+            pen.line(&[(2.5, 13.0), (2.5, 17.5), (7.0, 17.5)]);
+            pen.line(&[(13.0, 17.5), (17.5, 17.5), (17.5, 13.0)]);
+            pen.circle(10.0, 8.5, 2.4);
+            pen.arc(10.0, 16.0, 4.5, 215.0, 325.0);
+        }
+        Pencil => {
+            pen.closed(&[(4.0, 16.0), (4.5, 12.5), (13.5, 3.5), (16.5, 6.5), (7.5, 15.5)]);
+            pen.line(&[(11.5, 5.5), (14.5, 8.5)]);
+        }
+        Circle => pen.circle(10.0, 10.0, 6.0),
+        GridPhoto => {
+            pen.rect_fill(3.0, 4.0, 10.0, 9.5, 0.5);
+            pen.rect_fill(11.0, 4.0, 17.0, 9.5, 0.5);
+            pen.rect_fill(3.0, 10.5, 8.0, 16.0, 0.5);
+            pen.rect_fill(9.0, 10.5, 17.0, 16.0, 0.5);
+        }
+        GridSquare => {
+            pen.rect_fill(3.5, 4.0, 9.5, 9.5, 0.5);
+            pen.rect_fill(10.5, 4.0, 16.5, 9.5, 0.5);
+            pen.rect_fill(3.5, 10.5, 9.5, 16.0, 0.5);
+            pen.rect_fill(10.5, 10.5, 16.5, 16.0, 0.5);
+        }
+        Single => pen.rect_fill(3.0, 5.0, 17.0, 15.0, 0.5),
+        Compare => {
+            pen.rect_fill(2.0, 5.0, 8.8, 15.0, 0.5);
+            pen.rect_fill(11.2, 5.0, 18.0, 15.0, 0.5);
+        }
+        Survey => {
+            pen.rect(2.5, 3.5, 9.0, 9.0, 1.0);
+            pen.rect(11.0, 3.5, 17.5, 9.0, 1.0);
+            pen.rect(2.5, 11.0, 9.0, 16.5, 1.0);
+            pen.rect(11.0, 11.0, 17.5, 16.5, 1.0);
+        }
+        Sort => {
+            pen.line(&[(3.0, 5.0), (17.0, 5.0)]);
+            pen.line(&[(3.0, 10.0), (13.0, 10.0)]);
+            pen.line(&[(3.0, 15.0), (9.0, 15.0)]);
+        }
+        Columns => {
+            pen.rect(3.0, 4.0, 17.0, 16.0, 1.0);
+            pen.line(&[(7.7, 4.0), (7.7, 16.0)]);
+            pen.line(&[(12.3, 4.0), (12.3, 16.0)]);
+        }
+        Maximize => pen.rect(4.5, 4.5, 15.5, 15.5, 0.5),
     }
 }
 

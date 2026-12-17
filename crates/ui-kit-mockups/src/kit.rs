@@ -367,6 +367,11 @@ impl Kit<'_> {
         resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::ComboBox, is.enabled, text));
         let state = self.state(id, &resp, is);
         self.p().add(paint::face(self.p(), rect, self.round(), self.s.field.at(state)));
+        if state == State::Selected {
+            // a list that is at work, such as a filter: the solid grey of every selection
+            let [.., chosen] = self.s.row;
+            self.p().add(paint::plate(self.p(), rect.shrink(g.line), self.round(), chosen, chosen));
+        }
         let chevron = pos2(rect.right() - g.pad - g.tick / 2.0 + g.line, rect.center().y);
         self.icon(chevron, g.tick, Icon::ChevronDown, if is.enabled { self.s.icon } else { self.s.ink_off });
         let room = Rect::from_min_max(pos2(rect.left() + g.pad, rect.top()), pos2(chevron.x - g.pad, rect.bottom()));
@@ -586,7 +591,10 @@ impl Kit<'_> {
         let g = self.s.grid;
         let side = g.tick;
         let square = Rect::from_min_size(pos2(left, y - side / 2.0), vec2(side, side));
-        let room = Rect::from_min_size(pos2(square.right() + g.pad, y - g.control_h / 2.0), vec2(g.control_w / 2.0 - side - g.pad, g.control_h));
+        // a group's name is short; measured in the other weight it would only fill the font atlas
+        let need = if strong { 0.0 } else { self.wide(text) };
+        let room =
+            Rect::from_min_size(pos2(square.right() + g.pad, y - g.control_h / 2.0), vec2((g.control_w / 2.0 - side - g.pad).max(need), g.control_h));
         let ink = if is.enabled { self.s.ink } else { self.s.ink_off };
         let r = self.text(room, Align::Min, y, Text { color: ink, strong, ..self.body() }, text);
         // the whole name answers the pointer
