@@ -32,6 +32,7 @@ fn save(dir: &std::path::Path, name: &str, image: &egui::ColorImage) {
 fn start(size: [f32; 2], theme: &str) -> Headless {
     let mut app = LccApp::new(lcc_engine::Session::with_demo(), Services { png: None, ..Default::default() });
     app.ui.settings.compact_layout = true;
+    app.ui.left_panel = true;
     let mut h = Headless::new(app, size, 1.0);
     h.settle(Duration::from_secs(120));
     let _ = h.request("engine.execute", json!({"command": "view.theme", "params": {"theme": theme}}), T);
