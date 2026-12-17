@@ -27,14 +27,15 @@ Blacks -6, the smallest move on the sheets. Sizes are in pixels at 100 %.
 ## Pick per family
 
 - **Fader: F1.** It fixes the weak point best: at the default the line goes grey, after a change it is the lightest thing on the
-  row. It is the darkest of the twelve, so it asks for a drag less loudly than a light cap. F2 is the one with most depth.
+  track. Its body is dark, so it asks for a drag less loudly than a light cap. F2 is the one with most depth.
 - **Wheel: W3.** The calmest in a stack, with a clear centre. It gives up the ribs, so it reads more as a drum than as a camera
   wheel. W2 keeps the ribs and shows more trail, and is busier.
 - **Window: C2.** C3 shows the most trail, but its weight sits above the track. C4 is the quietest at the default, but marks the
   value only by its middle.
 
 All twelve rest darker at the default, turn lighter when hovered and dragged, and keep at least 4 px between stacked rows.
-The three originals are drawn as they were.
+The three originals keep their shape and size and are drawn in round 2's greys.
+W1 fixes the blurred ribs only: at Blacks -6 it shows as little trail as the original.
 
 ## Pictures
 
