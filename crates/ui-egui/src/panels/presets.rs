@@ -155,12 +155,11 @@ pub fn show(app: &mut LccApp, ui: &mut egui::Ui, side: &[PanelId], in_column: bo
             painter.text(pos2(r.left() + 14.0, r.center().y), Align2::LEFT_CENTER, name, t.semibold(12.5), t.text);
             (r, true)
         };
-        let mut hdr = ui.new_child(
-            egui::UiBuilder::new()
-                .max_rect(Rect::from_min_max(pos2(hr.right() - 80.0, hr.top()), hr.right_bottom()))
-                .layout(egui::Layout::right_to_left(egui::Align::Center)),
-        );
-        let plus = icon_button(&mut hdr, "presetCreate", Icon::Plus, vec2(26.0, 22.0), false, true, crate::i18n::tr("Create Preset or Folder"));
+        let classic_keys = Rect::from_min_max(pos2(hr.right() - 80.0, hr.top()), hr.right_bottom());
+        let (area, side) = super::classic::key_area(ui, hr, ui.clip_rect().right(), 2, classic_keys);
+        let mut hdr = super::classic::key_layout(ui, area);
+        let key_size = side.map_or(vec2(26.0, 22.0), |s| vec2(s, s));
+        let plus = icon_button(&mut hdr, "presetCreate", Icon::Plus, key_size, false, true, crate::i18n::tr("Create Preset or Folder"));
         register(ui.ctx(), "icon:presetCreate", plus.rect);
         egui::Popup::menu(&plus).show(|ui| {
             if ui.add_enabled(app.session.active().is_some(), egui::Button::new(crate::i18n::tr("Create Preset…"))).clicked() {
@@ -170,7 +169,7 @@ pub fn show(app: &mut LccApp, ui: &mut egui::Ui, side: &[PanelId], in_column: bo
                 app.ui.dialog = Some(crate::state::Dialog::create_preset_folder(None));
             }
         });
-        let more = icon_button(&mut hdr, "presetMore", Icon::More, vec2(26.0, 22.0), false, true, crate::i18n::tr("More preset options"));
+        let more = icon_button(&mut hdr, "presetMore", Icon::More, key_size, false, true, crate::i18n::tr("More preset options"));
         register(ui.ctx(), "icon:presetMore", more.rect);
         egui::Popup::menu(&more).show(|ui| {
             let r = ui.checkbox(&mut app.ui.preset_thumbs, crate::i18n::tr("Show Thumbnails"));
@@ -236,7 +235,13 @@ pub fn show(app: &mut LccApp, ui: &mut egui::Ui, side: &[PanelId], in_column: bo
         let active = app.session.active();
         let marked = AppliedByPhoto::of(ui.ctx(), &app.session, active);
         let thumbs = app.ui.preset_thumbs && active.is_some();
-        let row_h = if thumbs { 54.0 } else { 26.0 };
+        let dense = crate::look::dense(ui);
+        let row_h = match (dense, thumbs) {
+            (Some(s), true) => s.grid.drive_row,
+            (Some(s), false) => s.grid.list_row,
+            (None, true) => 54.0,
+            (None, false) => 26.0,
+        };
         let groups = grouped(ui.ctx(), &app.session, app.ui.settings.user_presets_first, &app.ui.settings.preset_group_order);
         let mut all_user_folders = Vec::new();
         collect_all_user_folders(&groups, &mut all_user_folders);
@@ -350,8 +355,32 @@ fn collect_all_user_folders(nodes: &[FolderNode], out: &mut Vec<String>) {
     }
 }
 
+/// One group of presets and what is in it. In the new look every top-level group is a sunken card of its
+/// own, its subgroups and presets inside it.
 #[allow(clippy::too_many_arguments)]
 fn show_folder_node(
+    app: &mut LccApp,
+    ui: &mut egui::Ui,
+    node: &FolderNode,
+    all_user_folders: &[String],
+    row_h: f32,
+    visible: Rect,
+    last: &Option<AppliedPreset>,
+    marked: &Option<String>,
+    thumbs: bool,
+    amt_id: egui::Id,
+) {
+    if node.depth == 0 && crate::look::dense(ui).is_some() {
+        crate::look::rows::card(ui, None, |ui| show_group(app, ui, node, all_user_folders, row_h, visible, last, marked, thumbs, amt_id));
+        let step = crate::look::style_of(ui).grid.step;
+        ui.add_space(step);
+    } else {
+        show_group(app, ui, node, all_user_folders, row_h, visible, last, marked, thumbs, amt_id);
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn show_group(
     app: &mut LccApp,
     ui: &mut egui::Ui,
     node: &FolderNode,
@@ -377,7 +406,9 @@ fn show_folder_node(
     let open = app.ui.group_is_open(&key, holds_current || favorites);
     let indent = node.depth as f32 * 14.0;
 
-    let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 32.0), Sense::click_and_drag());
+    let dense = crate::look::dense(ui);
+    let head_h = dense.map_or(32.0, |s| s.grid.list_row);
+    let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), head_h), Sense::click_and_drag());
     let label = if at_import {
         crate::i18n::tr("At Import")
     } else if favorites {
@@ -401,7 +432,7 @@ fn show_folder_node(
                 let _ = app.run("preset.moveGroup", json!({"group": dragged_grp, "parent": path}));
             }
         }
-    } else if resp.hovered() {
+    } else if resp.hovered() && dense.is_none() {
         ui.painter().rect_filled(r, 0.0, t.hover.gamma_multiply(0.4));
     }
 
@@ -409,13 +440,23 @@ fn show_folder_node(
         app.ui.dragging_preset_group = Some(path.clone());
     }
 
-    paint(
-        ui.painter(),
-        Rect::from_center_size(pos2(r.left() + 22.0 + indent, r.center().y), vec2(16.0, 16.0)),
-        if open { Icon::ChevronDown } else { Icon::ChevronRight },
-        t.text_label,
-    );
-    ui.painter().text(pos2(r.left() + 36.0 + indent, r.center().y), Align2::LEFT_CENTER, label, t.semibold(13.0), t.text_label);
+    if dense.is_some() {
+        // the kit's group row: chevron, then the name in bold, cut before the edge (the full name on hover)
+        let row = crate::look::Row { depth: node.depth as u8, fold: Some(open), name: label, strong: true, ..Default::default() };
+        let d = crate::look::Draw::of(ui);
+        d.row(r, &row, crate::look::parts::state_of(&resp, crate::look::PLAIN));
+        if row_name_cut(&d, r, node.depth as u8, 0, label, true) {
+            resp.clone().on_hover_text(label);
+        }
+    } else {
+        paint(
+            ui.painter(),
+            Rect::from_center_size(pos2(r.left() + 22.0 + indent, r.center().y), vec2(16.0, 16.0)),
+            if open { Icon::ChevronDown } else { Icon::ChevronRight },
+            t.text_label,
+        );
+        ui.painter().text(pos2(r.left() + 36.0 + indent, r.center().y), Align2::LEFT_CENTER, label, t.semibold(13.0), t.text_label);
+    }
 
     if resp.clicked() {
         app.ui.group_open.insert(key, !open);
@@ -460,7 +501,7 @@ fn show_folder_node(
     }
 
     for child in &node.children {
-        show_folder_node(app, ui, child, all_user_folders, row_h, visible, last, marked, thumbs, amt_id);
+        show_group(app, ui, child, all_user_folders, row_h, visible, last, marked, thumbs, amt_id);
     }
 
     let active = app.session.active();
@@ -492,26 +533,76 @@ fn show_folder_node(
 
         if is_last {
             register(ui.ctx(), "presetApplied", r);
-            ui.painter().rect_filled(r, 0.0, t.tool_active);
-        } else if resp.hovered() {
-            ui.painter().rect_filled(r, 0.0, t.hover.gamma_multiply(0.7));
         }
         // the preview is what a click commits: the same composition as `preset.apply` (`Session::preset_applied`)
         let look = if thumbs || resp.hovered() { active.and_then(|id| app.session.preset_applied(id, &pr, 1.0)) } else { None };
-        let mut text_x = r.left() + 40.0 + indent;
-        if thumbs && let (Some(id), Some(s)) = (active, look.as_ref()) {
-            let tr = Rect::from_min_size(pos2(r.left() + 36.0 + indent, r.top() + 5.0), vec2(66.0, row_h - 10.0));
-            ui.painter().rect_filled(tr, 2.0, t.canvas);
-            if let Some(job) = app.session.variant_job(id, s, THUMB_EDGE)
-                && let Some(tex) = app.renderer.variant(job)
-            {
-                ui.painter().image(tex.id(), tr, cover_uv(tr, tex.size), Color32::WHITE);
+        let mut star_hit = false;
+        if dense.is_some() {
+            // the kit's preset row: the name on the group's column, cut before its keys; a star for a favorite (the
+            // key to make one while the pointer is on the row) and the key that hides the preset
+            let d = crate::look::Draw::of(ui);
+            let tails = [
+                crate::look::Tail { icon: if fav { Icon::StarFilled } else { Icon::Star }, name: if fav { "Remove from Favorites" } else { "Add to Favorites" }, on_hover: !fav },
+                crate::look::Tail { icon: Icon::EyeOff, name: "Hide", on_hover: true },
+            ];
+            let tex = if thumbs && let (Some(id), Some(s)) = (active, look.as_ref()) {
+                app.session.variant_job(id, s, THUMB_EDGE).and_then(|job| app.renderer.variant(job))
+            } else {
+                None
+            };
+            let picture = |p: &egui::Painter, tr: Rect| {
+                p.rect_filled(tr, 2.0, t.canvas);
+                if let Some(tex) = tex {
+                    p.image(tex.id(), tr, cover_uv(tr, tex.size), Color32::WHITE);
+                }
+            };
+            let row = crate::look::Row {
+                depth: node.depth as u8,
+                name: &pname,
+                tail: &tails,
+                picture: if thumbs && active.is_some() { Some(&picture) } else { None },
+                ..Default::default()
+            };
+            let state = crate::look::parts::state_of(&resp, crate::look::Is { selected: is_last, enabled: true });
+            d.row(r, &row, state);
+            if row_name_cut(&d, r, node.depth as u8, tails.len(), &pname, false) {
+                resp.clone().on_hover_text(&pname);
             }
-            text_x = tr.right() + 10.0;
-        }
-        ui.painter().text(pos2(text_x, r.center().y), Align2::LEFT_CENTER, &pname, t.font(13.0), t.text_label);
-        if fav {
-            paint(ui.painter(), Rect::from_center_size(pos2(r.right() - 20.0, r.center().y), vec2(16.0, 16.0)), Icon::StarFilled, t.star);
+            if resp.hovered() || is_last {
+                for (k, (key, action)) in [(0usize, "preset.favorite"), (1, "preset.hide")].into_iter().enumerate() {
+                    let _ = k;
+                    let tr = crate::look::rows::tail(ui, r, ("preset-tail", &pid), key, tails[key].name);
+                    if tr.clicked() {
+                        star_hit = true;
+                        let params = if key == 1 { json!({"id": pid, "hidden": true}) } else { json!({"id": pid}) };
+                        let _ = app.run(action, params);
+                        if key == 1 {
+                            app.toast(ui.ctx(), crate::i18n::tr("Hidden: Manage Presets… shows it again"));
+                        }
+                    }
+                }
+            }
+        } else {
+            if is_last {
+                ui.painter().rect_filled(r, 0.0, t.tool_active);
+            } else if resp.hovered() {
+                ui.painter().rect_filled(r, 0.0, t.hover.gamma_multiply(0.7));
+            }
+            let mut text_x = r.left() + 40.0 + indent;
+            if thumbs && let (Some(id), Some(s)) = (active, look.as_ref()) {
+                let tr = Rect::from_min_size(pos2(r.left() + 36.0 + indent, r.top() + 5.0), vec2(66.0, row_h - 10.0));
+                ui.painter().rect_filled(tr, 2.0, t.canvas);
+                if let Some(job) = app.session.variant_job(id, s, THUMB_EDGE)
+                    && let Some(tex) = app.renderer.variant(job)
+                {
+                    ui.painter().image(tex.id(), tr, cover_uv(tr, tex.size), Color32::WHITE);
+                }
+                text_x = tr.right() + 10.0;
+            }
+            ui.painter().text(pos2(text_x, r.center().y), Align2::LEFT_CENTER, &pname, t.font(13.0), t.text_label);
+            if fav {
+                paint(ui.painter(), Rect::from_center_size(pos2(r.right() - 20.0, r.center().y), vec2(16.0, 16.0)), Icon::StarFilled, t.star);
+            }
         }
         if resp.hovered()
             && let Some(s) = look
@@ -523,7 +614,7 @@ fn show_folder_node(
             }
         }
         // a click follows Auto Sync, as a slider does; the whole selection on purpose: the menu
-        if resp.clicked() && app.run("preset.apply", json!({"id": pid, "amount": 100, "followAutoSync": true})).is_ok() {
+        if resp.clicked() && !star_hit && app.run("preset.apply", json!({"id": pid, "amount": 100, "followAutoSync": true})).is_ok() {
             AppliedByPhoto::remember(ui.ctx(), &app.session, &pid);
             ui.data_mut(|d| d.insert_temp(amt_id, AppliedPreset::new(&app.session, pid.clone(), 100.0)));
             ui.data_mut(|d| d.remove::<(lcc_catalog::PhotoId, Preset, String)>(egui::Id::new("last-preset-hover")));
@@ -592,6 +683,17 @@ fn show_folder_node(
     if end < node.items.len() {
         ui.allocate_space(vec2(ui.available_width(), (node.items.len() - end) as f32 * row_h));
     }
+}
+
+/// Whether a row's name is cut short in the new look: the room it has is the row less its chevron, icon
+/// and keys (`tails`), as `look::Draw::row` lays them out.
+fn row_name_cut(d: &crate::look::Draw<'_>, r: Rect, depth: u8, tails: usize, name: &str, strong: bool) -> bool {
+    let g = &d.s.grid;
+    let from = r.left() + g.margin + f32::from(depth) * g.gutter + g.tick + g.step;
+    let right = r.right() - g.margin - g.list_row * tails as f32;
+    let family = if strong { egui::FontFamily::Name(crate::theme::FONT_SEMIBOLD.into()) } else { egui::FontFamily::Proportional };
+    let w = d.p.layout_no_wrap(name.to_owned(), egui::FontId::new(d.s.text.body, family), d.s.ink).size().x;
+    w > right - from
 }
 
 /// The path of the At Import group (a list like Favorites, not a folder).

@@ -43,7 +43,8 @@ pub(super) fn show(app: &mut LccApp, ui: &mut egui::Ui, side: &[PanelId]) {
     // Lightroom Classic's two buttons under the column (issue #118): Import… / Export… in
     // Library, Copy… / Paste in Develop. Outside the scroll area, so they never scroll away.
     let full = ui.available_rect_before_wrap();
-    let bar = Rect::from_min_max(pos2(full.left(), full.bottom() - BOTTOM_BAR_H), full.max);
+    let bar_h = crate::look::dense(ui).map_or(BOTTOM_BAR_H, |s| s.grid.footer_h);
+    let bar = Rect::from_min_max(pos2(full.left(), full.bottom() - bar_h), full.max);
     ui.scope_builder(egui::UiBuilder::new().max_rect(bar), |ui| bottom_bar(app, ui, bar));
     let body = Rect::from_min_max(full.min, pos2(full.right(), bar.top()));
     ui.scope_builder(egui::UiBuilder::new().max_rect(body), |ui| scrolled_columns(app, ui, side, total, picks, deleted));
@@ -62,6 +63,9 @@ pub(crate) fn bottom_bar_buttons(module: crate::module::ModuleId) -> [(&'static 
 
 /// Lightroom Classic's bar under the left column: two buttons sharing its width.
 fn bottom_bar(app: &mut LccApp, ui: &mut egui::Ui, r: Rect) {
+    if let Some(s) = crate::look::dense(ui) {
+        return dense_bottom_bar(app, ui, s, r);
+    }
     let t = crate::theme::Tokens::get(ui.ctx());
     ui.painter().rect_filled(r, 0.0, t.chrome);
     ui.painter().hline(r.x_range(), r.top() + 0.5, egui::Stroke::new(1.0, t.divider));
@@ -98,6 +102,44 @@ fn bottom_bar(app: &mut LccApp, ui: &mut egui::Ui, r: Rect) {
     }
 }
 
+/// [`bottom_bar`] in the new look: the kit's raised foot bar with its two keys sharing the width.
+fn dense_bottom_bar(app: &mut LccApp, ui: &mut egui::Ui, s: &'static crate::look::Style, r: Rect) {
+    use crate::look::{Draw, Is, Mark, parts};
+    let g = &s.grid;
+    Draw::of(ui).bar(r);
+    let gap = g.step * 2.0;
+    let w = ((r.width() - 2.0 * g.margin + 2.0 * g.step - gap) / 2.0).max(0.0);
+    let y = r.top() + g.line + (r.height() - g.line - g.footer_key) / 2.0;
+    for (i, (id, label, cmd)) in bottom_bar_buttons(app.ui.module).into_iter().enumerate() {
+        let x = r.left() + g.margin - g.step + i as f32 * (w + gap);
+        let br = Rect::from_min_size(pos2(x, y), vec2(w, g.footer_key));
+        let enabled = match cmd {
+            "develop.paste" => app.session.active().is_some() && app.session.clipboard.is_some(),
+            c => crate::menus::ui_enabled(app, c),
+        };
+        let label = crate::i18n::tr(label);
+        crate::widgets::register(ui.ctx(), format!("button:{id}"), br);
+        if parts::key(ui, br, ("left-bottom-bar", id), Mark::Text(label), Is::when(enabled)).clicked() {
+            let _ = app.run(cmd, json!({}));
+        }
+    }
+}
+
+/// A group of rows on the kit's sunken tray in the new look; Classic draws the rows as they are.
+fn tray(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
+    if crate::look::dense(ui).is_some() {
+        crate::look::rows::card(ui, None, add);
+    } else {
+        add(ui);
+    }
+}
+
+/// The step between two trays (the gap between Catalog's rows and By Date in Classic).
+fn tray_gap(ui: &mut egui::Ui) {
+    let gap = crate::look::dense(ui).map_or(6.0, |s| s.grid.step);
+    ui.add_space(gap);
+}
+
 /// The column's panels under the pinned Navigator, in their scroll area.
 fn scrolled_columns(app: &mut LccApp, ui: &mut egui::Ui, side: &[PanelId], total: usize, picks: usize, deleted: usize) {
     egui::ScrollArea::both().id_salt("left-scroll").auto_shrink([false, false]).show_viewport(ui, |ui, viewport| {
@@ -126,7 +168,7 @@ fn scrolled_columns(app: &mut LccApp, ui: &mut egui::Ui, side: &[PanelId], total
         // …and the deepest row drawn (or passed over out of sight) sets next frame's indent step,
         // so a deep library path narrows the nesting before it cuts the names
         let deepest = ui.data(|d| d.get_temp::<f32>(egui::Id::new("left-deepest-indent-next"))).unwrap_or(0.0);
-        let step = narrowed_step(viewport.width(), deepest, next, super::indent_step(ui.ctx()));
+        let step = narrowed_step(viewport.width(), deepest, next, super::indent_step(ui.ctx()), super::dense_scale(ui.ctx()));
         if step != super::indent_step(ui.ctx()) {
             ui.data_mut(|d| d.insert_temp(egui::Id::new("left-indent-step"), step));
             ui.ctx().request_repaint();
@@ -139,13 +181,14 @@ fn scrolled_columns(app: &mut LccApp, ui: &mut egui::Ui, side: &[PanelId], total
 /// the Classic column's rows carry longer names than `step_for` leaves room for. A wider step is
 /// taken only when the content would fit at it (as if every level of the deepest row widened), so
 /// the step settles instead of flipping between two bands.
-fn narrowed_step(panel_w: f32, deepest: f32, content: f32, current: f32) -> f32 {
+fn narrowed_step(panel_w: f32, deepest: f32, content: f32, current: f32, scale: f32) -> f32 {
     let levels = deepest / super::INDENT_STEP;
+    let scale = scale.max(0.0);
     let mut step = super::step_for(panel_w, deepest);
     if levels < 1.0 || !(panel_w.is_finite() && content.is_finite()) {
         return step;
     }
-    while step > super::MIN_INDENT_STEP && content + levels * (step - current) > panel_w + 0.5 {
+    while step > super::MIN_INDENT_STEP && content + levels * (step - current) * scale > panel_w + 0.5 {
         step -= 2.0;
     }
     step.max(super::MIN_INDENT_STEP)
@@ -175,16 +218,16 @@ fn columns(app: &mut LccApp, ui: &mut egui::Ui, viewport: Rect, side: &[PanelId]
             PanelId::Navigator => {}
             PanelId::Catalog => {
                 if crate::panels::classic::header(app, ui, p, side).1 {
-                    catalog_section(app, ui, total, picks, deleted, true);
-                    ui.add_space(6.0);
-                    dates_section(app, ui);
+                    tray(ui, |ui| catalog_section(app, ui, total, picks, deleted, true));
+                    tray_gap(ui);
+                    tray(ui, |ui| dates_section(app, ui));
                 }
             }
             PanelId::Folders => {
                 let (r, open) = crate::panels::classic::header(app, ui, p, side);
                 crate::panels::folders::header_buttons(app, ui, r, viewport);
                 if open {
-                    folders_body(app, ui);
+                    tray(ui, |ui| folders_body(app, ui));
                 }
             }
             // the fork's own: folders on disk shown in place, not in the catalog (Lightroom Classic has no such panel,
@@ -197,13 +240,16 @@ fn columns(app: &mut LccApp, ui: &mut egui::Ui, viewport: Rect, side: &[PanelId]
             PanelId::Collections => {
                 let (r, open) = crate::panels::classic::header(app, ui, p, side);
                 // left of the header's disclosure triangle
+                let reserve = if crate::look::dense(ui).is_some() { 0.0 } else { 26.0 };
                 let mut vp = viewport;
-                vp.max.x -= 26.0;
-                collections_plus(app, ui, Rect::from_min_max(r.min, pos2(r.right() - 26.0, r.bottom())), vp);
+                vp.max.x -= reserve;
+                collections_plus(app, ui, Rect::from_min_max(r.min, pos2(r.right() - reserve, r.bottom())), vp);
                 super::top_level_drop_target(app, ui, r);
                 if open {
-                    albums_body(app, ui);
-                    crate::panels::collections::footer(app, ui);
+                    tray(ui, |ui| {
+                        albums_body(app, ui);
+                        crate::panels::collections::footer(app, ui);
+                    });
                 }
             }
             // Develop's own panels: the presets, the photo's versions and its history.
@@ -228,14 +274,14 @@ fn columns(app: &mut LccApp, ui: &mut egui::Ui, viewport: Rect, side: &[PanelId]
             }
             PanelId::Versions => {
                 if crate::panels::classic::header(app, ui, p, side).1 {
-                    versions_or_history(app, ui, crate::panels::right::versions_body);
-                    ui.add_space(6.0);
+                    tray(ui, |ui| versions_or_history(app, ui, crate::panels::right::versions_body));
+                    tray_gap(ui);
                 }
             }
             PanelId::History => {
                 if crate::panels::classic::header(app, ui, p, side).1 {
-                    versions_or_history(app, ui, crate::panels::right::history_body);
-                    ui.add_space(6.0);
+                    tray(ui, |ui| versions_or_history(app, ui, crate::panels::right::history_body));
+                    tray_gap(ui);
                 }
             }
             // upstream's My Photos sidebar (hidden until it is asked for): the whole column as
@@ -342,12 +388,10 @@ fn dates_section(app: &mut LccApp, ui: &mut egui::Ui) {
 fn collections_plus(app: &mut LccApp, ui: &mut egui::Ui, ar: Rect, viewport: Rect) {
     // the + stays at the visible edge when the sidebar is scrolled sideways
     let plus_right = (ar.left() + viewport.max.x).min(ar.right());
-    let mut hdr = ui.new_child(
-        egui::UiBuilder::new()
-            .max_rect(Rect::from_min_max(pos2(plus_right - 50.0, ar.top()), pos2(plus_right, ar.bottom())))
-            .layout(egui::Layout::right_to_left(egui::Align::Center)),
-    );
-    let plus = icon_button(&mut hdr, "albumNew", Icon::Plus, vec2(26.0, 26.0), false, true, "Create Collection");
+    let classic = Rect::from_min_max(pos2(plus_right - 50.0, ar.top()), pos2(plus_right, ar.bottom()));
+    let (area, side) = crate::panels::classic::key_area(ui, ar, plus_right, 1, classic);
+    let mut hdr = crate::panels::classic::key_layout(ui, area);
+    let plus = icon_button(&mut hdr, "albumNew", Icon::Plus, side.map_or(vec2(26.0, 26.0), |s| vec2(s, s)), false, true, "Create Collection");
     egui::Popup::menu(&plus).show(|ui| {
         if ui.button(crate::i18n::tr("Create Collection…")).clicked() {
             app.ui.dialog = Some(crate::state::Dialog::NewAlbum { name: String::new(), folder: false, parent: None, include_selected: true });
@@ -425,6 +469,145 @@ fn folders_body(app: &mut LccApp, ui: &mut egui::Ui) {
             super::folder_rows(app, ui, std::slice::from_ref(n), 0.0);
         } else {
             super::folder_rows(app, ui, &n.children, 0.0);
+        }
+    }
+}
+
+/// The left columns in the new look (Compact - Dense): row and header sizes from the kit, long names kept apart
+/// from what stands at the right, Classic untouched. `LEFT_LOOK_DIR=<folder>` also writes the pictures.
+#[cfg(test)]
+mod tests_look {
+    use std::time::Duration;
+
+    use serde_json::{Value, json};
+
+    use crate::headless::Headless;
+    use crate::module::ModuleId;
+    use crate::{LccApp, Services};
+
+    const T: Duration = Duration::from_secs(20);
+    const LONG: &str = "Harbour Wedding, second shooter, ceremony and first dance selects with a very long name";
+
+    fn app(module: ModuleId, left_w: f32, compact: bool, win_h: f32) -> Headless {
+        let mut app = LccApp::new(lcc_engine::Session::with_demo(), Services { png: None, ..Default::default() });
+        app.ui.settings.compact_layout = compact;
+        app.ui.module = module;
+        app.ui.left_panel = true;
+        app.ui.view = crate::state::ViewMode::PhotoGrid;
+        app.ui.left_width = left_w;
+        let mut h = Headless::new(app, [left_w + 700.0, win_h], 1.0);
+        h.settle(Duration::from_secs(120));
+        h
+    }
+
+    fn exec(h: &mut Headless, command: &str, params: Value) -> Value {
+        let r = h.request("engine.execute", json!({"command": command, "params": params}), T);
+        h.settle(Duration::from_secs(60));
+        r
+    }
+
+    fn rect(h: &Headless, id: &str) -> Option<egui::Rect> {
+        h.app.widgets.iter().find(|(w, _)| w == id).map(|(_, r)| *r)
+    }
+
+    fn save(dir: &std::path::Path, name: &str, image: &egui::ColorImage, width: usize) {
+        let [w, h] = image.size;
+        let w = width.min(w);
+        let mut rgb: Vec<u8> = Vec::with_capacity(w * h * 3);
+        for y in 0..h {
+            for x in 0..w {
+                let c = image.pixels[y * image.size[0] + x];
+                rgb.extend([c.r(), c.g(), c.b()]);
+            }
+        }
+        if let Some(img) = image::RgbImage::from_raw(w as u32, h as u32, rgb) {
+            let _ = std::fs::create_dir_all(dir);
+            let _ = img.save(dir.join(name));
+        }
+    }
+
+    #[test]
+    fn library_rows_are_kit_sized_and_classic_keeps_its_own() {
+        let mut dense = app(ModuleId::Library, 268.0, true, 1000.0);
+        for _ in 0..3 {
+            dense.step();
+        }
+        let all = rect(&dense, "source:all").expect("the All Photographs row");
+        let header = rect(&dense, "classicPanel:catalog").expect("the Catalog header");
+        let g = crate::look::style_ctx(&dense.view.ctx).grid;
+        assert_eq!(all.height(), g.list_row, "kit row");
+        assert_eq!(header.height(), g.header_h, "kit header");
+        let mut classic = app(ModuleId::Library, 268.0, false, 1000.0);
+        for _ in 0..3 {
+            classic.step();
+        }
+        assert_eq!(rect(&classic, "source:all").map(|r| r.height()), Some(super::super::ROW_HEIGHT), "Classic row is as before");
+        assert_eq!(rect(&classic, "classicPanel:catalog").map(|r| r.height()), Some(28.0), "Classic header is as before");
+    }
+
+    #[test]
+    fn a_long_collection_name_stops_before_its_count() {
+        let mut h = app(ModuleId::Library, 268.0, true, 1000.0);
+        let made = exec(&mut h, "album.create", json!({"name": LONG, "addSelected": true}));
+        assert_eq!(made["ok"], true, "{made}");
+        for _ in 0..4 {
+            h.step();
+        }
+        let (label, count) = h
+            .app
+            .widgets
+            .iter()
+            .filter(|(w, _)| w.starts_with("label:album:"))
+            .zip(h.app.widgets.iter().filter(|(w, _)| w.starts_with("count:album:")))
+            .map(|((_, l), (_, c))| (*l, *c))
+            .next()
+            .expect("the collection's label and count");
+        assert!(label.right() < count.left(), "name {label:?} ends before its count {count:?}");
+    }
+
+    /// Writes the three columns at 268 px and at the narrowest and widest, for looking at.
+    #[test]
+    fn pictures() {
+        let Some(dir) = std::env::var_os("LEFT_LOOK_DIR").map(std::path::PathBuf::from) else { return };
+        for (module, name) in [(ModuleId::Library, "library"), (ModuleId::Develop, "develop")] {
+            for w in [268.0_f32, 200.0, 480.0] {
+                let mut h = app(module, w, true, 1000.0);
+                let _ = exec(&mut h, "album.create", json!({"name": LONG, "addSelected": true}));
+                let _ = exec(&mut h, "album.create", json!({"name": "Northlight Studio", "addSelected": true}));
+                if module == ModuleId::Develop {
+                    let _ = exec(&mut h, "preset.create", json!({"name": LONG, "group": "User Presets"}));
+                    let _ = exec(&mut h, "preset.create", json!({"name": "Soft Evening", "group": "User Presets"}));
+                }
+                if module == ModuleId::Develop {
+                    let _ = crate::tests_classic::run(&mut h, "module.switch", json!({"module": "develop"}));
+                }
+                for _ in 0..8 {
+                    h.step();
+                }
+                if module == ModuleId::Develop {
+                    let groups: Vec<String> = h.app.widgets.iter().filter(|(w, _)| w.starts_with("presetGroup:")).map(|(w, _)| w.clone()).collect();
+                    for w in groups.iter().filter(|w| w.contains("Landscape") || w.contains("Portrait") || w.contains("User")) {
+                        h.app.ui.group_open.insert(w.replacen("presetGroup:", "preset:", 1), true);
+                    }
+                    for _ in 0..4 {
+                        h.step();
+                    }
+                }
+                let presets: Vec<String> =
+                    h.app.widgets.iter().filter(|(w, _)| w.starts_with("preset:")).map(|(w, _)| w.clone()).collect();
+                if module == ModuleId::Develop {
+                    if let Some(w) = presets.get(1) {
+                        let _ = h.request("ui.clickWidget", json!({"widget": w}), T);
+                    }
+                    if let Some(w) = presets.get(3) {
+                        let _ = h.request("ui.hoverWidget", json!({"widget": w}), T);
+                    }
+                } else {
+                    let _ = h.request("ui.hoverWidget", json!({"widget": "source:picks"}), T);
+                }
+                let image = h.paint();
+                save(&dir, &format!("{name}-{}.png", w as u32), &image, w as usize);
+            }
         }
     }
 }
