@@ -2103,99 +2103,6 @@ fn cmd_icon(app: &LccApp, ui: &mut egui::Ui, id: &str, icon: Icon, label: &str, 
     r
 }
 
-#[cfg(test)]
-mod tests {
-    // Feature: the History panel greys out the steps after the cursor
-    #[test]
-    fn history_rows_after_the_cursor_are_greyed() {
-        use super::{HistoryRow, history_row};
-        let rows: Vec<_> = (0..4).map(|i| history_row(i, Some(1))).collect();
-        assert_eq!(rows, [HistoryRow::Done, HistoryRow::Current, HistoryRow::Undone, HistoryRow::Undone]);
-        assert_eq!(history_row(3, Some(3)), HistoryRow::Current, "at the latest step nothing is greyed");
-        assert_eq!(history_row(0, None), HistoryRow::Done);
-    }
-
-    // Feature: the aspect button tells what is locked
-    #[test]
-    fn aspect_label_names_presets_in_either_orientation() {
-        assert_eq!(super::aspect_label(None, Some(1.5), &[]), "Free");
-        assert_eq!(super::aspect_label(Some((1600, 900)), None, &[]), "16 × 9");
-        assert_eq!(super::aspect_label(Some((900, 1600)), None, &[]), "16 × 9", "portrait 16:9");
-        assert_eq!(super::aspect_label(Some((400, 500)), None, &[]), "4 × 5 / 8 × 10");
-    }
-
-    #[test]
-    fn aspect_label_prefers_original_over_a_coinciding_preset_and_never_shows_pixel_sizes() {
-        assert_eq!(super::aspect_label(Some((300, 200)), Some(1.5), &[]), "Original");
-        assert_eq!(super::aspect_label(Some((600_000, 400_000)), Some(1.5), &[]), "Original");
-        assert_eq!(super::aspect_label(Some((137, 100)), Some(1.5), &[]), "1.37 : 1");
-        assert_eq!(super::aspect_label(Some((0, 5)), None, &[]), "Free");
-    }
-
-    #[test]
-    fn short_times() {
-        assert_eq!(super::short_time("2026-09-30T12:00:05"), "Sep 30, 2026, 12:00 PM");
-        assert_eq!(super::short_time("2026-01-02"), "Jan 2, 2026");
-    }
-}
-
-/// The selection tools of the Remove panel. With Add or Subtract they write into the selected spot's own selection;
-/// with + New (and when no spot is selected) each makes a new spot. They never touch the mask list.
-fn remove_selection_section(app: &mut LccApp, ui: &mut egui::Ui, sel: Option<(usize, &lcc_develop::Spot)>) {
-    ui.horizontal_wrapped(|ui| {
-        let (refine, subtract) = (app.ui.remove_sel_refine, app.ui.remove_sel_subtract);
-        if text_button(ui, "removeSelAdd", crate::i18n::tr("Add"), refine && !subtract).clicked() {
-            app.ui.remove_sel_refine = true;
-            app.ui.remove_sel_subtract = false;
-        }
-        if text_button(ui, "removeSelSubtract", crate::i18n::tr("Subtract"), refine && subtract).clicked() {
-            app.ui.remove_sel_refine = true;
-            app.ui.remove_sel_subtract = true;
-        }
-    });
-    // tools that wait for a stroke or a click on the photo
-    ui.horizontal_wrapped(|ui| {
-        // the brush is the one in use unless another is picked
-        for (key, id, label) in
-            [(None, "removeSelBrush", "Brush"), (Some("object"), "removeSelObject", "Object"), (Some("colour"), "removeSelColour", "Colour key")]
-        {
-            let on = app.ui.remove_sel_tool.as_deref().filter(|t| *t != "brush") == key;
-            if text_button(ui, id, crate::i18n::tr(label), on).clicked() {
-                app.ui.remove_sel_tool = key.map(str::to_string);
-            }
-        }
-    });
-    if app.ui.remove_sel_tool.as_deref() == Some("colour") {
-        ui.add(egui::Slider::new(&mut app.ui.remove_sel_tolerance, 0.0..=100.0).text(crate::i18n::tr("Tolerance")));
-    }
-    // one-click selections
-    ui.horizontal_wrapped(|ui| {
-        for (kind, id, label) in [
-            ("subject", "removeSelSubject", "Subject"),
-            ("sky", "removeSelSky", "Sky"),
-            ("clothing", "removeSelClothing", "Clothing"),
-            ("people", "removeSelPeople", "People"),
-            ("background", "removeSelBackground", "Background"),
-        ] {
-            if text_button(ui, id, crate::i18n::tr(label), false).clicked() {
-                one_click_selection(app, ui.ctx(), kind, sel);
-            }
-        }
-    });
-    if let Some((i, sp)) = sel
-        && sp.selection.as_ref().is_some_and(|s| !s.is_empty())
-    {
-        ui.horizontal_wrapped(|ui| {
-            if text_button(ui, "removeSelUndo", crate::i18n::tr("Undo Step"), false).clicked() {
-                let _ = app.run("spot.selection.undo", json!({"index": i}));
-            }
-            if text_button(ui, "removeSelClear", crate::i18n::tr("Clear Selection"), false).clicked() {
-                let _ = app.run("spot.selection.clear", json!({"index": i}));
-            }
-        });
-    }
-}
-
 /// A one-click selection (Subject, Sky, Clothing, People, Background) for Remove, in the selected spot's mode.
 fn one_click_selection(app: &mut LccApp, ctx: &egui::Context, kind: &str, sel: Option<(usize, &lcc_develop::Spot)>) {
     // + New: a selection of its own, in the selected spot's mode
@@ -2416,4 +2323,97 @@ fn selected_spot_card(app: &mut LccApp, ui: &mut egui::Ui, lay: super::look_rows
         }
     });
     super::look_rows::between(ui);
+}
+
+#[cfg(test)]
+mod tests {
+    // Feature: the History panel greys out the steps after the cursor
+    #[test]
+    fn history_rows_after_the_cursor_are_greyed() {
+        use super::{HistoryRow, history_row};
+        let rows: Vec<_> = (0..4).map(|i| history_row(i, Some(1))).collect();
+        assert_eq!(rows, [HistoryRow::Done, HistoryRow::Current, HistoryRow::Undone, HistoryRow::Undone]);
+        assert_eq!(history_row(3, Some(3)), HistoryRow::Current, "at the latest step nothing is greyed");
+        assert_eq!(history_row(0, None), HistoryRow::Done);
+    }
+
+    // Feature: the aspect button tells what is locked
+    #[test]
+    fn aspect_label_names_presets_in_either_orientation() {
+        assert_eq!(super::aspect_label(None, Some(1.5), &[]), "Free");
+        assert_eq!(super::aspect_label(Some((1600, 900)), None, &[]), "16 × 9");
+        assert_eq!(super::aspect_label(Some((900, 1600)), None, &[]), "16 × 9", "portrait 16:9");
+        assert_eq!(super::aspect_label(Some((400, 500)), None, &[]), "4 × 5 / 8 × 10");
+    }
+
+    #[test]
+    fn aspect_label_prefers_original_over_a_coinciding_preset_and_never_shows_pixel_sizes() {
+        assert_eq!(super::aspect_label(Some((300, 200)), Some(1.5), &[]), "Original");
+        assert_eq!(super::aspect_label(Some((600_000, 400_000)), Some(1.5), &[]), "Original");
+        assert_eq!(super::aspect_label(Some((137, 100)), Some(1.5), &[]), "1.37 : 1");
+        assert_eq!(super::aspect_label(Some((0, 5)), None, &[]), "Free");
+    }
+
+    #[test]
+    fn short_times() {
+        assert_eq!(super::short_time("2026-09-30T12:00:05"), "Sep 30, 2026, 12:00 PM");
+        assert_eq!(super::short_time("2026-01-02"), "Jan 2, 2026");
+    }
+}
+
+/// The selection tools of the Remove panel. With Add or Subtract they write into the selected spot's own selection;
+/// with + New (and when no spot is selected) each makes a new spot. They never touch the mask list.
+fn remove_selection_section(app: &mut LccApp, ui: &mut egui::Ui, sel: Option<(usize, &lcc_develop::Spot)>) {
+    ui.horizontal_wrapped(|ui| {
+        let (refine, subtract) = (app.ui.remove_sel_refine, app.ui.remove_sel_subtract);
+        if text_button(ui, "removeSelAdd", crate::i18n::tr("Add"), refine && !subtract).clicked() {
+            app.ui.remove_sel_refine = true;
+            app.ui.remove_sel_subtract = false;
+        }
+        if text_button(ui, "removeSelSubtract", crate::i18n::tr("Subtract"), refine && subtract).clicked() {
+            app.ui.remove_sel_refine = true;
+            app.ui.remove_sel_subtract = true;
+        }
+    });
+    // tools that wait for a stroke or a click on the photo
+    ui.horizontal_wrapped(|ui| {
+        // the brush is the one in use unless another is picked
+        for (key, id, label) in
+            [(None, "removeSelBrush", "Brush"), (Some("object"), "removeSelObject", "Object"), (Some("colour"), "removeSelColour", "Colour key")]
+        {
+            let on = app.ui.remove_sel_tool.as_deref().filter(|t| *t != "brush") == key;
+            if text_button(ui, id, crate::i18n::tr(label), on).clicked() {
+                app.ui.remove_sel_tool = key.map(str::to_string);
+            }
+        }
+    });
+    if app.ui.remove_sel_tool.as_deref() == Some("colour") {
+        ui.add(egui::Slider::new(&mut app.ui.remove_sel_tolerance, 0.0..=100.0).text(crate::i18n::tr("Tolerance")));
+    }
+    // one-click selections
+    ui.horizontal_wrapped(|ui| {
+        for (kind, id, label) in [
+            ("subject", "removeSelSubject", "Subject"),
+            ("sky", "removeSelSky", "Sky"),
+            ("clothing", "removeSelClothing", "Clothing"),
+            ("people", "removeSelPeople", "People"),
+            ("background", "removeSelBackground", "Background"),
+        ] {
+            if text_button(ui, id, crate::i18n::tr(label), false).clicked() {
+                one_click_selection(app, ui.ctx(), kind, sel);
+            }
+        }
+    });
+    if let Some((i, sp)) = sel
+        && sp.selection.as_ref().is_some_and(|s| !s.is_empty())
+    {
+        ui.horizontal_wrapped(|ui| {
+            if text_button(ui, "removeSelUndo", crate::i18n::tr("Undo Step"), false).clicked() {
+                let _ = app.run("spot.selection.undo", json!({"index": i}));
+            }
+            if text_button(ui, "removeSelClear", crate::i18n::tr("Clear Selection"), false).clicked() {
+                let _ = app.run("spot.selection.clear", json!({"index": i}));
+            }
+        });
+    }
 }
