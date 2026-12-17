@@ -1,0 +1,176 @@
+//! The owner's rules, checked on what the panel really draws.
+
+use egui::{Pos2, Rect, vec2};
+use egui_kittest::Harness;
+use ui_kit_mockups::develop::{self, Model};
+use ui_kit_mockups::kit::{self, Log};
+use ui_kit_mockups::style::{self, Style, Thumb};
+use ui_kit_mockups::{parts, render};
+
+fn styles() -> Vec<Style> {
+    style::ALL.into_iter().chain([style::with_rows(style::B, 21.0)]).collect()
+}
+
+fn drawn(s: &Style) -> Log {
+    let (mut model, mut log) = (Model::default(), Log::default());
+    render::picture(s, develop::SIZE, 1.0, |ui| {
+        log = Log::default();
+        develop::show(ui, s, &mut model, develop::SHOWN, &mut log);
+    });
+    log
+}
+
+fn row(log: &Log, name: &str) -> (f32, Rect) {
+    let r = log.rows.iter().find(|(n, _, _)| n == name).unwrap_or_else(|| panic!("no row {name}"));
+    (r.1, r.2)
+}
+
+#[test]
+fn text_keeps_clear_of_every_border_and_is_never_cut_off() {
+    for s in &styles() {
+        let log = drawn(s);
+        assert!(log.inks.len() > 80);
+        for ink in &log.inks {
+            assert!(!ink.elided, "{}: {:?} is cut off", s.name, ink.text);
+            assert!(ink.inside.expand(0.5).contains_rect(ink.rect), "{}: {ink:?}", s.name);
+        }
+    }
+}
+
+#[test]
+fn every_row_shares_the_same_columns() {
+    for s in &styles() {
+        let log = drawn(s);
+        let tracks: Vec<Rect> = log.rows.iter().map(|r| r.2).filter(|r| r.height() == s.grid.track_h).collect();
+        assert_eq!(tracks.len(), 32, "{}", s.name);
+        for t in &tracks {
+            assert_eq!((t.left(), t.width()), (tracks[0].left(), tracks[0].width()), "{}", s.name);
+        }
+        // keys of one row are whole pixels wide, so no key is a pixel wider than its neighbour
+        let g = s.grid;
+        for (width, parts) in [(g.control_w, 2.0), (g.control_w, 4.0), (g.control_w - 2.0 * g.step, 3.0), (g.panel_w() - 2.0 * g.margin, 6.0)] {
+            assert_eq!((width / parts).fract(), 0.0);
+        }
+        assert_eq!(g.panel_w(), develop::SIZE[0]);
+    }
+}
+
+#[test]
+fn rows_and_gaps_meet_the_measured_targets() {
+    for s in &styles() {
+        let log = drawn(s);
+        let gap = |a: &str, b: &str| row(&log, b).0 - row(&log, a).0;
+        assert_eq!(gap("Exposure", "Contrast"), s.grid.slider_row);
+        assert!((30.0..=33.0).contains(&gap("Contrast", "Highlights")));
+        assert!((48.0..=53.0).contains(&gap("Tint", "Exposure")));
+        assert!((48.0..=53.0).contains(&gap("Blacks", "Texture")));
+        assert_eq!(s.grid.header_h, 32.0);
+        assert!(s.grid.track_w() / s.grid.panel_w() >= 0.58, "{}", s.name);
+    }
+    for s in &style::ALL {
+        // with 20 px rows the Retouch header is still in view, as on the owner's screen
+        let (y, _) = row(&drawn(s), "Retouch");
+        assert!(y + s.grid.header_h / 2.0 <= develop::SIZE[1] - s.grid.footer_h);
+    }
+}
+
+#[test]
+fn corners_text_sizes_and_spacing_follow_the_rules() {
+    for s in &styles() {
+        let g = s.grid;
+        assert!(g.radius <= 3);
+        if let Thumb::Cap { w, h } = s.thumb {
+            assert!(w < h && h < g.slider_row);
+        }
+        assert_eq!([s.text.body, s.text.list, s.text.title, s.text.window], [10.5, 12.0, 13.0, 15.0]);
+        for gap in [g.margin, g.gutter, g.pad, g.divide, g.caption, g.caption_first, g.control_h, g.header_h, g.footer_h, g.histogram_h] {
+            assert_eq!(gap % g.step, 0.0, "{gap} is off the spacing step");
+        }
+    }
+}
+
+#[test]
+fn the_parts_sheet_cuts_off_only_the_long_folder_name() {
+    let mut log = Log::default();
+    render::picture(&style::C, parts::SIZE, 1.0, |ui| {
+        log = Log::default();
+        parts::show(ui, &style::C, &mut log);
+    });
+    let cut: Vec<&str> = log.inks.iter().filter(|i| i.elided).map(|i| i.text.as_str()).collect();
+    assert_eq!(cut, ["Nora and Finn, the long weekend by the lake"]);
+}
+
+struct Live {
+    ready: bool,
+    model: Model,
+    log: Log,
+}
+
+fn live() -> Harness<'static, Live> {
+    Harness::builder().with_step_dt(1.0 / 60.0).with_size(vec2(develop::SIZE[0], develop::SIZE[1])).build_ui_state(
+        |ui, live: &mut Live| {
+            if !live.ready {
+                kit::install(ui.ctx(), &style::C);
+                live.ready = true;
+                ui.ctx().request_repaint();
+                return;
+            }
+            live.log = Log::default();
+            develop::show(ui, &style::C, &mut live.model, &[], &mut live.log);
+        },
+        Live { ready: false, model: Model::default(), log: Log::default() },
+    )
+}
+
+fn click(h: &mut Harness<'_, Live>, at: Pos2) {
+    h.drag_at(at);
+    h.step();
+    h.drop_at(at);
+    h.step();
+}
+
+#[test]
+fn a_slider_drags_and_a_double_click_resets_it() {
+    let mut h = live();
+    h.run();
+    let track = row(&h.state().log, "Whites").1;
+    h.hover_at(track.center());
+    h.step();
+    h.drag_at(track.center());
+    h.step();
+    h.hover_at(track.right_center());
+    h.step();
+    h.drop_at(track.right_center());
+    h.run();
+    assert_eq!(h.state().model.values["whites"], 100.0);
+    h.run_steps(60);
+    click(&mut h, track.center());
+    click(&mut h, track.center());
+    h.run();
+    assert_eq!(h.state().model.values["whites"], 0.0);
+}
+
+#[test]
+fn a_header_opens_and_closes_its_section() {
+    let mut h = live();
+    h.run();
+    let before = row(&h.state().log, "Retouch").0;
+    let bar = row(&h.state().log, "Detail").1;
+    click(&mut h, bar.center());
+    h.run();
+    assert!(row(&h.state().log, "Retouch").0 < before);
+}
+
+#[test]
+fn pictures_are_whole_at_both_scales() {
+    for (scale, size) in [(1.0, [450, 1444]), (2.0, [900, 2888])] {
+        let mut model = Model::default();
+        let image = render::picture(&style::A, develop::SIZE, scale, |ui| {
+            develop::show(ui, &style::A, &mut model, develop::SHOWN, &mut Log::default());
+        });
+        assert_eq!(image.size, size);
+        assert!(image.pixels.iter().all(|p| p.a() == 255));
+        // the panel's own colour reaches the last row
+        assert_ne!(image.pixels[image.pixels.len() - 1], egui::Color32::BLACK);
+    }
+}

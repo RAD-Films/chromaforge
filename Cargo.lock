@@ -9385,6 +9385,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "ui-kit-mockups"
+version = "26.46.2"
+dependencies = [
+ "egui",
+ "egui_kittest",
+ "png 0.18.1",
+]
+
+[[package]]
 name = "unarray"
 version = "0.1.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"

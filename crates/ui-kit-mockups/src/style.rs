@@ -1,0 +1,555 @@
+//! Every size, gap and colour of the kit. A, B and C are three values of one [`Style`]; nothing
+//! outside this file types in a number that can be seen.
+
+use egui::Color32;
+
+const fn grey(v: u8) -> Color32 {
+    Color32::from_gray(v)
+}
+const NONE: Color32 = Color32::TRANSPARENT;
+
+/// One lit surface. Light always falls from above, so a raised face is light on its top line with a
+/// shadow under it, and a sunken face is dark on its top line with a light lip under it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Face {
+    /// The fill, top to bottom.
+    pub top: Color32,
+    pub bottom: Color32,
+    /// The 1 px outline.
+    pub edge: Color32,
+    /// The 1 px line just inside the top edge, and the one just inside the bottom edge.
+    pub lit: Color32,
+    pub shade: Color32,
+    /// The 1 px line just below the face: a shadow (raised) or a lip (sunken).
+    pub under: Color32,
+}
+
+impl Face {
+    const fn flat(fill: Color32, edge: Color32) -> Face {
+        Face { top: fill, bottom: fill, edge, lit: NONE, shade: NONE, under: NONE }
+    }
+    const fn raised(top: u8, bottom: u8, edge: u8, lit: u8, under: u8) -> Face {
+        Face { top: grey(top), bottom: grey(bottom), edge: grey(edge), lit: grey(lit), shade: NONE, under: grey(under) }
+    }
+    const fn sunken(top: u8, bottom: u8, edge: u8, lip: u8) -> Face {
+        Face { top: grey(top), bottom: grey(bottom), edge: grey(edge), lit: NONE, shade: NONE, under: grey(lip) }
+    }
+    const fn edged(self, edge: Color32) -> Face {
+        Face { edge, ..self }
+    }
+}
+
+/// What the pointer, the keyboard or the photo is doing to a part.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum State {
+    Normal,
+    Hover,
+    Pressed,
+    Focused,
+    Selected,
+    Disabled,
+}
+
+impl State {
+    pub const ALL: [State; 6] = [State::Normal, State::Hover, State::Pressed, State::Focused, State::Selected, State::Disabled];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            State::Normal => "Normal",
+            State::Hover => "Hover",
+            State::Pressed => "Pressed",
+            State::Focused => "Focused",
+            State::Selected => "Selected",
+            State::Disabled => "Disabled",
+        }
+    }
+}
+
+/// One part's face in each [`State`].
+#[derive(Clone, Copy, Debug)]
+pub struct Faces {
+    pub normal: Face,
+    pub hover: Face,
+    pub pressed: Face,
+    pub focused: Face,
+    pub selected: Face,
+    pub disabled: Face,
+}
+
+impl Faces {
+    pub fn at(&self, state: State) -> &Face {
+        match state {
+            State::Normal => &self.normal,
+            State::Hover => &self.hover,
+            State::Pressed => &self.pressed,
+            State::Focused => &self.focused,
+            State::Selected => &self.selected,
+            State::Disabled => &self.disabled,
+        }
+    }
+}
+
+/// What the number a person drags looks like.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Thumb {
+    Round {
+        size: f32,
+    },
+    /// A fader cap with a 1 px index line, so the position reads to the pixel.
+    Cap {
+        w: f32,
+        h: f32,
+    },
+}
+
+/// What holds a group of sliders together.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Backing {
+    /// Space and a line.
+    Open,
+    /// A sunken tray around the caption and its rows.
+    Tray,
+    /// A recess for tracks and numbers; labels are printed on the panel beside it.
+    Bay,
+}
+
+/// Sizes, in points. `step` is the one spacing unit: every gap below is a multiple of it.
+#[derive(Clone, Copy, Debug)]
+pub struct Grid {
+    pub step: f32,
+    /// The three columns every row shares, and the space round them.
+    pub margin: f32,
+    pub label_w: f32,
+    pub gutter: f32,
+    pub control_w: f32,
+    pub number_w: f32,
+    /// How far a track keeps from its column's sides.
+    pub track_inset: f32,
+    /// Row heights.
+    pub slider_row: f32,
+    pub control_h: f32,
+    pub header_h: f32,
+    pub footer_h: f32,
+    pub list_row: f32,
+    pub form_row: f32,
+    /// Extra space between two groups of sliders: without a caption, with one, and for a section's first caption.
+    pub divide: f32,
+    pub caption: f32,
+    pub caption_first: f32,
+    pub histogram_h: f32,
+    /// Space between a border and the text inside it.
+    pub pad: f32,
+    pub number_h: f32,
+    pub track_h: f32,
+    pub tick: f32,
+    pub icon: f32,
+    pub tool_icon: f32,
+    pub switch_w: f32,
+    pub switch_h: f32,
+    pub radius: u8,
+    /// The dark seam above a section header.
+    pub seam: f32,
+    pub line: f32,
+}
+
+impl Grid {
+    pub fn control_x(&self) -> f32 {
+        self.margin + self.label_w + self.gutter
+    }
+    pub fn panel_w(&self) -> f32 {
+        self.control_x() + self.control_w + self.margin
+    }
+    pub fn track_w(&self) -> f32 {
+        self.control_w - self.number_w - if self.track_inset > 0.0 { 2.0 * self.track_inset } else { self.gutter }
+    }
+}
+
+/// The kit's four text sizes.
+#[derive(Clone, Copy, Debug)]
+pub struct Type {
+    pub body: f32,
+    pub list: f32,
+    pub title: f32,
+    pub window: f32,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Style {
+    pub name: &'static str,
+    pub grid: Grid,
+    pub text: Type,
+    pub thumb: Thumb,
+    pub backing: Backing,
+
+    pub ink: Color32,
+    pub ink_dim: Color32,
+    pub ink_off: Color32,
+    pub icon: Color32,
+
+    /// The panel, the photo area beside it, and the seam between sections.
+    pub panel: Color32,
+    pub canvas: Color32,
+    pub seam: Color32,
+    /// A drawn line, and the light line under it that makes it look cut in (transparent: a plain line).
+    pub rule: Color32,
+    pub rule_lip: Color32,
+    /// Behind the row under the pointer.
+    pub row_hover: Color32,
+    pub accent: Color32,
+    pub accent_ink: Color32,
+    pub focus: Color32,
+
+    /// Raised: you can press it.
+    pub header: Faces,
+    pub key: Faces,
+    pub cap: Faces,
+    pub cap_index: Color32,
+    /// Sunken: you can type in it, or it holds content.
+    pub field: Faces,
+    pub number: Faces,
+    pub well: Face,
+    pub tray: Face,
+    pub lane: Color32,
+    pub groove: Face,
+
+    /// A grey track's dark end, middle and light end.
+    pub track: [Color32; 3],
+    /// How bright a track is along its whole length, and between its default and the thumb, where it
+    /// shows what changed. Colours light up less than greys, so they stay quieter than the photo.
+    pub track_rest: f32,
+    pub track_lit: f32,
+    pub track_lit_colour: f32,
+    /// How much the lit span is taller than its track, above and below.
+    pub lit_grow: f32,
+    /// The line through a group's shared zero.
+    pub axis: Color32,
+    /// The empty ring round a round thumb.
+    pub thumb_gap: f32,
+
+    /// Histogram: red, green, blue, yellow, magenta, cyan, and all three.
+    pub histogram: [Color32; 7],
+    pub zone: Color32,
+
+    /// Floating surfaces.
+    pub window: Face,
+    pub shadow: Color32,
+    pub labels: [Color32; 5],
+}
+
+const GRID: Grid = Grid {
+    step: 4.0,
+    margin: 12.0,
+    label_w: 70.0,
+    gutter: 12.0,
+    control_w: 344.0,
+    number_w: 44.0,
+    track_inset: 0.0,
+    slider_row: 20.0,
+    control_h: 20.0,
+    header_h: 32.0,
+    footer_h: 36.0,
+    list_row: 20.0,
+    form_row: 24.0,
+    divide: 12.0,
+    caption: 28.0,
+    caption_first: 24.0,
+    histogram_h: 112.0,
+    pad: 8.0,
+    number_h: 16.0,
+    track_h: 2.0,
+    tick: 12.0,
+    icon: 14.0,
+    tool_icon: 16.0,
+    switch_w: 32.0,
+    switch_h: 16.0,
+    radius: 3,
+    seam: 2.0,
+    line: 1.0,
+};
+
+const TYPE: Type = Type { body: 10.5, list: 12.0, title: 13.0, window: 15.0 };
+const ACCENT: Color32 = Color32::from_rgb(0x01, 0x65, 0xdd);
+const FOCUS: Color32 = Color32::from_rgb(0x4a, 0x93, 0xf0);
+const LABELS: [Color32; 5] = [
+    Color32::from_rgb(0xc0, 0x45, 0x45),
+    Color32::from_rgb(0xc8, 0xa0, 0x38),
+    Color32::from_rgb(0x4e, 0x9a, 0x50),
+    Color32::from_rgb(0x46, 0x78, 0xc4),
+    Color32::from_rgb(0x8c, 0x5c, 0xb8),
+];
+
+/// A: today's Charcoal look on a strict grid. Flat faces, the app's own colours.
+pub const A: Style = Style {
+    name: "A",
+    grid: GRID,
+    text: TYPE,
+    thumb: Thumb::Round { size: 10.0 },
+    backing: Backing::Open,
+    ink: Color32::WHITE,
+    ink_dim: grey(0xc8),
+    ink_off: grey(0x78),
+    icon: grey(0xb4),
+    panel: grey(0x2d),
+    canvas: grey(0x1c),
+    seam: grey(0x1c),
+    rule: grey(0x4a),
+    rule_lip: NONE,
+    row_hover: NONE,
+    accent: ACCENT,
+    accent_ink: Color32::WHITE,
+    focus: FOCUS,
+    header: Faces {
+        normal: Face::flat(grey(0x3b), NONE),
+        hover: Face::flat(grey(0x42), NONE),
+        pressed: Face::flat(grey(0x34), NONE),
+        focused: Face::flat(grey(0x3b), FOCUS),
+        selected: Face::flat(grey(0x5e), NONE),
+        disabled: Face::flat(grey(0x33), NONE),
+    },
+    key: Faces {
+        normal: Face::flat(grey(0x3d), grey(0x56)),
+        hover: Face::flat(grey(0x4a), grey(0x62)),
+        pressed: Face::flat(grey(0x34), grey(0x56)),
+        focused: Face::flat(grey(0x3d), FOCUS),
+        selected: Face::flat(grey(0x62), grey(0x62)),
+        disabled: Face::flat(grey(0x33), grey(0x40)),
+    },
+    cap: Faces {
+        normal: Face::flat(grey(0xa0), NONE),
+        hover: Face::flat(grey(0xe0), NONE),
+        pressed: Face::flat(grey(0xff), NONE),
+        focused: Face::flat(grey(0xe0), FOCUS),
+        selected: Face::flat(grey(0xa0), NONE),
+        disabled: Face::flat(grey(0x5a), NONE),
+    },
+    cap_index: NONE,
+    field: Faces {
+        normal: Face::flat(grey(0x22), grey(0x46)),
+        hover: Face::flat(grey(0x22), grey(0x62)),
+        pressed: Face::flat(grey(0x1c), grey(0x62)),
+        focused: Face::flat(grey(0x18), FOCUS),
+        selected: Face::flat(grey(0x22), grey(0x62)),
+        disabled: Face::flat(grey(0x2a), grey(0x3a)),
+    },
+    number: Faces {
+        normal: Face::flat(grey(0x25), NONE),
+        hover: Face::flat(grey(0x1e), grey(0x50)),
+        pressed: Face::flat(grey(0x4a), NONE),
+        focused: Face::flat(grey(0x18), FOCUS),
+        selected: Face::flat(grey(0x25), NONE),
+        disabled: Face::flat(grey(0x2b), NONE),
+    },
+    well: Face::flat(grey(0x0a), NONE),
+    tray: Face::flat(grey(0x2d), NONE),
+    lane: NONE,
+    groove: Face::flat(NONE, NONE),
+    track: [grey(0x48), grey(0x5a), grey(0x8c)],
+    track_rest: 1.0,
+    track_lit: 1.0,
+    track_lit_colour: 1.0,
+    lit_grow: 0.0,
+    axis: NONE,
+    thumb_gap: 2.0,
+    histogram: [
+        Color32::from_rgb(0xa4, 0x24, 0x24),
+        Color32::from_rgb(0x26, 0x96, 0x26),
+        Color32::from_rgb(0x28, 0x32, 0xac),
+        Color32::from_rgb(0xc8, 0xb8, 0x46),
+        Color32::from_rgb(0xc0, 0x50, 0xc8),
+        Color32::from_rgb(0x46, 0xbe, 0xcc),
+        Color32::from_rgb(0xda, 0xdc, 0xe6),
+    ],
+    zone: NONE,
+    window: Face::flat(grey(0x2d), grey(0x56)),
+    shadow: Color32::from_black_alpha(0x60),
+    labels: LABELS,
+};
+
+/// B: the same structure with light on it. Raised bars and keys, sunken trays, wells and grooves.
+pub const B: Style = Style {
+    name: "B",
+    grid: Grid { track_h: 2.0, ..GRID },
+    thumb: Thumb::Round { size: 12.0 },
+    backing: Backing::Tray,
+    panel: grey(0x32),
+    seam: grey(0x14),
+    rule: grey(0x1b),
+    rule_lip: grey(0x3a),
+    header: Faces {
+        normal: Face::raised(0x49, 0x3a, 0x14, 0x5e, 0x22).edged(NONE),
+        hover: Face::raised(0x52, 0x42, 0x14, 0x6a, 0x22).edged(NONE),
+        pressed: Face::sunken(0x32, 0x38, 0x14, 0x3c).edged(NONE),
+        focused: Face::raised(0x49, 0x3a, 0x14, 0x5e, 0x22).edged(FOCUS),
+        selected: Face::raised(0x6c, 0x60, 0x14, 0x84, 0x22).edged(NONE),
+        disabled: Face::raised(0x3a, 0x35, 0x1c, 0x42, 0x2a).edged(NONE),
+    },
+    key: Faces {
+        normal: Face::raised(0x50, 0x3e, 0x17, 0x68, 0x22),
+        hover: Face::raised(0x5c, 0x4a, 0x17, 0x78, 0x22),
+        pressed: Face::sunken(0x2a, 0x32, 0x12, 0x42),
+        focused: Face::raised(0x50, 0x3e, 0x17, 0x68, 0x22).edged(FOCUS),
+        selected: Face::raised(0x78, 0x66, 0x17, 0x92, 0x22),
+        disabled: Face::raised(0x39, 0x35, 0x22, 0x3f, 0x2c),
+    },
+    cap: Faces {
+        normal: Face::raised(0xc6, 0x7c, 0x10, 0xe2, 0x18),
+        hover: Face::raised(0xee, 0xa6, 0x10, 0xff, 0x18),
+        pressed: Face::raised(0xff, 0xd0, 0x10, 0xff, 0x18),
+        focused: Face::raised(0xee, 0xa6, 0x10, 0xff, 0x18).edged(FOCUS),
+        selected: Face::raised(0xc6, 0x7c, 0x10, 0xe2, 0x18),
+        disabled: Face::raised(0x58, 0x4a, 0x1c, 0x60, 0x22),
+    },
+    field: Faces {
+        normal: Face::sunken(0x17, 0x20, 0x10, 0x48),
+        hover: Face::sunken(0x1c, 0x26, 0x10, 0x5c),
+        pressed: Face::sunken(0x12, 0x18, 0x0c, 0x48),
+        focused: Face::sunken(0x10, 0x14, 0x10, 0x48).edged(FOCUS),
+        selected: Face::sunken(0x17, 0x20, 0x10, 0x48),
+        disabled: Face::sunken(0x2a, 0x2c, 0x22, 0x38),
+    },
+    number: Faces {
+        normal: Face::sunken(0x17, 0x1e, 0x10, 0x3c),
+        hover: Face::sunken(0x22, 0x2c, 0x10, 0x58),
+        pressed: Face::sunken(0x30, 0x3a, 0x10, 0x60),
+        focused: Face::sunken(0x0e, 0x12, 0x10, 0x3c).edged(FOCUS),
+        selected: Face::sunken(0x17, 0x1e, 0x10, 0x3c),
+        disabled: Face::sunken(0x24, 0x26, 0x1e, 0x2e),
+    },
+    well: Face::sunken(0x06, 0x0d, 0x04, 0x4a),
+    tray: Face::sunken(0x24, 0x29, 0x18, 0x40),
+    groove: Face::sunken(0x0c, 0x14, 0x0c, 0x3c),
+    thumb_gap: 0.0,
+    window: Face::raised(0x36, 0x30, 0x10, 0x50, 0x10),
+    shadow: Color32::from_black_alpha(0x78),
+    ..A
+};
+
+/// C: the panel as an instrument. Labels are printed on the faceplate, right beside one recess that
+/// holds the faders and a lane of numbers. A track lights up from its default to its cap, so a
+/// changed slider shows how far it moved and an untouched one stays quiet.
+pub const C: Style = Style {
+    name: "C",
+    grid: Grid { track_inset: 8.0, number_h: 18.0, radius: 2, ..GRID },
+    thumb: Thumb::Cap { w: 9.0, h: 14.0 },
+    backing: Backing::Bay,
+    icon: grey(0xc0),
+    panel: grey(0x29),
+    seam: grey(0x0c),
+    rule: grey(0x14),
+    rule_lip: grey(0x38),
+    row_hover: Color32::from_rgba_premultiplied(0x10, 0x10, 0x10, 0x10),
+    header: Faces {
+        normal: Face { top: grey(0x3c), bottom: grey(0x30), edge: NONE, lit: grey(0x50), shade: grey(0x22), under: NONE },
+        hover: Face { top: grey(0x46), bottom: grey(0x39), edge: NONE, lit: grey(0x5e), shade: grey(0x22), under: NONE },
+        pressed: Face { top: grey(0x26), bottom: grey(0x2c), edge: NONE, lit: grey(0x18), shade: grey(0x32), under: NONE },
+        focused: Face { top: grey(0x3c), bottom: grey(0x30), edge: FOCUS, lit: grey(0x50), shade: grey(0x22), under: NONE },
+        selected: Face { top: grey(0x66), bottom: grey(0x5a), edge: NONE, lit: grey(0x7e), shade: grey(0x22), under: NONE },
+        disabled: Face { top: grey(0x2e), bottom: grey(0x2b), edge: NONE, lit: grey(0x36), shade: grey(0x22), under: NONE },
+    },
+    key: Faces {
+        normal: Face::raised(0x44, 0x36, 0x0e, 0x58, 0x1c),
+        hover: Face::raised(0x52, 0x43, 0x0e, 0x6c, 0x1c),
+        pressed: Face::sunken(0x1c, 0x24, 0x0a, 0x38),
+        focused: Face::raised(0x44, 0x36, 0x0e, 0x58, 0x1c).edged(FOCUS),
+        selected: Face::raised(0x74, 0x64, 0x0e, 0x92, 0x1c),
+        disabled: Face::raised(0x2f, 0x2c, 0x1a, 0x35, 0x24),
+    },
+    cap: Faces {
+        normal: Face::raised(0xc4, 0x86, 0x08, 0xe4, 0x0c),
+        hover: Face::raised(0xec, 0xb4, 0x08, 0xff, 0x0c),
+        pressed: Face::raised(0xff, 0xe0, 0x08, 0xff, 0x0c),
+        focused: Face::raised(0xec, 0xb4, 0x08, 0xff, 0x0c).edged(FOCUS),
+        selected: Face::raised(0xc4, 0x86, 0x08, 0xe4, 0x0c),
+        disabled: Face::raised(0x48, 0x3c, 0x12, 0x52, 0x16),
+    },
+    cap_index: grey(0x18),
+    field: Faces {
+        normal: Face::sunken(0x12, 0x18, 0x0a, 0x40),
+        hover: Face::sunken(0x1a, 0x22, 0x0a, 0x54),
+        pressed: Face::sunken(0x0c, 0x12, 0x08, 0x40),
+        focused: Face::sunken(0x0a, 0x0e, 0x0a, 0x40).edged(FOCUS),
+        selected: Face::sunken(0x12, 0x18, 0x0a, 0x40),
+        disabled: Face::sunken(0x22, 0x24, 0x1a, 0x30),
+    },
+    number: Faces {
+        normal: Face::flat(NONE, NONE),
+        hover: Face::flat(grey(0x26), NONE),
+        pressed: Face::flat(grey(0x3c), NONE),
+        focused: Face::flat(grey(0x06), FOCUS),
+        selected: Face::flat(NONE, NONE),
+        disabled: Face::flat(NONE, NONE),
+    },
+    well: Face::sunken(0x04, 0x0a, 0x04, 0x42),
+    tray: Face::sunken(0x18, 0x1c, 0x0a, 0x3a),
+    lane: grey(0x10),
+    groove: Face::flat(grey(0x08), NONE),
+    track_rest: 0.62,
+    track_lit: 1.6,
+    track_lit_colour: 1.2,
+    lit_grow: 1.0,
+    axis: grey(0x46),
+    thumb_gap: 0.0,
+    histogram: [
+        Color32::from_rgb(0x9c, 0x2c, 0x2c),
+        Color32::from_rgb(0x2c, 0x84, 0x38),
+        Color32::from_rgb(0x2c, 0x40, 0xa4),
+        Color32::from_rgb(0xb4, 0xa0, 0x44),
+        Color32::from_rgb(0xa4, 0x4c, 0xa8),
+        Color32::from_rgb(0x44, 0xa2, 0xac),
+        Color32::from_rgb(0xbc, 0xbe, 0xc4),
+    ],
+    zone: grey(0x1a),
+    window: Face::raised(0x30, 0x2a, 0x08, 0x48, 0x08),
+    shadow: Color32::from_black_alpha(0x80),
+    ..B
+};
+
+pub const ALL: [Style; 3] = [A, B, C];
+
+/// `style` with slider rows of `row` points; text and everything else keep their size.
+pub fn with_rows(style: Style, row: f32) -> Style {
+    Style { grid: Grid { slider_row: row, ..style.grid }, ..style }
+}
+
+/// What a slider's track says about the photo.
+#[derive(Clone, Copy, Debug)]
+pub enum Track {
+    Plain,
+    /// Darker to lighter, and the other way round.
+    Rise,
+    Fall,
+    Colour(&'static [Color32]),
+    /// Grey to one colour of the mixer.
+    Band(Color32),
+}
+
+impl Track {
+    pub fn stops(&self, s: &Style) -> Vec<Color32> {
+        let [dark, mid, light] = s.track;
+        match self {
+            Track::Plain => vec![mid, mid],
+            Track::Rise => vec![dark, light],
+            Track::Fall => vec![light, dark],
+            Track::Colour(stops) => stops.to_vec(),
+            Track::Band(c) => vec![grey(0x45), grey(0x45).lerp_to_gamma(*c, 0.6), *c],
+        }
+    }
+}
+
+const fn rgb(hex: u32) -> Color32 {
+    Color32::from_rgb((hex >> 16) as u8, (hex >> 8) as u8, hex as u8)
+}
+
+// the app's own track colours
+pub const TEMP: Track = Track::Colour(&[rgb(0x193961), rgb(0x47566a), rgb(0x60666d), rgb(0x70705b), rgb(0x737339), rgb(0x75742a)]);
+pub const TINT: Track = Track::Colour(&[rgb(0x246123), rgb(0x2c552c), rgb(0x394739), rgb(0x4a3d4c), rgb(0x6b336b), rgb(0x872c87)]);
+pub const VIBRANCE: Track = Track::Colour(&[rgb(0x787878), rgb(0xa05a70), rgb(0xd04068)]);
+pub const SATURATION: Track = Track::Colour(&[rgb(0x787878), rgb(0xa8604e), rgb(0xdc4632)]);
+pub const RED: Track = Track::Band(rgb(0xaa0000));
+pub const ORANGE: Track = Track::Band(rgb(0xbb6600));
+pub const YELLOW: Track = Track::Band(rgb(0xaaaa00));
+pub const GREEN: Track = Track::Band(rgb(0x009900));
+pub const AQUA: Track = Track::Band(rgb(0x00aaaa));
+pub const BLUE: Track = Track::Band(rgb(0x0044cc));
+pub const PURPLE: Track = Track::Band(rgb(0x7722aa));
+pub const MAGENTA: Track = Track::Band(rgb(0xaa0077));
