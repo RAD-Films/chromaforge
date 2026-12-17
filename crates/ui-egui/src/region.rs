@@ -1117,6 +1117,7 @@ mod tests {
 
     /// A view's own tiles always fit the budget (else they would evict each other every frame).
     #[test]
+    #[allow(clippy::assertions_on_constants)]
     fn a_views_tiles_fit_the_tile_budget() {
         assert!(MAX_TILES * TILE * TILE * 4 <= TILE_BUDGET);
         assert_eq!(MAX_SPAN % SNAP, 0);
