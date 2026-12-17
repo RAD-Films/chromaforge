@@ -1,0 +1,46 @@
+//! Settings and the managers in the new look (the Compact - Dense layout): pages are rows of tabs
+//! over cards, drawn small. `SETTINGS_LOOK_DIR=<folder> cargo test -p lcc-ui-egui --lib
+//! settings_look_pictures` writes one picture per page, wide and narrow.
+
+use std::time::Duration;
+
+use serde_json::json;
+
+use crate::headless::Headless;
+use crate::{LccApp, Services};
+
+const SETTLE: Duration = Duration::from_secs(120);
+
+fn dense(size: [f32; 2]) -> Headless {
+    let app = LccApp::new(lcc_engine::Session::with_demo(), Services { png: None, ..Default::default() });
+    let mut h = Headless::new(app, size, 1.0);
+    h.settle(SETTLE);
+    let r = h.request("engine.execute", json!({"command": "view.compactLayout", "params": {"on": true}}), SETTLE);
+    assert_eq!(r["ok"], true, "{r}");
+    h.settle(SETTLE);
+    h
+}
+
+fn save(dir: &std::path::Path, name: &str, image: &egui::ColorImage) {
+    let [w, h] = image.size;
+    let rgb: Vec<u8> = image.pixels.iter().flat_map(|c| [c.r(), c.g(), c.b()]).collect();
+    if let Some(img) = image::RgbImage::from_raw(w as u32, h as u32, rgb) {
+        let _ = std::fs::create_dir_all(dir);
+        let _ = img.save(dir.join(name));
+    }
+}
+
+#[test]
+fn settings_look_pictures() {
+    let Ok(dir) = std::env::var("SETTINGS_LOOK_DIR") else { return };
+    let dir = std::path::PathBuf::from(dir);
+    for (width, tag) in [(1128.0, "wide"), (700.0, "narrow")] {
+        let mut h = dense([width, 682.0]);
+        for (tab, _) in crate::panels::settings::TABS {
+            let r = h.request("engine.execute", json!({"command": "app.settings", "params": {"tab": tab}}), SETTLE);
+            assert_eq!(r["ok"], true, "{r}");
+            let image = h.snapshot(SETTLE);
+            save(&dir, &format!("settings-{tab}-{tag}.png"), &image);
+        }
+    }
+}

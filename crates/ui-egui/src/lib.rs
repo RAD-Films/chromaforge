@@ -452,6 +452,8 @@ mod tests_scroll;
 #[cfg(test)]
 mod tests_settings_back;
 #[cfg(test)]
+mod tests_settings_look;
+#[cfg(test)]
 mod tests_settings_profiles;
 #[cfg(test)]
 mod tests_settings_tab_row;

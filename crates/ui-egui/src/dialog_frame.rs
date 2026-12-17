@@ -639,6 +639,30 @@ pub fn form<R>(ui: &mut Ui, label_w: f32, add: impl FnOnce(&mut Ui) -> R) -> R {
         .inner
 }
 
+/// A [`form`] for one card of the new look's Settings pages: rows as in a dialog (label right-aligned in
+/// its column, controls and help text in the control column) with no panel margin, since the card has
+/// its own padding. `label_w` is this card's label column.
+pub fn card_form<R>(ui: &mut Ui, label_w: f32, add: impl FnOnce(&mut Ui) -> R) -> R {
+    let flags = [Id::new("dialog-form-plain"), Id::new("dialog-form-stacked"), Id::new("dialog-form-active")];
+    let before: Vec<bool> = flags.iter().map(|k| ui.ctx().data(|d| d.get_temp::<bool>(*k)).unwrap_or(false)).collect();
+    let old_w = label_width(ui);
+    set_label_width(ui, label_w);
+    ui.ctx().data_mut(|d| {
+        d.insert_temp(flags[0], false);
+        d.insert_temp(flags[1], false);
+        d.insert_temp(flags[2], true);
+    });
+    let out = add(ui);
+    group_end(ui);
+    ui.ctx().data_mut(|d| {
+        for (k, v) in flags.iter().zip(&before) {
+            d.insert_temp(*k, *v);
+        }
+    });
+    set_label_width(ui, old_w);
+    out
+}
+
 /// Whether `ui` is drawing inside a [`form`] (its helpers then lay out as a form; elsewhere, e.g.
 /// in a side panel, they keep to the panel's own flow).
 pub fn in_form(ui: &Ui) -> bool {
