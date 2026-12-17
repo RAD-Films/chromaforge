@@ -5,7 +5,7 @@ use egui_kittest::Harness;
 use ui_kit_mockups::develop::{self, Model};
 use ui_kit_mockups::kit::{self, Log};
 use ui_kit_mockups::style::{self, State, Style, Thumb};
-use ui_kit_mockups::{full, handles, parts, render};
+use ui_kit_mockups::{film, full, handles, icons, parts, render};
 
 fn styles() -> Vec<Style> {
     style::ALL.into_iter().chain([style::with_rows(style::B, 21.0)]).collect()
@@ -471,4 +471,52 @@ fn the_window_shows_the_library_with_one_auto_sync_switch() {
     let count = |word: &str| log.inks.iter().filter(|i| i.text == word).count();
     assert_eq!(count("Auto Sync"), 1);
     assert_eq!(count(lcc_brand::DISPLAY_NAME), 1);
+}
+
+/// The pixel at `x`, `y`.
+fn pixel(image: &egui::ColorImage, x: f32, y: f32) -> egui::Color32 {
+    image.pixels[y as usize * image.size[0] + x as usize]
+}
+
+#[test]
+fn flag_selection_and_active_photo_each_have_their_own_place() {
+    let s = &style::APPROVED;
+    let g = s.grid;
+    let size = film::Size::of(s, film::DEFAULT);
+    let at = Rect::from_min_size(Pos2::ZERO, size.cell);
+    let shot = |flag, is: kit::Is, active, label| {
+        let f = film::Film { flag, is, active, label, ..film::wide(5, "HW_0001") };
+        render::picture(s, size.cell.into(), 1.0, |ui| {
+            kit::Kit { s, ui, log: &mut Log::default(), shown: &[] }.film(at, "cell", &f, &size);
+        })
+    };
+    let (pick, reject) = (Some(icons::Icon::FlagPickFilled), Some(icons::Icon::FlagReject));
+    let ways = [(kit::PLAIN, false, s.cell[0]), (kit::CHOSEN, false, s.cell[2]), (kit::CHOSEN, true, s.cell[3])];
+    let photo = |image: &egui::ColorImage| pixel(image, at.center().x, size.top + size.photo.y / 2.0);
+    let plain = photo(&shot(None, kit::PLAIN, false, None));
+    for label in [None, Some(0), Some(1), Some(2), Some(3), Some(4)] {
+        for (is, active, grey) in ways {
+            for (flag, foot) in [(None, grey), (pick, s.picked), (reject, s.rejected)] {
+                let image = shot(flag, is, active, label);
+                assert_eq!(pixel(&image, g.film_pad / 2.0 - 1.0, size.top + 9.0), grey, "the grey is the selection alone");
+                assert_eq!(pixel(&image, at.center().x, at.bottom() - 1.0), foot, "the foot is the flag alone");
+                let border = pixel(&image, at.center().x, size.top - 1.0);
+                assert_eq!(border == s.active, active, "only the active photo has the border");
+                assert_eq!(photo(&image) == plain, flag != reject, "only a rejected photo is darkened");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_strip_keeps_its_height_and_gives_the_photo_most_of_it() {
+    let s = &style::APPROVED;
+    let mut last = 0.0;
+    for height in film::HEIGHTS {
+        let size = film::Size::of(s, height);
+        assert!((size.cell.y + s.grid.film_head + s.grid.film_foot - height).abs() < 0.01);
+        assert!(size.photo.y > last && size.photo.y >= size.cell.y * 0.55, "{height}: {size:?}");
+        last = size.photo.y;
+    }
+    assert!(!film::Size::of(s, film::HEIGHTS[0]).named && film::Size::of(s, film::DEFAULT).named);
 }

@@ -10,6 +10,8 @@
 
 pub mod bars;
 pub mod develop;
+pub mod film;
+pub mod film_sheets;
 pub mod frame;
 pub mod full;
 pub mod grips;

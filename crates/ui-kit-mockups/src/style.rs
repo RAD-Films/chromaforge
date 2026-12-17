@@ -315,6 +315,22 @@ pub struct Grid {
     /// A thumbnail in the Library grid.
     pub grid_w: f32,
     pub grid_h: f32,
+    /// The filmstrip: the line that says where the photos come from, the room under the cells for the bar that moves
+    /// them, the name's line over a photo, the marks' line under it, the room between the photo and that line, the
+    /// cell beside the photo, the gap between two cells, and a mark.
+    pub film_head: f32,
+    pub film_foot: f32,
+    pub film_name: f32,
+    pub film_marks: f32,
+    pub film_lip: f32,
+    pub film_pad: f32,
+    pub film_gap: f32,
+    pub mark: f32,
+    /// The border round the active photo, and the marks' line in the Library grid.
+    pub border: f32,
+    pub grid_marks: f32,
+    /// A photo lower than this gives its name's line to the picture.
+    pub film_named: f32,
     /// A drive or a card in the Import list, a tick box in the Import settings, and a row of step keys.
     pub drive_row: f32,
     pub choice_row: f32,
@@ -425,6 +441,17 @@ pub struct Style {
     pub row: [Color32; 3],
     /// A thumbnail's cell: plain, under the pointer, selected, active.
     pub cell: [Color32; 4],
+    /// A selected thumbnail under the pointer.
+    pub cell_over: Color32,
+    /// How a thumbnail shows its flag: which part of the frame changes, what a pick and a reject turn it to, the ink
+    /// on a pick, and the shade over a rejected photo.
+    pub flagging: Flagging,
+    pub picked: Color32,
+    pub rejected: Color32,
+    pub picked_ink: Color32,
+    pub reject_shade: Color32,
+    /// The border round the active photo.
+    pub active: Color32,
     /// Behind a type badge or a count.
     pub badge: Color32,
     /// What went wrong: the outline of its field, and its words.
@@ -487,6 +514,17 @@ const GRID: Grid = Grid {
     scroll_w: 10.0,
     grid_w: 262.0,
     grid_h: 216.0,
+    film_head: 20.0,
+    film_foot: 18.0,
+    film_name: 16.0,
+    film_marks: 14.0,
+    film_lip: 4.0,
+    film_pad: 6.0,
+    film_gap: 2.0,
+    mark: 10.0,
+    border: 2.0,
+    grid_marks: 20.0,
+    film_named: 48.0,
     drive_row: 30.0,
     choice_row: 33.0,
     step_row: 25.0,
@@ -610,7 +648,14 @@ pub const A: Style = Style {
     on_photo: Icon::PickDrag,
     go: GO,
     row: [grey(0x36), grey(0x1c), grey(0x5c)],
-    cell: [grey(0x28), grey(0x3a), grey(0x4c), grey(0x74)],
+    cell: [grey(0x28), grey(0x3a), grey(0x50), grey(0x76)],
+    cell_over: grey(0x5c),
+    flagging: Flagging::Foot,
+    picked: grey(0xc4),
+    rejected: grey(0x0c),
+    picked_ink: grey(0x14),
+    reject_shade: Color32::from_black_alpha(110),
+    active: Color32::WHITE,
     badge: grey(0x18),
     alarm: Color32::from_rgb(0xd2, 0x4c, 0x4c),
     alarm_ink: Color32::from_rgb(0xff, 0xa0, 0x98),
@@ -784,6 +829,24 @@ pub const C: Style = Style {
 };
 
 pub const ALL: [Style; 3] = [A, B, C];
+
+/// Which part of a thumbnail's frame says that the photo is picked or rejected.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Flagging {
+    /// The foot under the photo, where the marks stand, is one solid bar.
+    Foot,
+    /// The whole frame: raised and lit for a pick, sunken for a reject.
+    Relief,
+    /// The left side of the frame, from top to bottom.
+    Spine,
+}
+
+/// Three ways to show a flag on a thumbnail. The design uses the first one.
+pub const FLAGS: [Style; 3] = [
+    APPROVED,
+    Style { flagging: Flagging::Relief, picked: grey(0xd0), ..APPROVED },
+    Style { flagging: Flagging::Spine, picked: grey(0xf0), rejected: Color32::from_rgb(0xd2, 0x4c, 0x4c), ..APPROVED },
+];
 
 /// Round 2: B at 21 px rows with taller buttons, trails from the default, the slim blade, and three
 /// homes for a group's name.

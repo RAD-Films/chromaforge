@@ -301,21 +301,22 @@ impl Kit<'_> {
         let resp = self.touch(rect, id, Sense::click());
         resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, is.enabled, is.selected, c.name));
         let state = self.state(id, &resp, is);
-        let [plain, hover, selected, top] = self.s.cell;
-        let fill = match state {
-            State::Selected if active => top,
-            State::Selected => selected,
-            State::Hover | State::Pressed => hover,
-            _ => plain,
-        };
-        self.p().add(paint::block(self.p(), rect, fill));
+        let strip = rect.with_min_y(rect.bottom() - g.grid_marks);
+        let marks = self.thumb_frame(rect, strip, c.flag, state, is, active);
         if state == State::Focused {
             self.p().rect_stroke(rect, CornerRadius::ZERO, Stroke::new(g.line, self.s.focus), egui::StrokeKind::Inside);
         }
         let (left, right) = (rect.left() + g.pad, rect.right() - g.pad);
-        let (head, foot) = (rect.top() + g.step + g.number_h / 2.0, rect.bottom() - g.step - g.number_h / 2.0);
+        let (head, foot) = (rect.top() + g.step + g.number_h / 2.0, strip.center().y);
         let ink = self.ink(state);
         let mut from = self.badge(right, head, c.kind);
+        if state == State::Disabled {
+            // its drive or folder is away; the picture stays
+            let at = Rect::from_min_size(pos2(from - g.step - g.badge_h, head - g.badge_h / 2.0), vec2(g.badge_h, g.badge_h));
+            self.p().add(paint::plate(self.p(), at, CornerRadius::same(2), self.s.alarm, self.s.alarm));
+            self.icon(at.center(), g.mark, Icon::Warning, self.s.ink);
+            from = at.left();
+        }
         if !c.stack.is_empty() {
             from = self.badge(from - g.step, head, c.stack);
         }
@@ -326,25 +327,25 @@ impl Kit<'_> {
         let mid = (rect.top() + rect.bottom() - h) / 2.0;
         let photo = Rect::from_min_size(pos2(left, mid.floor()), vec2(w, h));
         self.photo(photo, c.scene);
-        if state == State::Disabled {
-            // its file is away: the picture steps back
-            self.p().add(paint::block(self.p(), photo, plain.gamma_multiply(0.7)));
+        self.thumb_over(photo, c.flag, active);
+        let ink = marks;
+        let mut from = left;
+        if let Some(icon) = c.flag {
+            self.icon(pos2(from + g.tick / 2.0, foot), g.tick, icon, ink);
+            from += g.tick + g.step;
         }
         for i in 0..c.stars {
-            self.icon(pos2(left + g.tick / 2.0 + i as f32 * g.tick, foot), g.tick, Icon::StarFilled, ink);
+            self.icon(pos2(from + g.tick / 2.0 + i as f32 * g.tick, foot), g.tick, Icon::StarFilled, ink);
         }
         let mut x = right;
         if let Some(color) = c.label.and_then(|i| self.s.labels.get(i)) {
-            let chip = Rect::from_min_size(
-                pos2(x - g.tick + 2.0 * g.line, foot - g.tick / 2.0 + g.line),
-                vec2(g.tick - 2.0 * g.line, g.tick - 2.0 * g.line),
-            );
-            self.p().add(paint::plate(self.p(), chip, CornerRadius::same(2), *color, *color));
+            let chip = Rect::from_min_size(pos2(x - g.tick, foot - g.tick / 2.0), vec2(g.tick, g.tick));
+            self.p().add(paint::plate(self.p(), chip, CornerRadius::same(2), self.s.badge, self.s.badge));
+            self.p().add(paint::plate(self.p(), chip.shrink(g.line), CornerRadius::same(1), *color, *color));
             x -= g.tick + g.step;
         }
-        for icon in c.edited.then_some(Icon::Sliders).into_iter().chain(c.flag) {
-            self.icon(pos2(x - g.tick / 2.0, foot), g.tick, icon, ink);
-            x -= g.tick + g.step;
+        if c.edited {
+            self.icon(pos2(x - g.tick / 2.0, foot), g.tick, Icon::Sliders, ink);
         }
         resp
     }

@@ -52,7 +52,7 @@ selection with New latched, the brush, the prompt, the selected spot, and Specia
 
 **`9-library-grid.png`** Library, grid: the filter bar in the two rows it takes at this width, then 4 by 3 cells.
 Plain, selected and active are three solid greys, with no frame. HW_0415 is the active photo and three more are
-selected. HW_0417 is hovered and the file of HW_0421 is away. The Raw filter is at work, so its list is light.
+selected. The picked photos have a white foot, and HW_0418 is rejected. HW_0417 is hovered and the file of HW_0421 is away. The Raw filter is at work, so its list is light.
 
 **`10-library-right.png`** Library, right: Histogram, Quick Develop, Keywording, Keyword List and Metadata, with
 Sync Metadata and Sync Settings at the foot. Names are longer here, so the label column is wider and every field
@@ -70,6 +70,51 @@ file types, subfolders, and the Import button with the number it will bring in. 
 columns in place. The toolbar holds the views, stars, flags, colour labels, zoom and the Auto Sync switch. In
 Develop, this switch is hidden while the sliders panel is open, as that panel has its own.
 The Develop module and the Photo menu are hovered.
+
+## The filmstrip
+
+Each thing a cell says has its own place, so any mix can be read:
+
+- **Grey of the cell:** plain, selected, active.
+- **White border round the picture:** the active photo, and only that one.
+- **Foot under the photo:** the flag. White is picked, black is rejected, and a rejected photo is also darkened. This is
+  style A, the owner's choice. The small flag icon stands at the left of the foot.
+- **Colour:** always a label. It has a dark edge, so it reads on every grey and on the white foot.
+- **Line over the photo:** what the file is: name, type, stack, copy, video, file away.
+- **Line under the photo:** what was decided: flag, stars, label, edited, cropped, exported.
+
+A cell is 117 x 104 at the default height and a landscape photo in it is 105 x 70. In the app today it is about 96 x 64
+in a cell 120 wide. The grey round the photo is 6 px at the sides, 16 px above and 18 px below, and all of it is the
+cell: a click there selects this photo alone.
+
+**`12a-filmstrip-develop.png`** The strip in Develop, 2560 wide, 142 high, with its source line and the toolbar. A strip
+this wide means that both side panels are closed, so the toolbar shows the Auto Sync switch, and it is on. HW_0533 is
+active, twelve photos next to it are selected and three more further along. HW_0547 is hovered. The photos are the
+app's own demo scenes, framed as bursts.
+
+**`12b-filmstrip-sizes.png`** The same photos at 96, 142, 220 and 360 px, as wide as the strip is between both side
+panels. Flag, stars, label and stack show at every height. At 96 px the name's line goes to the picture, five stars
+become a star and a number where room is short, and edited, cropped and exported show where they fit.
+
+**`12c-filmstrip-cells.png`** Every condition, landscape and portrait. The first three rows hold each flag as plain,
+selected and active, without a label and with all five.
+
+**`12d-filmstrip-flags.png`** The three flag styles the owner chose from. Kept as a record; A is used everywhere.
+
+The Library grid, the window frame and the thumbnails on parts sheet 3 use the same frame, foot and border.
+
+Left out of the pictures, or drawn another way:
+
+- The glow of a flag, the red of a rejected cell and the lighter or darker grey of a flagged one: the foot says it.
+- The thin ring round every selected photo: the grey says it, and the border belongs to the active photo.
+- The wash of a label over the whole cell: it changed the greys, so the label is a solid chip.
+- Marks turned off in Settings: the cell looks like the plain one.
+- Three dots on an empty cell: the small preview shows from the start, with the dots beside the type.
+- Preview only, connection marks and the keyword painter: the app shows these in the grid, and not in the strip.
+- Mirror Image Mode: the same strip, flipped.
+
+Cropped, video and virtual copy marks are new in the strip. The app shows video and virtual copy in the grid only, and
+has no mark for a crop.
 
 ## Where the order differs from the app today
 

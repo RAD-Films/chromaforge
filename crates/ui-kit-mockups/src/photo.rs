@@ -98,15 +98,53 @@ fn each([w, h]: [usize; 2], f: impl Fn(f32, f32, f32) -> Color32) -> ColorImage 
     ColorImage::new([w, h], pixels)
 }
 
+/// One frame of a shoot: a scene, how close the camera is, where it points from left (-1) to right (1), and how much
+/// light there is.
+#[derive(Clone, Copy, Debug)]
+pub struct Frame {
+    pub scene: usize,
+    pub zoom: f32,
+    pub x: f32,
+    pub light: f32,
+}
+
+/// `frame` at `size` pixels.
+pub fn framed(frame: Frame, size: [usize; 2]) -> ColorImage {
+    static SCENES: OnceLock<Vec<Scene>> = OnceLock::new();
+    match SCENES.get_or_init(lcc_scenes::demo_library).get(frame.scene) {
+        Some(s) => shoot(s, size, frame),
+        None => ColorImage::filled(size, Color32::BLACK),
+    }
+}
+
+/// The small preview a camera puts in its file, enlarged to `size` until the better one is there.
+pub fn preview(frame: Frame, size: [usize; 2], scale: usize) -> ColorImage {
+    let small = size.map(|n| n.div_ceil(scale.max(1)).max(2));
+    let from = framed(frame, small);
+    let at = |x: usize, y: usize| from.pixels.get(y.min(small[1] - 1) * small[0] + x.min(small[0] - 1)).copied().unwrap_or(Color32::BLACK);
+    each(size, |u, v, _| {
+        let (x, y) = ((u * small[0] as f32 - 0.5).max(0.0), (v * small[1] as f32 - 0.5).max(0.0));
+        let (i, j) = (x as usize, y as usize);
+        let row = |j| at(i, j).lerp_to_gamma(at(i + 1, j), x.fract());
+        row(j).lerp_to_gamma(row(j + 1), y.fract())
+    })
+}
+
 /// `scene` at `size` pixels, ready for an sRGB screen. A frame of another shape shows the middle.
 fn develop(scene: &Scene, size: [usize; 2]) -> ColorImage {
+    shoot(scene, size, Frame { scene: 0, zoom: 1.0, x: 0.0, light: 1.0 })
+}
+
+fn shoot(scene: &Scene, size: [usize; 2], frame: Frame) -> ColorImage {
     let [w, h] = size;
-    let (want, has) = (w as f32 / h.max(1) as f32, scene.aspect());
-    let (fw, fh) = if has >= want { ((h as f32 * has).round() as usize, h) } else { (w, (w as f32 / has).round() as usize) };
+    let (tw, th) = ((w as f32 * frame.zoom).round(), (h as f32 * frame.zoom).round());
+    let (want, has) = (tw / th.max(1.0), scene.aspect());
+    let (fw, fh) = if has >= want { ((th * has).round() as usize, th as usize) } else { (tw as usize, (tw / has).round() as usize) };
     let (fw, fh) = (fw.max(w), fh.max(h));
     let full = scene.render(fw, fh);
-    let (x0, y0) = ((fw - w) / 2, (fh - h) / 2);
-    let pixels = (0..w * h).map(|i| full.data.get((y0 + i / w) * fw + x0 + i % w).map_or(Color32::BLACK, |c| screen(*c))).collect();
+    let (x0, y0) = (((fw - w) as f32 * (0.5 + frame.x.clamp(-1.0, 1.0) / 2.0)) as usize, (fh - h) / 2);
+    let light = |c: &[f32; 3]| screen(c.map(|v| v * frame.light));
+    let pixels = (0..w * h).map(|i| full.data.get((y0 + i / w) * fw + x0 + i % w).map_or(Color32::BLACK, light)).collect();
     ColorImage::new(size, pixels)
 }
 

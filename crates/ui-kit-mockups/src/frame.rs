@@ -3,13 +3,16 @@
 
 use egui::{Align, CornerRadius, Rect, Ui, UiBuilder, pos2, vec2};
 
+use crate::film;
 use crate::icons::Icon;
 use crate::kit::{CHOSEN, Kit, Log, Mark, PLAIN, Text};
-use crate::library::{self, OPEN, SHOTS};
+use crate::library::{self, SHOTS};
 use crate::paint;
 use crate::photo;
 use crate::style::{self, State, Style};
 use crate::{left, panel::Panel};
+
+const COPY: &str = "Copy Edit Settings";
 
 pub const SIZE: [f32; 2] = [1920.0, 1080.0];
 
@@ -58,9 +61,10 @@ pub fn show(ui: &mut Ui, s: &Style, log: &mut Log) -> f32 {
 
     let mid = Rect::from_min_max(pos2(west.right(), below), pos2(east.left(), area.bottom()));
     let bar = mid.with_min_y(mid.bottom() - g.footer_h);
-    let strip = Rect::from_min_max(pos2(mid.left(), bar.top() - strip_h(&k)), pos2(mid.right(), bar.top()));
-    toolbar(&mut k, bar);
-    filmstrip(&mut k, strip);
+    let strip = Rect::from_min_max(pos2(mid.left(), bar.top() - film::DEFAULT), pos2(mid.right(), bar.top()));
+    toolbar(&mut k, bar, Module::Library);
+    let source = film::Source { from: "06-20 Harbour Wedding", photos: "1,640 photos", selected: "4 selected", open: "HW_0415.CR3" };
+    film::strip(&mut k, strip, &source, &SHOTS.each_ref().map(film::Film::from), [0.24, 0.3], State::Normal);
     loupe(&mut k, Rect::from_min_max(mid.min, pos2(mid.right(), strip.top())));
     for x in [west.right(), east.left() - g.line] {
         k.p().add(paint::block(k.p(), Rect::from_min_max(pos2(x, below), pos2(x + g.line, area.bottom())), s.seam));
@@ -155,48 +159,14 @@ fn loupe(k: &mut Kit<'_>, room: Rect) {
     k.text(under, Align::Center, under.center().y, dim, "f/8    1/60 s    ISO 100    35 mm    24 to 70 mm f/2.8    8192 × 5464");
 }
 
-fn strip_h(k: &Kit<'_>) -> f32 {
-    let g = k.s.grid;
-    g.form_row + g.cell_h + g.step + g.scroll_w + g.step
+/// Whose toolbar it is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Module {
+    Library,
+    Develop,
 }
 
-/// The photos of the folder in one row: where they come from, the cells, and the bar that moves them.
-fn filmstrip(k: &mut Kit<'_>, strip: Rect) {
-    let g = k.s.grid;
-    k.p().add(paint::block(k.p(), strip, k.s.panel));
-    k.p().add(paint::block(k.p(), strip.with_max_y(strip.top() + g.line), k.s.seam));
-    let head = Rect::from_min_size(strip.min, vec2(strip.width(), g.form_row));
-    let mut line = k.line(head, g.control_h);
-    let (strong, dim, body) = (k.strong(), k.dim(), k.body());
-    line.gap = g.gutter;
-    let r = line.take(k.wide("06-20 Harbour Wedding") + g.margin);
-    k.text(r, Align::Min, r.center().y, strong, "06-20 Harbour Wedding");
-    k.word(&mut line, dim, "1,640 photos");
-    line.part();
-    k.word(&mut line, dim, "4 selected");
-    line.part();
-    k.word(&mut line, body, &format!("{OPEN}.CR3"));
-
-    // the last cell runs on past the edge, as the strip does
-    let mut child = k.ui.new_child(UiBuilder::new().id_salt("film").max_rect(strip));
-    child.set_clip_rect(strip);
-    let mut cut = Log::default();
-    for (i, shot) in SHOTS.iter().enumerate() {
-        let at = pos2(strip.left() + g.step + i as f32 * (g.cell_w + g.step), head.bottom());
-        let r = Rect::from_min_size(at, vec2(g.cell_w, g.cell_h));
-        if r.left() >= strip.right() {
-            break;
-        }
-        let whole = r.right() <= strip.right();
-        let mut film = Kit { s: k.s, ui: &mut child, log: if whole { &mut *k.log } else { &mut cut }, shown: SHOWN };
-        film.cell(r, &format!("film:{}", shot.cell.name), &shot.cell, shot.active, shot.is);
-    }
-    let lane =
-        Rect::from_min_max(pos2(strip.left() + g.step, strip.bottom() - g.step - g.scroll_w), pos2(strip.right() - g.step, strip.bottom() - g.step));
-    k.scroll(lane, "filmScroll", [0.24, 0.3]);
-}
-
-fn toolbar(k: &mut Kit<'_>, bar: Rect) {
+pub fn toolbar(k: &mut Kit<'_>, bar: Rect, module: Module) {
     let g = k.s.grid;
     k.bar(bar);
     let mut line = k.line(bar, g.footer_key);
@@ -235,15 +205,28 @@ fn toolbar(k: &mut Kit<'_>, bar: Rect) {
     k.dropdown(r, "clickZoom", "Click 1:1", PLAIN);
 
     // the marks of the open photo, in the middle of the bar
-    let w = k.stars_w() + 8.0 * key + 4.0 * g.gutter;
+    let copy = k.key_w(COPY);
+    let more = if module == Module::Library { 5.0 * key } else { copy + g.step + key };
+    let w = k.stars_w() + 3.0 * key + more + 4.0 * g.gutter;
     let mut line = k.line(bar, key);
     line.left = (bar.center().x - w / 2.0 - 2.0 * g.gutter).floor();
     let r = line.take(k.stars_w());
-    k.stars(r, "toolStars", 5, 5, PLAIN);
+    let stars = if module == Module::Library { 5 } else { 4 };
+    k.stars(r, "toolStars", stars, stars, PLAIN);
     line.part();
     let r = line.take(3.0 * key);
     k.tools(r, "toolFlag", &[(Icon::Circle, "Unflagged"), (Icon::FlagPick, "Pick"), (Icon::FlagReject, "Reject")], Some(1));
     line.part();
-    let r = line.take(5.0 * key);
-    k.segments(r, "toolLabel", &library::labels(k.s), Some(1), true);
+    match module {
+        Module::Library => {
+            let r = line.take(more);
+            k.segments(r, "toolLabel", &library::labels(k.s), Some(1), true);
+        }
+        Module::Develop => {
+            let r = line.take(copy);
+            k.key(r, "copySettings", Mark::Text(COPY), PLAIN);
+            let r = line.take(key);
+            k.key(r, "copyGear", Mark::Icon(Icon::Gear, "Copy Settings…"), PLAIN);
+        }
+    }
 }

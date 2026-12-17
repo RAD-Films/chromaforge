@@ -4,7 +4,7 @@ use egui::{Color32, ColorImage, Ui};
 
 use crate::kit::Log;
 use crate::style::{self, Style};
-use crate::{frame, incoming, left, library, masks, remove, render, sheets};
+use crate::{film, frame, incoming, left, library, masks, remove, render, sheets};
 
 /// One picture of the design.
 pub struct Screen {
@@ -42,6 +42,10 @@ pub const ALL: &[Screen] = &[
     screen("11-import-right", &style::FORM, RIGHT, incoming::settings),
     screen("11-import-bottom-bar", &style::APPROVED, incoming::BAR_W, incoming::bar),
     screen("12-window-frame", &style::APPROVED, frame::SIZE[0], frame::show),
+    screen("12a-filmstrip-develop", &style::APPROVED, film::DEVELOP_W, film::develop),
+    screen("12b-filmstrip-sizes", &style::APPROVED, film::SIZES_W, film::sizes),
+    screen("12c-filmstrip-cells", &style::APPROVED, film::CELLS_W, film::conditions),
+    screen("12d-filmstrip-flags", &style::APPROVED, film::FLAGS_W, film::flags),
 ];
 
 impl Screen {
