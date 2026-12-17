@@ -63,3 +63,14 @@ visuals (`theme::apply_compact`).
 Other themes: Midnight, Silver and Paper derive their faces from their tokens with the same rule (light from above:
 raised parts light on top with a shadow under, sunken parts dark on top with a light lip). Ask `style.dark` when a
 colour must differ.
+
+## Library grid and faces (`panels/grid_look.rs`)
+
+The grid's cell in the new look is `grid_look::cell_look` (Classic keeps `grid::cell_classic`; `grid::cell` reads the photo,
+asks for the thumbnail and answers clicks for both). It uses `Draw::thumb_frame`, `thumb_over` and `badge`, so the cell, the
+filmstrip and Import share one frame. The foot is `foot_height(style, thumb_size)` high (20 from a medium size, 12 at the
+smallest) and `foot_marks` shrinks and drops marks as the cell narrows: export mark first, then edit mark, then the stars
+fold into one star and a number; the colour label always stays. Compare, Survey and Reference tiles draw the same frame and
+foot (`compare::look_caption`); People cards and face tiles use `grid_look::face_frame` and `face_border`.
+Pictures: `NEW_GRID_SHOTS=<folder> cargo test -p lcc-ui-egui --lib tests_new_grid` writes the grid at three sizes, Compare,
+Survey, People, Silver and Classic.
