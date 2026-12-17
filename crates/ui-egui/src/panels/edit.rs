@@ -1005,7 +1005,7 @@ pub fn sub_title(ui: &mut egui::Ui, title: &str) {
 
 /// A group of rows with its name: in the new look a sunken card with the name at the head of the control
 /// column ([`crate::look::rows::card`]); otherwise the sub-title and then the rows.
-pub fn group<R>(ui: &mut egui::Ui, title: Option<&str>, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+pub fn card_group<R>(ui: &mut egui::Ui, title: Option<&str>, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
     if crate::look::dense(ui).is_some() {
         return crate::look::rows::card(ui, title.map(crate::i18n::tr), add).inner;
     }
