@@ -2682,6 +2682,7 @@ fn selected_spot_card(app: &mut LccApp, ui: &mut egui::Ui, lay: super::look_rows
 }
 
 #[cfg(test)]
+#[allow(clippy::items_after_test_module)]
 mod tests {
     // Feature: the History panel greys out the steps after the cursor
     #[test]
