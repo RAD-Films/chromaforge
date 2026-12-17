@@ -1357,7 +1357,7 @@ fn right_column(app: &mut LccApp, ui: &mut egui::Ui) {
             }
         };
         if mf::dense(ui).is_some() {
-            mf::dropdown(ui, "slideshow-tokens", "Tokens", &crate::i18n::tr("Insert…"), tokens);
+            mf::dropdown(ui, "slideshow-tokens", "Tokens", crate::i18n::tr("Insert…"), tokens);
         } else {
             ui.menu_button(crate::i18n::tr("Tokens"), tokens);
         }

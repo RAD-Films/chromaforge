@@ -854,8 +854,8 @@ fn share_section(ui: &mut egui::Ui, app: &mut LccApp, st: &mut WebUi) {
     if mf::dense(ui).is_some() {
         mf::section(ui, "Share via Immich", "Share via Immich", true, |ui| {
             mf::card(ui, None, |ui| {
-                mf::text(ui, "field:web:shareAccount", "Account", &mut st.share_account, &crate::i18n::tr("blank: the connected one"));
-                mf::text(ui, "field:web:shareAlbum", "Album", &mut st.share_album, &crate::i18n::tr("blank: the collection title"));
+                mf::text(ui, "field:web:shareAccount", "Account", &mut st.share_account, crate::i18n::tr("blank: the connected one"));
+                mf::text(ui, "field:web:shareAlbum", "Album", &mut st.share_album, crate::i18n::tr("blank: the collection title"));
                 mf::slider(ui, "web:shareDays", "Expiry (days)", &mut st.share_days, 0..=365, mf::Slide::default());
                 mf::secret(ui, "field:web:sharePassword", "Link password", &mut st.share_password);
                 let mut dl = !st.share_no_download;

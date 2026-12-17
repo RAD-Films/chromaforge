@@ -364,7 +364,7 @@ pub fn check(ui: &mut Ui, value: &mut bool, text: &str) -> Response {
 /// A key that holds a colour, with the picker under it. Returns the key's response, marked changed when the colour was.
 fn chip_key(ui: &mut Ui, rect: Rect, id: &str, rgb: &mut [u8; 3], name: &str) -> Response {
     let [r, g, b] = *rgb;
-    let mut resp = parts::key(ui, rect, ("mf-chip", id), Mark::Chip(Color32::from_rgb(r, g, b), ""), PLAIN);
+    let resp = parts::key(ui, rect, ("mf-chip", id), Mark::Chip(Color32::from_rgb(r, g, b), ""), PLAIN);
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::ColorButton, true, tr(name)));
     let mut resp = crate::color_readout::on_picker(resp, *rgb);
     let mut colour = Color32::from_rgb(r, g, b);
@@ -511,7 +511,7 @@ pub fn key(ui: &mut Ui, id: &str, text: &str, enabled: bool) -> Response {
 // ------------------------------------------------------------------------------------------------ sliders
 
 /// What a slider row needs besides its value.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Default)]
 pub struct Slide<'a> {
     pub suffix: &'a str,
     pub log: bool,
@@ -521,11 +521,6 @@ pub struct Slide<'a> {
     pub decimals: Option<usize>,
 }
 
-impl Default for Slide<'_> {
-    fn default() -> Self {
-        Slide { suffix: "", log: false, step: None, rest: None, decimals: None }
-    }
-}
 
 impl<'a> Slide<'a> {
     pub fn suffix(mut self, suffix: &'a str) -> Self {
@@ -547,7 +542,7 @@ impl<'a> Slide<'a> {
 }
 
 fn to_share(v: f64, lo: f64, hi: f64, log: bool) -> f64 {
-    if !(hi > lo) || !v.is_finite() {
+    if hi <= lo || hi.is_nan() || lo.is_nan() || !v.is_finite() {
         return 0.0;
     }
     let share = if log && lo > 0.0 && v > 0.0 { (v.ln() - lo.ln()) / (hi.ln() - lo.ln()) } else { (v - lo) / (hi - lo) };

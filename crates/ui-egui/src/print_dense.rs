@@ -375,7 +375,7 @@ pub(super) fn settings_panels(ui: &mut egui::Ui, app: &mut LccApp) {
 
 /// A card that takes a custom cell size; true when Add Cell was pressed.
 fn new_cell_card(ui: &mut egui::Ui, cell: &mut (f32, f32), unit: Unit) -> bool {
-    mf::card(ui, Some(&crate::i18n::tr("Custom Size")), |ui| {
+    mf::card(ui, Some(crate::i18n::tr("Custom Size")), |ui| {
         let u = unit.label();
         if let Some(v) = len_row(ui, "print:newCellW", &format!("Width ({u})"), cell.0, unit, false) {
             cell.0 = v;
@@ -543,7 +543,7 @@ fn color_management(ui: &mut egui::Ui, app: &mut LccApp, ctx: &egui::Context) {
     let destination = app.print.settings.destination.clone();
     let proof = app.ui.proof_profile.clone();
     let profile = app.print.settings.job.color.profile.clone();
-    mf::card(ui, Some(&crate::i18n::tr("Color Management")), |ui| {
+    mf::card(ui, Some(crate::i18n::tr("Color Management")), |ui| {
         let c = &mut app.print.settings.job.color;
         if destination != Destination::Jpeg {
             let r = mf::check(ui, &mut c.bit16, "16 Bit Output");
