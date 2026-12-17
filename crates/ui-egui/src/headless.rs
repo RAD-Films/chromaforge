@@ -452,7 +452,9 @@ impl Headless {
         times.sort_by(f64::total_cmp);
         let at = |q: f64| times.get(((times.len() as f64 - 1.0) * q).round() as usize).copied().unwrap_or(0.0);
         let mean = times.iter().sum::<f64>() / times.len().max(1) as f64;
-        json!({"ok": true, "result": {"frames": times.len(), "medianMs": at(0.5), "p90Ms": at(0.9), "meanMs": mean}})
+        let shapes = self.view.painted_shapes();
+        let texts = shapes.iter().filter(|s| matches!(s, egui::epaint::Shape::Text(_))).count();
+        json!({"ok": true, "result": {"frames": times.len(), "medianMs": at(0.5), "p90Ms": at(0.9), "meanMs": mean, "shapes": shapes.len(), "texts": texts}})
     }
 
     /// Is anything still in progress (renders, file-system checks the sidebar waits for, the albums' counts,
