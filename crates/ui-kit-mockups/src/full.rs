@@ -4,7 +4,7 @@ use egui::{Color32, ColorImage, Ui};
 
 use crate::kit::Log;
 use crate::style::{self, Style};
-use crate::{film, frame, incoming, left, library, masks, remove, render, sheets};
+use crate::{dialogs, export, film, frame, incoming, left, library, manager, masks, popups, remove, rename, render, settings, sheets, window_sheet};
 
 /// One picture of the design.
 pub struct Screen {
@@ -29,6 +29,7 @@ pub const ALL: &[Screen] = &[
     screen("22-parts-1", &style::APPROVED, sheets::CONTROLS_W, sheets::controls),
     screen("22-parts-2", &style::APPROVED, sheets::SLIDERS_W, sheets::sliders),
     screen("22-parts-3", &style::APPROVED, sheets::LISTS_W, sheets::lists),
+    screen("22-parts-4", &style::APPROVED, window_sheet::W, window_sheet::show),
     screen("2-import-left", &style::SIDE, LEFT, left::import),
     screen("3-library-left", &style::SIDE, LEFT, left::library),
     screen("4-develop-left", &style::SIDE, LEFT, left::develop),
@@ -46,6 +47,19 @@ pub const ALL: &[Screen] = &[
     screen("12b-filmstrip-sizes", &style::APPROVED, film::SIZES_W, film::sizes),
     screen("12c-filmstrip-cells", &style::APPROVED, film::CELLS_W, film::conditions),
     screen("12d-filmstrip-flags", &style::APPROVED, film::FLAGS_W, film::flags),
+    screen("13-settings-performance", &style::PREFS, settings::W, settings::performance),
+    screen("14-settings-controls", &style::PREFS, settings::W, settings::controls),
+    screen("15-presets-manager", &style::MANAGER, manager::W, manager::show),
+    screen("16-export-popup", &style::EXPORT, export::W, export::show),
+    screen("17-rename-photos", &style::APPROVED, rename::W, rename::again),
+    screen("17-rename-photos-names-in-use", &style::APPROVED, rename::W, rename::taken),
+    screen("18-photo-menu", &style::APPROVED, popups::MENU_W, popups::photo_menu),
+    screen("19-remove-pin-menu", &style::APPROVED, popups::PIN_W, popups::pin_menu),
+    screen("19-profile-list", &style::APPROVED, popups::PROFILE_W, popups::profiles),
+    screen("20-create-preset", &style::APPROVED, dialogs::W, dialogs::create),
+    screen("20-copy-settings", &style::APPROVED, dialogs::W, dialogs::copy),
+    screen("20-delete-photos", &style::APPROVED, dialogs::W, dialogs::delete),
+    screen("21-messages", &style::APPROVED, popups::MESSAGES[0], popups::messages),
 ];
 
 impl Screen {

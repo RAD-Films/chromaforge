@@ -320,14 +320,20 @@ impl Kit<'_> {
 
     /// [`Self::tabs`] from one x to another.
     pub fn tabs_at(&mut self, [from, to]: [f32; 2], top: f32, id: &str, items: &[&str], chosen: usize) -> Option<usize> {
-        let g = self.s.grid;
         let w = (to - from) / items.len().max(1) as f32;
+        let cells: Vec<[f32; 2]> = (0..items.len()).map(|i| [from + w * i as f32, w]).collect();
+        self.tabs_on(&cells, top, id, items, chosen)
+    }
+
+    /// [`Self::tabs`] that each have their own start and width.
+    pub fn tabs_on(&mut self, cells: &[[f32; 2]], top: f32, id: &str, items: &[&str], chosen: usize) -> Option<usize> {
+        let g = self.s.grid;
         let round = CornerRadius { sw: 0, se: 0, ..self.round() };
         let mut clicked = None;
         // the chosen tab last: it lies in front
         for i in (0..items.len()).filter(|i| *i != chosen).chain([chosen]) {
-            let Some(name) = items.get(i) else { continue };
-            let cell = Rect::from_min_size(pos2(from + w * i as f32, top - g.control_h), vec2(w, g.control_h));
+            let (Some(name), Some([x, w])) = (items.get(i), cells.get(i)) else { continue };
+            let cell = Rect::from_min_size(pos2(*x, top - g.control_h), vec2(*w, g.control_h));
             let is = Is { selected: i == chosen, enabled: true };
             let key = format!("{id}:{i}");
             let resp = self.touch(cell, &key, Sense::click());

@@ -43,7 +43,15 @@ pub struct Tail<'a> {
 #[derive(Clone, Copy)]
 pub enum Item<'a> {
     Line,
-    Pick { name: &'a str, keys: &'a str, ticked: bool, more: bool, is: State },
+    /// The name of the group below it.
+    Head(&'a str),
+    Pick {
+        name: &'a str,
+        keys: &'a str,
+        ticked: bool,
+        more: bool,
+        is: State,
+    },
 }
 
 /// What a photo's thumbnail says about it.
@@ -409,6 +417,13 @@ impl Kit<'_> {
         self.float(rect);
         let (mut y, mut open) = (rect.top() + g.step, rect.top());
         for item in items {
+            if let Item::Head(name) = *item {
+                let room = Rect::from_min_max(pos2(rect.left() + 1.5 * g.pad + g.tick + g.line, y), pos2(rect.right() - g.pad, y + g.control_h));
+                let t = self.strong();
+                self.text(room, Align::Min, room.center().y, t, name);
+                y += g.control_h;
+                continue;
+            }
             let Item::Pick { name, keys, ticked, more, is } = *item else {
                 self.divider(rect.left() + g.line, rect.right() - g.line, y + g.step - g.line);
                 y += g.pad;
@@ -498,14 +513,7 @@ impl Kit<'_> {
     pub fn window(&mut self, rect: Rect, id: &str, title: &str, keys: &[(&str, Is)], go: (&str, Is)) -> Rect {
         let g = self.s.grid;
         self.float(rect);
-        let bar = Rect::from_min_size(rect.min + vec2(g.line, g.line), vec2(rect.width() - 2.0 * g.line, g.header_h));
-        let p = self.p();
-        let face = Face { under: Color32::TRANSPARENT, ..self.s.header.normal };
-        p.add(paint::face(p, bar, CornerRadius { nw: 2, ne: 2, sw: 0, se: 0 }, &face));
-        p.add(paint::block(p, Rect::from_min_size(bar.left_bottom(), vec2(bar.width(), g.line)), self.s.seam));
-        let t = Text { size: self.s.text.window, ..self.body() };
-        self.text(bar.shrink2(vec2(g.gutter - g.line, 0.0)).with_max_x(bar.right() - 3.0 * g.gutter), Align::Min, bar.center().y, t, title);
-        self.icon(pos2(bar.right() - g.gutter - g.tick / 2.0 + g.line, bar.center().y), g.icon, Icon::Close, self.s.icon);
+        let bar = self.title_bar(rect.min, rect.width(), title);
         let w = 2.0 * g.number_w;
         let low = rect.bottom() - g.gutter - g.footer_key;
         let mut x = rect.right() - g.gutter - w;
@@ -515,6 +523,20 @@ impl Kit<'_> {
             self.key(Rect::from_min_size(pos2(x, low), vec2(w, g.footer_key)), &format!("{id}:{name}"), Mark::Text(name), *is);
         }
         Rect::from_min_max(pos2(rect.left() + g.gutter, bar.bottom() + g.gutter), pos2(rect.right() - g.gutter, low - g.gutter))
+    }
+
+    /// The bar with a window's name and its cross.
+    pub fn title_bar(&mut self, at: egui::Pos2, w: f32, title: &str) -> Rect {
+        let g = self.s.grid;
+        let bar = Rect::from_min_size(at + vec2(g.line, g.line), vec2(w - 2.0 * g.line, g.header_h));
+        let p = self.p();
+        let face = Face { under: Color32::TRANSPARENT, ..self.s.header.normal };
+        p.add(paint::face(p, bar, CornerRadius { nw: 2, ne: 2, sw: 0, se: 0 }, &face));
+        p.add(paint::block(p, Rect::from_min_size(bar.left_bottom(), vec2(bar.width(), g.line)), self.s.seam));
+        let t = Text { size: self.s.text.window, ..self.body() };
+        self.text(bar.shrink2(vec2(g.gutter - g.line, 0.0)).with_max_x(bar.right() - 3.0 * g.gutter), Align::Min, bar.center().y, t, title);
+        self.icon(pos2(bar.right() - g.gutter - g.tick / 2.0 + g.line, bar.center().y), g.icon, Icon::Close, self.s.icon);
+        bar
     }
 
     /// The keys at the end of a section's bar, from the right, joined.

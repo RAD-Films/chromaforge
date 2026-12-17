@@ -1,4 +1,4 @@
-# The whole design, batches 1 and 2
+# The whole design, batches 1 to 3
 
 Every picture uses the approved style, round 3 version 2. Each one is there at real size and as `-2x.png`.
 All photos, names and numbers are invented.
@@ -23,6 +23,10 @@ progress, window, and the marks a mask shows on the photo.
 Batch 2 added five parts to these sheets: the module buttons, a drop-down that is at work as a filter, the
 keyword row with its tick box, a keyword on a photo, and the step keys of Quick Develop. The scroll bar also
 lies flat under a strip.
+
+**`22-parts-4.png`** What the windows add in batch 3: pages as tabs, device keys with two lines, table rows, a row on
+its way to another place, a running job, a file name made of blocks, a closed section that says what is in it, the
+mark for "changed", a menu with named groups, and a window with its keys.
 
 New parts in batch 1: the blue default button, the row icons, the thumbnail cell with three solid greys, the pin and its
 handles, and the quieter card for a tool that waits its turn.
@@ -70,6 +74,64 @@ file types, subfolders, and the Import button with the number it will bring in. 
 columns in place. The toolbar holds the views, stars, flags, colour labels, zoom and the Auto Sync switch. In
 Develop, this switch is hidden while the sliders panel is open, as that panel has its own.
 The Develop module and the Photo menu are hovered.
+
+**`13-settings-performance.png`** Settings, Performance. Labels stand next to their fields, in two columns of cards.
+Display is hovered, a number is being typed, one tick box has the focus and one button is unavailable.
+
+**`14-settings-controls.png`** Settings, Controls, with a MIDI controller. A table row shows what each control sends, what
+it is, its action, its range and the page it is set on. Fader 3 is being edited in its own row, with the actions to
+pick from at the right. Knob 4 is hovered.
+
+**`15-presets-manager.png`** Presets Manager. The group B&W is being dragged: the blue line shows its new place between two
+groups, and a group always lands between groups. Two presets are selected, Garden Light is hovered and shows its keys,
+one preset is being renamed, one asks before it is deleted, and one is hidden.
+
+**`16-export-popup.png`** Export over the Library. The preset list stands at the left in groups. Client full size is
+loaded and its settings have changed, so it has a dot and Update Preset is there. Two presets are ticked, so both run
+in one export. Couple is being typed. The three closed sections say what is set in them.
+
+**`17-rename-photos.png`** Rename Photos, opened again. The couple and the start number are the ones used last, and the
+cursor is in Couple. The list shows the first new names and the last one.
+
+**`17-rename-photos-names-in-use.png`** The same window after the year was added to the name. Save Changes is there
+because the preset changed, three names are in use, and Add is open with Date.
+
+**`18-photo-menu.png`** The right-click menu of a photo, with Stack open. Shortcuts stand in their own column.
+
+**`19-remove-pin-menu.png`** The menu of a Remove pin. Heal is in use and Clone is hovered.
+
+**`19-profile-list.png`** The Profile list in Develop, with Basic open. Craft Colour is ticked everywhere it is listed.
+
+**`20-create-preset.png`** Create Preset. Light is open and partly ticked, so it shows a dash.
+
+**`20-copy-settings.png`** The settings to copy, with the same tree. Detail is open.
+
+**`20-delete-photos.png`** The question before a photo goes, with a long file name on two lines and three keys of one size.
+The blue key is the default one.
+
+**`21-messages.png`** A tooltip on Survey, a notice with Undo, an error that says what to do, and Activity with two jobs.
+
+## Choices for the owner: Export and Rename
+
+The pictures show the first answer of each. The rest of both plans stays as written.
+
+**Export (16)**
+
+1. **The folder in a preset.** Shown: the preset keeps it only when "Remember this folder in the preset" is ticked, so
+   picking Client full size leaves today's folder alone. Or: a preset saved with a folder always goes back to it.
+2. **Several presets in one export.** Shown: tick boxes beside the presets, and the button reads "Export 412 × 2". Or: a
+   separate menu item, "Export with Several Presets…".
+3. **Saving into the wedding folder.** Shown: the three choices of today (This folder, Ask me each time, Next to the
+   originals). Or: add "One folder above the originals", which is the better one if the raws sit in a folder of their own.
+4. **The preview picture.** Shown: it opens with the Preview button. Or: always there, in a wider popup.
+
+**Rename (17)**
+
+1. **How a name looks.** Shown: blocks, `[Couple] - [0001]`. Or: codes, `{text:Couple}-{seq:4}`, as today.
+2. **A couple typed into Weddings.** Shown: the preset changes when Save Changes is pressed. Or: it updates by itself.
+3. **Names in use.** Shown: it says how many and adds -1, with a button that starts at the first free number. Or: Rename
+   waits until every name is free.
+4. **Picking a saved Export preset.** Planned: the couple already typed stays. Or: the one saved with the preset comes back.
 
 ## The filmstrip
 
@@ -128,5 +190,14 @@ has no mark for a crop.
 - Import: the counts, Check All and Uncheck All come from the app's import review. They stand in a bar at the
   bottom, as the screen list asks. They decide what comes in, so the Take row (Picks, Selected, All) is left out.
 - Import: "Don't Import Suspected Duplicates" reads "Skip Suspected Duplicates". It comes from the import review too.
+
+- Settings: the pages stay a row of tabs, as in the app. All 16 names fit in it.
+- Settings, Performance: the app has no slider on this page, so there is none here. Numbers are typed.
+- Settings, Controls: the app shows a controller as tiles. The screen list asks for a table, and it shows 24 controls at
+  once. Left out: the pairing message, the speed of a knob and the settings of a preset action.
+- Presets Manager: its keys stand under the side they work on. In the app they are in one row.
+- Export: a right-click on a preset opens Update with Current Settings, Undo Update, Rename, Move to Group, New Group and
+  Delete. The menu is planned and has no picture of its own.
+- Delete Photos: the default key reads "Remove from Catalog". The app says "Remove".
 
 The app has no text field in the Import and Library left columns, so nothing is being typed there.
