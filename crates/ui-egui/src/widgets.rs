@@ -1414,7 +1414,11 @@ fn dense_section_header(ui: &mut Ui, id: &str, title: &str, open: bool, enabled:
     if let Some(b) = badge {
         let tw = ui.painter().layout_no_wrap(title.to_string(), t.font(s.text.title), t.text).size().x;
         let x = r.left() + s.grid.margin + s.grid.tick + s.grid.pad + tw + 7.0;
-        section_badge(ui, id, pos2(x, r.center().y), b, &t);
+        // the kit's quiet badge (as a file type's), readable on the bar
+        let d = crate::look::Draw::of(ui);
+        let text = crate::i18n::tr(b);
+        let _ = id;
+        d.badge(x - 4.0 + d.badge_w(text), r.center().y, text);
     }
     let mut toggled = None;
     if let Some(on) = enabled
