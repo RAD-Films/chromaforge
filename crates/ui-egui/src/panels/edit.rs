@@ -17,7 +17,7 @@ use crate::state::RightPanel;
 use crate::theme::Tokens;
 /// The Develop rows drawn with the new look (Compact - Dense).
 #[path = "edit_look.rs"]
-mod look_rows;
+pub(crate) mod look_rows;
 use crate::widgets::{BAND_COLORS, SliderOut, divider, flyout_row, hex, register, section_header, slider, text_button};
 
 /// Commit a slider interaction: begin → live updates → end, so a drag is one undo step.
@@ -380,7 +380,7 @@ pub fn show_controls(app: &mut LccApp, ui: &mut egui::Ui, id: PhotoId) {
         end_pad(ui);
     });
     section(app, ui, &d, "grading", "Color Grading", |app, ui, d| {
-        grading(app, ui, d, id);
+        plain_card(ui, |ui| grading(app, ui, d, id));
         end_pad(ui);
     });
     section(app, ui, &d, "detail", "Detail", |app, ui, d| {
@@ -461,15 +461,157 @@ pub fn show_controls(app: &mut LccApp, ui: &mut egui::Ui, id: PhotoId) {
     }
     section(app, ui, &d, "optics", "Lens Corrections", |app, ui, d| {
         let has_lens = app.session.catalog.photo(id).is_some_and(|p| p.embedded_lens.is_some());
+        if dense {
+            // the new look: the ticks and the default line in one card, then a card for each group of sliders
+            plain_card(ui, |ui| {
+                lens_checks(app, ui, id, d, has_lens);
+                lens_default_row(app, ui, id);
+            });
+            if d.optics.lens_profile {
+                group(ui, "Profile", true, |ui| {
+                    for c in ["optics.profileDistortion", "optics.profileVignetting"] {
+                        control(app, ui, d, c, has_lens);
+                    }
+                });
+            }
+        } else {
+            lens_checks(app, ui, id, d, has_lens);
+            if d.optics.lens_profile {
+                for c in ["optics.profileDistortion", "optics.profileVignetting"] {
+                    control(app, ui, d, c, has_lens);
+                }
+            }
+            lens_default_row(app, ui, id);
+        }
+        group(ui, "Manual", true, |ui| {
+            for c in ["optics.distortion", "optics.vignetting"] {
+                control(app, ui, d, c, true);
+            }
+            control(app, ui, d, "optics.vignettingMidpoint", d.optics.vignetting != 0.0);
+        });
+        if !dense {
+            ui.add_space(6.0);
+        }
+        let open = app.ui.flyout_open("defringe");
+        if flyout_row(ui, "defringe", crate::i18n::tr("Defringe"), Icon::Picker, open).clicked() {
+            app.ui.toggle_flyout("defringe");
+        }
+        if open {
+            crate::widgets::slider_group(ui, "defringe", |ui| {
+                group(ui, "Purple", true, |ui| {
+                    control_as(app, ui, d, "optics.defringePurple", true, Some("Amount"));
+                    let on = d.optics.defringe_purple_amount > 0.0;
+                    control_as(app, ui, d, "optics.defringePurpleHueLo", on, Some("Hue Low"));
+                    control_as(app, ui, d, "optics.defringePurpleHueHi", on, Some("Hue High"));
+                });
+                group(ui, "Green", true, |ui| {
+                    control_as(app, ui, d, "optics.defringeGreen", true, Some("Amount"));
+                    let on = d.optics.defringe_green_amount > 0.0;
+                    control_as(app, ui, d, "optics.defringeGreenHueLo", on, Some("Hue Low"));
+                    control_as(app, ui, d, "optics.defringeGreenHueHi", on, Some("Hue High"));
+                });
+                group(ui, "Lateral Chromatic Aberration", true, |ui| {
+                    control_as(app, ui, d, "optics.caRed", true, Some("Red/Cyan"));
+                    control_as(app, ui, d, "optics.caBlue", true, Some("Blue/Yellow"));
+                });
+            });
+        }
+        end_pad(ui);
+    });
+    // Lightroom Classic's Transform panel (the fork's: upstream keeps it in the Crop tool), after the lens corrections
+    section(app, ui, &d, "geometry", "Transform", |app, ui, _| super::right::transform_body(app, ui, id));
+    section(app, ui, &d, "effects", "Effects", |app, ui, d| {
+        group(ui, "Vignette", true, |ui| {
+            {
+                use lcc_develop::VignetteStyle as V;
+                let styles = [
+                    (V::HighlightPriority, "Highlight", "highlightPriority"),
+                    (V::ColorPriority, "Color", "colorPriority"),
+                    (V::PaintOverlay, "Paint", "paintOverlay"),
+                ];
+                let items: Vec<(&str, &str)> = styles.iter().map(|(_, l, k)| (*l, *k)).collect();
+                let active = styles.iter().position(|(v, _, _)| *v == d.vignette.style);
+                let chosen = if crate::look::active(ui.ctx()) {
+                    look_rows::choice_row(ui, "vignetteStyle", &items, active, Some("Style"), 3)
+                } else {
+                    let mut chosen = None;
+                    egui::Frame::NONE.inner_margin(crate::widgets::row_margin(ui, egui::Margin { left: 12, right: 16, top: 2, bottom: 4 }, 2, 3)).show(
+                        ui,
+                        |ui| {
+                            chosen = crate::widgets::segmented(ui, "vignetteStyle", &items, active, 3);
+                        },
+                    );
+                    chosen
+                };
+                if let Some(i) = chosen {
+                    let _ = app.run(
+                        "develop.merge",
+                        serde_json::json!({"settings": {"vignette": {"style": serde_json::to_value(styles[i].0).unwrap_or_default()}}}),
+                    );
+                }
+            }
+            for c in ["vignette.amount", "vignette.midpoint", "vignette.feather", "vignette.roundness", "vignette.highlights"] {
+                let enabled = c == "vignette.amount" || d.vignette.amount != 0.0;
+                control(app, ui, d, c, enabled);
+            }
+        });
+        group(ui, "Grain", true, |ui| {
+            // process V7's particle grain has its own controls (OneSlips); earlier processes render the
+            // value-noise grain, which only reads Amount, Size and Roughness
+            let particles = d.process.process() >= lcc_develop::Process::V7;
+            let grain: &[&str] = if particles {
+                &["grain.amount", "grain.size", "grain.sizeVariation", "grain.roughness", "grain.clumping", "grain.color", "grain.response", "grain.seed"]
+            } else {
+                &["grain.amount", "grain.size", "grain.roughness"]
+            };
+            for c in grain {
+                control(app, ui, d, c, *c == "grain.amount" || d.grain.amount != 0.0);
+            }
+        });
+        end_pad(ui);
+    });
+    // Lightroom Classic's Calibration panel (the cloud app hides it): last, like there.
+    section(app, ui, &d, "calibration", "Calibration", |app, ui, d| {
+        group(ui, "Shadows", true, |ui| {
+            control_as(app, ui, d, "calibration.shadowsTint", true, Some("Tint"));
+        });
+        for (title, k) in [("Red Primary", "red"), ("Green Primary", "green"), ("Blue Primary", "blue")] {
+            group(ui, title, true, |ui| {
+                control_as(app, ui, d, &format!("calibration.{k}Hue"), true, Some("Hue"));
+                control_as(app, ui, d, &format!("calibration.{k}Sat"), true, Some("Saturation"));
+            });
+        }
+        end_pad(ui);
+    });
+    if shows("plugins") {
+        super::plugin_filters::show(app, ui, &d);
+    }
+    ui.add_space(40.0);
+}
+
+/// A tick box row: in the new look in the control column, elsewhere egui's checkbox. True when changed.
+fn check_row(ui: &mut egui::Ui, reg: &str, text: &str, value: &mut bool) -> bool {
+    if crate::look::active(ui.ctx()) {
+        if let Some(on) = look_rows::tick_row(ui, reg, crate::i18n::tr(text), *value) {
+            *value = on;
+            return true;
+        }
+        return false;
+    }
+    ui.checkbox(value, crate::i18n::tr(text)).changed()
+}
+
+/// Lens Corrections' two ticks, the lens note and the lens pickers.
+fn lens_checks(app: &mut LccApp, ui: &mut egui::Ui, id: PhotoId, d: &DevelopSettings, has_lens: bool) {
         egui::Frame::NONE.inner_margin(crate::widgets::row_margin(ui, egui::Margin { left: 12, right: 16, top: 4, bottom: 4 }, 3, 3)).show(
             ui,
             |ui| {
                 let mut ca = d.optics.remove_ca;
-                if ui.checkbox(&mut ca, crate::i18n::tr("Remove Chromatic Aberration")).changed() {
+                if check_row(ui, "optics.removeCa", "Remove Chromatic Aberration", &mut ca) {
                     let _ = app.run("develop.merge", json!({"settings": {"optics": {"remove_ca": ca}}, "label": "Remove CA"}));
                 }
                 let mut lp = d.optics.lens_profile;
-                if ui.checkbox(&mut lp, crate::i18n::tr("Enable Lens Corrections")).changed() {
+                if check_row(ui, "optics.lensProfile", "Enable Lens Corrections", &mut lp) {
                     let _ = app.run("develop.merge", json!({"settings": {"optics": {"lens_profile": lp}}, "label": "Lens Corrections"}));
                 }
                 if lp {
@@ -478,14 +620,10 @@ pub fn show_controls(app: &mut LccApp, ui: &mut egui::Ui, id: PhotoId) {
                 }
             },
         );
-        if d.optics.lens_profile {
-            if dense {
-                sub_title(ui, crate::i18n::tr("Profile"));
-            }
-            for c in ["optics.profileDistortion", "optics.profileVignetting"] {
-                control(app, ui, d, c, has_lens);
-            }
-        }
+}
+
+/// The quiet line under the lens controls: what photos imported from now on start from, and Save as….
+fn lens_default_row(app: &mut LccApp, ui: &mut egui::Ui, id: PhotoId) {
         // What photos imported from now on start from, and one action that makes these settings it
         // (issue #148: the two checkboxes above reset on every photo, so a batch wants a default).
         // One quiet line under the lens controls (issue #346: it used to split them from the sliders).
@@ -520,95 +658,6 @@ pub fn show_controls(app: &mut LccApp, ui: &mut egui::Ui, id: PhotoId) {
                 });
             },
         );
-        sub_title(ui, crate::i18n::tr("Manual"));
-        for c in ["optics.distortion", "optics.vignetting"] {
-            control(app, ui, d, c, true);
-        }
-        control(app, ui, d, "optics.vignettingMidpoint", d.optics.vignetting != 0.0);
-        ui.add_space(6.0);
-        let open = app.ui.flyout_open("defringe");
-        if flyout_row(ui, "defringe", crate::i18n::tr("Defringe"), Icon::Picker, open).clicked() {
-            app.ui.toggle_flyout("defringe");
-        }
-        if open {
-            crate::widgets::slider_group(ui, "defringe", |ui| {
-                sub_title(ui, crate::i18n::tr("Purple"));
-                control_as(app, ui, d, "optics.defringePurple", true, Some("Amount"));
-                let on = d.optics.defringe_purple_amount > 0.0;
-                control_as(app, ui, d, "optics.defringePurpleHueLo", on, Some("Hue Low"));
-                control_as(app, ui, d, "optics.defringePurpleHueHi", on, Some("Hue High"));
-                sub_title(ui, crate::i18n::tr("Green"));
-                control_as(app, ui, d, "optics.defringeGreen", true, Some("Amount"));
-                let on = d.optics.defringe_green_amount > 0.0;
-                control_as(app, ui, d, "optics.defringeGreenHueLo", on, Some("Hue Low"));
-                control_as(app, ui, d, "optics.defringeGreenHueHi", on, Some("Hue High"));
-                sub_title(ui, crate::i18n::tr("Lateral Chromatic Aberration"));
-                control_as(app, ui, d, "optics.caRed", true, Some("Red/Cyan"));
-                control_as(app, ui, d, "optics.caBlue", true, Some("Blue/Yellow"));
-            });
-        }
-        end_pad(ui);
-    });
-    // Lightroom Classic's Transform panel (the fork's: upstream keeps it in the Crop tool), after the lens corrections
-    section(app, ui, &d, "geometry", "Transform", |app, ui, _| super::right::transform_body(app, ui, id));
-    section(app, ui, &d, "effects", "Effects", |app, ui, d| {
-        sub_title(ui, crate::i18n::tr("Vignette"));
-        {
-            use lcc_develop::VignetteStyle as V;
-            let styles = [
-                (V::HighlightPriority, "Highlight", "highlightPriority"),
-                (V::ColorPriority, "Color", "colorPriority"),
-                (V::PaintOverlay, "Paint", "paintOverlay"),
-            ];
-            let items: Vec<(&str, &str)> = styles.iter().map(|(_, l, k)| (*l, *k)).collect();
-            let active = styles.iter().position(|(v, _, _)| *v == d.vignette.style);
-            let mut chosen = None;
-            egui::Frame::NONE.inner_margin(crate::widgets::row_margin(ui, egui::Margin { left: 12, right: 16, top: 2, bottom: 4 }, 2, 3)).show(
-                ui,
-                |ui| {
-                    chosen = crate::widgets::segmented(ui, "vignetteStyle", &items, active, 3);
-                },
-            );
-            if let Some(i) = chosen {
-                let _ = app.run(
-                    "develop.merge",
-                    serde_json::json!({"settings": {"vignette": {"style": serde_json::to_value(styles[i].0).unwrap_or_default()}}}),
-                );
-            }
-        }
-        for c in ["vignette.amount", "vignette.midpoint", "vignette.feather", "vignette.roundness", "vignette.highlights"] {
-            let enabled = c == "vignette.amount" || d.vignette.amount != 0.0;
-            control(app, ui, d, c, enabled);
-        }
-        sub_title(ui, crate::i18n::tr("Grain"));
-        // process V7's particle grain has its own controls (OneSlips); earlier processes render the
-        // value-noise grain, which only reads Amount, Size and Roughness
-        let particles = d.process.process() >= lcc_develop::Process::V7;
-        let grain: &[&str] = if particles {
-            &["grain.amount", "grain.size", "grain.sizeVariation", "grain.roughness", "grain.clumping", "grain.color", "grain.response", "grain.seed"]
-        } else {
-            &["grain.amount", "grain.size", "grain.roughness"]
-        };
-        for c in grain {
-            control(app, ui, d, c, *c == "grain.amount" || d.grain.amount != 0.0);
-        }
-        end_pad(ui);
-    });
-    // Lightroom Classic's Calibration panel (the cloud app hides it): last, like there.
-    section(app, ui, &d, "calibration", "Calibration", |app, ui, d| {
-        sub_title(ui, crate::i18n::tr("Shadows"));
-        control_as(app, ui, d, "calibration.shadowsTint", true, Some("Tint"));
-        for (title, k) in [("Red Primary", "red"), ("Green Primary", "green"), ("Blue Primary", "blue")] {
-            sub_title(ui, title);
-            control_as(app, ui, d, &format!("calibration.{k}Hue"), true, Some("Hue"));
-            control_as(app, ui, d, &format!("calibration.{k}Sat"), true, Some("Saturation"));
-        }
-        end_pad(ui);
-    });
-    if shows("plugins") {
-        super::plugin_filters::show(app, ui, &d);
-    }
-    ui.add_space(40.0);
 }
 
 /// The rows above the Develop sections: in Classic the "Edit" title, the Auto · B&W | HDR row,
@@ -1469,7 +1518,10 @@ pub(crate) fn histogram(app: &mut LccApp, ui: &mut egui::Ui, id: PhotoId) {
             // a smaller size where the strip is narrow (the Library's Histogram panel), so it stays inside the panel
             let fits = |size: f32| p.layout_no_wrap(text.clone(), t.font(size), t.text_label).size().x <= footer.width() - 6.0;
             let size = if look.is_some() { 10.5 } else { [12.5, 11.5, 10.5].into_iter().find(|s| fits(*s)).unwrap_or(10.5) };
-            p.text(pos2(footer_x, footer_y), Align2::CENTER_CENTER, text, t.font(size), t.text_label);
+            // the new look: the line gives way when it would run into Original Photo or the mode
+            if look.is_none() || fits(size) {
+                p.text(pos2(footer_x, footer_y), Align2::CENTER_CENTER, text, t.font(size), t.text_label);
+            }
         }
     }
     if let Some(s) = look {
@@ -1957,6 +2009,15 @@ pub(crate) fn with_point(pts: &[Point], x: f64, y: f64) -> Option<(usize, Vec<Po
 }
 
 pub(crate) fn curve_editor(app: &mut LccApp, ui: &mut egui::Ui, id: PhotoId, d: &DevelopSettings, target: CurveTarget) {
+    // the new look: the whole editor is one card
+    if crate::look::active(ui.ctx()) {
+        plain_card(ui, |ui| curve_editor_body(app, ui, id, d, target));
+    } else {
+        curve_editor_body(app, ui, id, d, target);
+    }
+}
+
+fn curve_editor_body(app: &mut LccApp, ui: &mut egui::Ui, id: PhotoId, d: &DevelopSettings, target: CurveTarget) {
     let t = Tokens::get(ui.ctx());
     let photo = target == CurveTarget::Photo;
     if !photo && !lcc_develop::PointCurves::CHANNELS.contains(&target.channel(app).as_str()) {
@@ -2014,14 +2075,23 @@ pub(crate) fn curve_editor(app: &mut LccApp, ui: &mut egui::Ui, id: PhotoId, d: 
     });
     let ch = target.channel(app);
     let w = ui.available_width();
-    let side = (w - 48.0).max(80.0);
+    let inset = crate::look::dense(ui).map_or(24.0, |s| s.grid.margin);
+    let side = (w - 2.0 * inset).max(80.0);
     let (outer, _) = ui.allocate_exact_size(vec2(w, side + 12.0), Sense::hover());
-    let r = Rect::from_min_size(pos2(outer.left() + 24.0, outer.top() + 6.0), vec2(side, side));
+    let r = Rect::from_min_size(pos2(outer.left() + inset, outer.top() + 6.0), vec2(side, side));
     let resp = ui.interact(r, egui::Id::new(("curve", target.widget(""), &ch)), Sense::click_and_drag());
     crate::widgets::announce(&resp, crate::i18n::tr(target.label()));
     register(ui.ctx(), target.widget(""), r);
     let p = ui.painter();
-    p.rect_filled(r, 2.0, t.canvas);
+    match crate::look::dense(ui) {
+        Some(s) => {
+            let d = crate::look::Draw::new(p, s);
+            d.face(r, d.small(), &s.well);
+        }
+        None => {
+            p.rect_filled(r, 2.0, t.canvas);
+        }
+    }
     if let Some(hist) = preview_histogram(app, id) {
         draw_curve_histogram(p, r, &hist, &ch);
     }
@@ -2301,8 +2371,69 @@ fn curve_point_fields(ui: &mut egui::Ui, target: CurveTarget, i: usize, pts: &[P
 }
 
 /// The row under the curve graph: point-curve presets and reset every curve.
+/// The Point Curve preset list: the presets, then saving, importing and exporting them.
+fn curve_preset_menu(app: &mut LccApp, ui: &mut egui::Ui, target: CurveTarget, current: Option<String>) {
+    use lcc_engine::cmd::curves::all_presets;
+    let t = Tokens::get(ui.ctx());
+        ui.set_min_width(180.0);
+        let presets = all_presets(&app.session);
+        let mut user_seen = false;
+        for p in &presets {
+            if !p.builtin && !user_seen {
+                user_seen = true;
+                ui.separator();
+            }
+            let r = ui.selectable_label(current.as_deref() == Some(p.name.as_str()), crate::i18n::builtin_label(&p.name, p.builtin));
+            register(ui.ctx(), target.widget(&format!("Preset:{}", p.name)), r.rect);
+            if r.clicked() {
+                let _ = app.run("curve.applyPreset", target.params(json!({"name": p.name})));
+                ui.close();
+            }
+            if !p.builtin {
+                crate::widgets::context_menu(&r, |ui| {
+                    if ui.button(crate::i18n::tr("Delete Preset")).clicked() {
+                        let _ = app.run("curve.deletePreset", json!({"name": p.name}));
+                        ui.close();
+                    }
+                });
+            }
+        }
+        ui.separator();
+        let shaped = current.as_deref() != Some("Linear");
+        let r = ui.add_enabled(shaped, egui::Button::new(crate::i18n::tr("Save Point Curve…")));
+        register(ui.ctx(), target.widget("PresetMenu:save"), r.rect);
+        if r.clicked() {
+            crate::panels::dialogs::prompt(
+                app,
+                "Save Point Curve Preset",
+                "Preset name",
+                "",
+                "curve.savePreset",
+                target.params(json!({})),
+                "name",
+            );
+            ui.close();
+        }
+        if ui.add_enabled(app.services.pick_curve_preset_files.is_some(), egui::Button::new(crate::i18n::tr("Import Presets…"))).clicked() {
+            let _ = app.run("file.importCurvePresets", json!({}));
+            ui.close();
+        }
+        let can_export = app.services.save_curve_preset_file.is_some() && !app.session.curve_presets.is_empty();
+        if ui.add_enabled(can_export, egui::Button::new(crate::i18n::tr("Export Presets…"))).clicked() {
+            let _ = app.run("file.exportCurvePresets", json!({}));
+            ui.close();
+        }
+        if presets.iter().any(|p| !p.builtin) {
+            ui.label(RichText::new(crate::i18n::tr("Right-click a preset to delete it")).font(t.font(11.0)).color(t.text_dim));
+        }
+}
+
 fn curve_footer(app: &mut LccApp, ui: &mut egui::Ui, d: &DevelopSettings, target: CurveTarget) {
     use lcc_engine::cmd::curves::{all_presets, matching_points_preset};
+    if crate::look::active(ui.ctx()) {
+        look_rows::curve_footer_row(app, ui, d, target);
+        return;
+    }
     let t = Tokens::get(ui.ctx());
     egui::Frame::NONE.inner_margin(crate::widgets::row_margin(ui, egui::Margin { left: 12, right: 16, top: 2, bottom: 4 }, 2, 3)).show(ui, |ui| {
         ui.horizontal(|ui| {
@@ -2312,58 +2443,8 @@ fn curve_footer(app: &mut LccApp, ui: &mut egui::Ui, d: &DevelopSettings, target
             let label = crate::i18n::builtin_label(current.as_deref().unwrap_or("Custom"), builtin);
             let r = crate::widgets::dropdown(ui, &target.widget("Preset"), label, t.font(12.0), t.text);
             egui::Popup::menu(&r).show(|ui| {
-                ui.set_min_width(180.0);
-                let presets = all_presets(&app.session);
-                let mut user_seen = false;
-                for p in &presets {
-                    if !p.builtin && !user_seen {
-                        user_seen = true;
-                        ui.separator();
-                    }
-                    let r = ui.selectable_label(current.as_deref() == Some(p.name.as_str()), crate::i18n::builtin_label(&p.name, p.builtin));
-                    register(ui.ctx(), target.widget(&format!("Preset:{}", p.name)), r.rect);
-                    if r.clicked() {
-                        let _ = app.run("curve.applyPreset", target.params(json!({"name": p.name})));
-                        ui.close();
-                    }
-                    if !p.builtin {
-                        crate::widgets::context_menu(&r, |ui| {
-                            if ui.button(crate::i18n::tr("Delete Preset")).clicked() {
-                                let _ = app.run("curve.deletePreset", json!({"name": p.name}));
-                                ui.close();
-                            }
-                        });
-                    }
-                }
-                ui.separator();
-                let shaped = current.as_deref() != Some("Linear");
-                let r = ui.add_enabled(shaped, egui::Button::new(crate::i18n::tr("Save Point Curve…")));
-                register(ui.ctx(), target.widget("PresetMenu:save"), r.rect);
-                if r.clicked() {
-                    crate::panels::dialogs::prompt(
-                        app,
-                        "Save Point Curve Preset",
-                        "Preset name",
-                        "",
-                        "curve.savePreset",
-                        target.params(json!({})),
-                        "name",
-                    );
-                    ui.close();
-                }
-                if ui.add_enabled(app.services.pick_curve_preset_files.is_some(), egui::Button::new(crate::i18n::tr("Import Presets…"))).clicked() {
-                    let _ = app.run("file.importCurvePresets", json!({}));
-                    ui.close();
-                }
-                let can_export = app.services.save_curve_preset_file.is_some() && !app.session.curve_presets.is_empty();
-                if ui.add_enabled(can_export, egui::Button::new(crate::i18n::tr("Export Presets…"))).clicked() {
-                    let _ = app.run("file.exportCurvePresets", json!({}));
-                    ui.close();
-                }
-                if presets.iter().any(|p| !p.builtin) {
-                    ui.label(RichText::new(crate::i18n::tr("Right-click a preset to delete it")).font(t.font(11.0)).color(t.text_dim));
-                }
-            });
+            curve_preset_menu(app, ui, target, current.clone());
+        });
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let tip = match target {
                     CurveTarget::Photo => {
@@ -2909,6 +2990,7 @@ fn grading(app: &mut LccApp, ui: &mut egui::Ui, d: &DevelopSettings, photo: Phot
             control_as(app, ui, d, &format!("grading.{mode}.{part}"), true, Some(label));
         }
     }
+    set_break(ui);
     for c in ["grading.blending", "grading.balance"] {
         control(app, ui, d, c, true);
     }

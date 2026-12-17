@@ -100,11 +100,13 @@ pub(super) fn show(app: &mut LccApp, ui: &mut egui::Ui, id: PhotoId) {
 /// The Edit panel's Transform section, as Lightroom Classic's Transform panel: Upright, Constrain
 /// Crop and the transform sliders. A clip takes the crop, straighten and flips only.
 pub(crate) fn transform_body(app: &mut LccApp, ui: &mut egui::Ui, id: PhotoId) {
+    use super::super::edit::{look_rows, plain_card};
     let d = app.session.develop_of(id).unwrap_or_default();
     let video = crate::video_ui::photo_is_video(app, id);
+    let look = crate::look::active(ui.ctx());
     crate::video_ui::video_gate(ui, video, |ui| {
-        padded(ui, |ui| {
-            crate::widgets::row_caption(ui, "upright", "Upright");
+        // the new look: Upright, its keys and Constrain Crop in one card, the sliders in another
+        let controls = |app: &mut LccApp, ui: &mut egui::Ui| {
             {
                 use lcc_develop::Upright;
                 let modes = [
@@ -117,7 +119,15 @@ pub(crate) fn transform_body(app: &mut LccApp, ui: &mut egui::Ui, id: PhotoId) {
                 ];
                 let items: Vec<(&str, &str)> = modes.iter().map(|(l, _, k)| (*l, *k)).collect();
                 let active = modes.iter().position(|(_, m, _)| *m == d.geometry.upright);
-                if let Some(i) = crate::widgets::segmented(ui, "upright", &items, active, 3)
+                let chosen = if look {
+                    // six keys in a line while each has room for its word, else two lines of three
+                    let track = crate::look::style_of(ui).cols(ui.available_width()).track_w;
+                    look_rows::choice_row(ui, "upright", &items, active, Some("Upright"), if track / 6.0 >= 58.0 { 6 } else { 3 })
+                } else {
+                    crate::widgets::row_caption(ui, "upright", "Upright");
+                    crate::widgets::segmented(ui, "upright", &items, active, 3)
+                };
+                if let Some(i) = chosen
                     && let Some((_, mode, key)) = modes.get(i)
                 {
                     let _ = app.run("geometry.upright", json!({"mode": key, "again": Some(i) == active}));
@@ -125,44 +135,67 @@ pub(crate) fn transform_body(app: &mut LccApp, ui: &mut egui::Ui, id: PhotoId) {
                 }
             }
             let guided = d.geometry.upright == lcc_develop::Upright::Guided;
-            ui.horizontal_wrapped(|ui| {
-                if !guided
-                    && d.geometry.upright != lcc_develop::Upright::Off
-                    && text_button(ui, "uprightUpdate", crate::i18n::tr("Update"), false).clicked()
-                {
+            let update = !guided && d.geometry.upright != lcc_develop::Upright::Off;
+            let keys = |app: &mut LccApp, ui: &mut egui::Ui| {
+                let button = |ui: &mut egui::Ui, id: &str, label: &str, on: bool| {
+                    if look { look_rows::key_row(ui, id, crate::i18n::tr(label), on, None) } else { text_button(ui, id, crate::i18n::tr(label), on) }
+                };
+                if update && button(ui, "uprightUpdate", "Update", false).clicked() {
                     let mode = serde_json::to_value(d.geometry.upright).unwrap_or_default();
                     let _ = app.run("geometry.upright", json!({"mode": mode}));
                 }
                 if guided {
                     let drawing = app.ui.tool == "guidedUpright";
-                    if text_button(ui, "uprightDraw", crate::i18n::tr("Draw Guides"), drawing).clicked() {
+                    if button(ui, "uprightDraw", "Draw Guides", drawing).clicked() {
                         app.ui.tool = if drawing { String::new() } else { "guidedUpright".into() };
                     }
-                    if !d.geometry.guides.is_empty() && text_button(ui, "uprightClear", crate::i18n::tr("Clear Guides"), false).clicked() {
+                    if !d.geometry.guides.is_empty() && button(ui, "uprightClear", "Clear Guides", false).clicked() {
                         let _ = app.run("geometry.guides", json!({"guides": []}));
                     }
                 }
-            });
-            if guided {
-                ui.label(
-                    egui::RichText::new(crate::i18n::tr_format!(
-                        "{} of 4 guides. Drag along lines that should be vertical or horizontal.",
-                        d.geometry.guides.len()
-                    ))
-                    .size(11.0)
-                    .color(Tokens::get(ui.ctx()).text_dim),
-                );
+            };
+            if look {
+                keys(app, ui);
+            } else {
+                ui.horizontal_wrapped(|ui| keys(app, ui));
             }
-            ui.add_space(4.0);
+            if guided {
+                let text = crate::i18n::tr_format!("{} of 4 guides. Drag along lines that should be vertical or horizontal.", d.geometry.guides.len());
+                if look {
+                    look_rows::note(ui, &text);
+                } else {
+                    ui.label(egui::RichText::new(text).size(11.0).color(Tokens::get(ui.ctx()).text_dim));
+                }
+            }
+            if !look {
+                ui.add_space(4.0);
+            }
             let mut c = d.geometry.constrain_crop;
-            if ui.checkbox(&mut c, crate::i18n::tr("Constrain Crop")).changed() {
+            let changed = if look {
+                look_rows::tick_row(ui, "geometry.constrainCrop", crate::i18n::tr("Constrain Crop"), c).inspect(|on| c = *on).is_some()
+            } else {
+                ui.checkbox(&mut c, crate::i18n::tr("Constrain Crop")).changed()
+            };
+            if changed {
                 let _ = app.run("develop.merge", json!({"settings": {"geometry": {"constrain_crop": c}}, "label": "Constrain Crop"}));
             }
-        });
-        for spec in lcc_develop::controls::in_section(lcc_develop::Section::Geometry).filter(|c| c.id != "crop.angle") {
-            let v = lcc_develop::controls::get(&d, spec.id).unwrap_or(spec.default);
-            let out = slider(ui, spec, v, true, None);
-            super::super::edit::apply_slider_out(app, spec, out, |app, v| app.run("develop.set", json!({"control": spec.id, "value": v})));
+        };
+        if look {
+            plain_card(ui, |ui| controls(app, ui));
+        } else {
+            padded(ui, |ui| controls(app, ui));
+        }
+        let sliders = |app: &mut LccApp, ui: &mut egui::Ui| {
+            for spec in lcc_develop::controls::in_section(lcc_develop::Section::Geometry).filter(|c| c.id != "crop.angle") {
+                let v = lcc_develop::controls::get(&d, spec.id).unwrap_or(spec.default);
+                let out = slider(ui, spec, v, true, None);
+                super::super::edit::apply_slider_out(app, spec, out, |app, v| app.run("develop.set", json!({"control": spec.id, "value": v})));
+            }
+        };
+        if look {
+            plain_card(ui, |ui| sliders(app, ui));
+        } else {
+            sliders(app, ui);
         }
     });
 }

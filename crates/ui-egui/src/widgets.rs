@@ -1346,7 +1346,14 @@ pub const PAD_R: f32 = 12.0;
 /// A panel row's frame margin: Classic's `classic` as it always was, or in the Compact layout the
 /// rows' shared margins ([`PAD_L`], [`PAD_R`]), `top` and `bottom` apart.
 pub fn row_margin(ui: &Ui, classic: egui::Margin, top: i8, bottom: i8) -> egui::Margin {
-    if crate::theme::compact(ui.ctx()) { egui::Margin { left: PAD_L as i8, right: PAD_R as i8, top, bottom } } else { classic }
+    if let Some(s) = crate::look::dense(ui) {
+        // the new look: the grid's margin on both sides
+        egui::Margin { left: s.grid.margin as i8, right: s.grid.margin as i8, top, bottom }
+    } else if crate::theme::compact(ui.ctx()) {
+        egui::Margin { left: PAD_L as i8, right: PAD_R as i8, top, bottom }
+    } else {
+        classic
+    }
 }
 
 /// A caption over a row of buttons (Upright, Adjust): Classic's body label as it always was; in the Compact layout a

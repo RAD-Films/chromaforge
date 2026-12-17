@@ -31,7 +31,7 @@ fn key(ui: &Ui, rect: Rect, id: &str, label: &str, is: Is) -> egui::Response {
 }
 
 /// Auto, B&W and HDR: three wide keys across the control column.
-pub(super) fn treatment_row(app: &mut LccApp, ui: &mut Ui, id: PhotoId, d: &DevelopSettings) {
+pub(crate) fn treatment_row(app: &mut LccApp, ui: &mut Ui, id: PhotoId, d: &DevelopSettings) {
     let (row, cols, s) = row(ui, s_h(ui, |g| g.control_h + g.pad));
     let g = &s.grid;
     let w = (cols.control_w - 2.0 * g.step) / 3.0;
@@ -58,7 +58,7 @@ fn s_h(ui: &Ui, f: impl Fn(&look::style::Grid) -> f32) -> f32 {
 
 /// The Profile row: its name in the label column, the profile's drop-down over half the control column, the
 /// camera profile it sits on, and the browser key at the column's end.
-pub(super) fn profile_row(app: &mut LccApp, ui: &mut Ui, id: PhotoId, d: &DevelopSettings) {
+pub(crate) fn profile_row(app: &mut LccApp, ui: &mut Ui, id: PhotoId, d: &DevelopSettings) {
     let (shown_look, on) = profile_row_names(app, id, d);
     let (row, cols, s) = row(ui, s_h(ui, |g| g.control_h + g.pad - g.step));
     let g = &s.grid;
@@ -88,7 +88,7 @@ pub(super) fn profile_row(app: &mut LccApp, ui: &mut Ui, id: PhotoId, d: &Develo
 
 /// The white balance row inside its card: the selector key at the margin, "WB", the preset drop-down, and
 /// (while the selector is armed) the sample size after it.
-pub(super) fn wb_row(app: &mut LccApp, ui: &mut Ui, d: &DevelopSettings) {
+pub(crate) fn wb_row(app: &mut LccApp, ui: &mut Ui, d: &DevelopSettings) {
     let (row, cols, s) = row(ui, s_h(ui, |g| g.control_h + g.step));
     let g = &s.grid;
     let top = row.top();
@@ -147,14 +147,14 @@ fn register_cells(ui: &Ui, rect: Rect, reg: &str, keys: &[&str]) {
 }
 
 /// Joined keys with one chosen; each cell is registered as `button:{reg}-{key}`. Returns the index clicked.
-pub(super) fn segments(ui: &Ui, rect: Rect, id: &str, keys: &[&str], labels: &[&str], chosen: Option<usize>) -> Option<usize> {
+pub(crate) fn segments(ui: &Ui, rect: Rect, id: &str, keys: &[&str], labels: &[&str], chosen: Option<usize>) -> Option<usize> {
     register_cells(ui, rect, id, keys);
     let marks: Vec<Mark<'_>> = labels.iter().map(|l| Mark::Text(crate::i18n::tr(l))).collect();
     parts::segments(ui, rect, id, &marks, chosen, ui.is_enabled())
 }
 
 /// A sunken card under a strip of tabs that share the card's width and open into it. Returns the tab clicked.
-pub(super) fn tabbed_card(
+pub(crate) fn tabbed_card(
     ui: &mut Ui,
     id: &'static str,
     tabs: &[(&str, &str)],
@@ -215,7 +215,7 @@ fn adjust_row(app: &mut LccApp, ui: &mut Ui) {
 }
 
 /// The Color Mixer's HSL view: Adjust, the group strip with its target key, then the band sliders.
-pub(super) fn mixer(app: &mut LccApp, ui: &mut Ui, d: &DevelopSettings) {
+pub(crate) fn mixer(app: &mut LccApp, ui: &mut Ui, d: &DevelopSettings) {
     adjust_row(app, ui);
     super::drop_hidden_mixer_tool(app);
     if app.ui.mixer_adjust == "color" {
@@ -260,7 +260,7 @@ pub(super) fn mixer(app: &mut LccApp, ui: &mut Ui, d: &DevelopSettings) {
 }
 
 /// The Mixer by colour (and a B&W photo's mix): a dot per colour, the target keys, then that colour's sliders.
-pub(super) fn mixer_by_color(app: &mut LccApp, ui: &mut Ui, d: &DevelopSettings) {
+pub(crate) fn mixer_by_color(app: &mut LccApp, ui: &mut Ui, d: &DevelopSettings) {
     let bands = lcc_develop::MIXER_BANDS;
     let sel = bands.iter().position(|b| *b == app.ui.mixer_mode).unwrap_or(0);
     let (row, cols, s) = row(ui, s_h(ui, |g| g.control_h + g.step));
@@ -325,7 +325,7 @@ pub(super) fn mixer_by_color(app: &mut LccApp, ui: &mut Ui, d: &DevelopSettings)
 
 /// The two pixel ticks under the Detail cards: Remove Hot Pixels and Fix Hot and Dead Pixels, side by side
 /// from the control column, then (when the camera's map is used) what was fixed.
-pub(super) fn pixel_row(app: &mut LccApp, ui: &mut Ui, id: PhotoId, d: &DevelopSettings) {
+pub(crate) fn pixel_row(app: &mut LccApp, ui: &mut Ui, id: PhotoId, d: &DevelopSettings) {
     let (row, cols, s) = row(ui, s_h(ui, |g| g.tick_row + g.pad));
     let g = &s.grid;
     let y = row.top() + g.tick_row / 2.0;
@@ -356,4 +356,107 @@ pub(super) fn pixel_row(app: &mut LccApp, ui: &mut Ui, id: PhotoId, d: &DevelopS
         let room = Rect::from_min_max(pos2(line.left() + cols.control_x, line.top()), pos2(line.right() - g.margin, line.top() + g.tick_row));
         draw.text(room, egui::Align::Min, room.center().y, draw.dim(), &text);
     }
+}
+
+// ---------------------------------------------------------------------------------------------- witchcraft
+
+/// The HSL curves' picker row: the key that picks a colour on the photo, and what it does.
+pub(crate) fn hsl_pick_row(app: &mut LccApp, ui: &mut Ui) {
+    let (row, cols, s) = row(ui, s_h(ui, |g| g.control_h + g.step));
+    let g = &s.grid;
+    let pick = app.ui.tool == "hslPick";
+    let key = Rect::from_min_size(pos2(row.left() + g.margin, row.top()), vec2(g.control_h, g.control_h));
+    register(ui.ctx(), "icon:hslPick", key);
+    let tip = crate::i18n::tr("Pick a colour from the photo to add its hue to the curve");
+    let hint = crate::i18n::tr("Pick a colour from the photo");
+    if parts::key(ui, key, "hslPick", Mark::Icon(Icon::Picker, tip), Is { selected: pick, enabled: ui.is_enabled() }).clicked() {
+        app.ui.tool = if pick { String::new() } else { "hslPick".into() };
+    }
+    let draw = look::Draw::of(ui);
+    let room = Rect::from_min_size(pos2(row.left() + cols.control_x, row.top()), vec2(cols.control_w, g.control_h));
+    draw.text(room, egui::Align::Min, room.center().y, draw.dim(), hint);
+}
+
+// ---------------------------------------------------------------------------------------------- tone curve
+
+/// The Tone Curve's footer: "Point Curve" in the label column, the preset drop-down, and Reset at the end of
+/// the control column.
+pub(crate) fn curve_footer_row(app: &mut LccApp, ui: &mut Ui, d: &DevelopSettings, target: super::CurveTarget) {
+    use lcc_engine::cmd::curves::{all_presets, matching_points_preset};
+    let (row, cols, s) = row(ui, s_h(ui, |g| g.control_h + g.step));
+    let g = &s.grid;
+    let mid = row.top() + g.control_h / 2.0;
+    look::Draw::of(ui).label(&cols, row.left(), mid, crate::i18n::tr("Point Curve"), s.ink);
+    let current = matching_points_preset(&app.session, &target.points(d));
+    let builtin = current.as_ref().is_none_or(|name| all_presets(&app.session).iter().any(|p| p.builtin && &p.name == name));
+    let label = crate::i18n::builtin_label(current.as_deref().unwrap_or("Custom"), builtin);
+    let reset_w = 56.0_f32.min(cols.control_w / 3.0);
+    let dd = control(row, &cols, row.top(), 0.0, (cols.control_w - reset_w - g.step).floor(), g.control_h);
+    let preset_id = target.widget("Preset");
+    let r = parts::dropdown(ui, dd, &preset_id, label, PLAIN);
+    register(ui.ctx(), format!("dropdown:{preset_id}"), dd);
+    egui::Popup::menu(&r).show(|ui| super::curve_preset_menu(app, ui, target, current.clone()));
+    let reset = control(row, &cols, row.top(), cols.control_w - reset_w, reset_w, g.control_h);
+    let reset_id = target.widget("Reset");
+    register(ui.ctx(), format!("button:{reset_id}"), reset);
+    let tip = match target {
+        super::CurveTarget::Photo => "Reset all curves: point curves (all channels) and parametric (double-click a channel to reset only that one)",
+        super::CurveTarget::Mask(_) => "Reset the mask's curve, all channels (double-click a channel to reset only that one)",
+    };
+    if parts::key(ui, reset, &reset_id, Mark::Text(crate::i18n::tr("Reset")), PLAIN).on_hover_text(crate::i18n::tr(tip)).clicked() {
+        let _ = app.run("curve.reset", target.params(json!({"channel": "all"})));
+    }
+}
+
+// ---------------------------------------------------------------------------------------------- rows for cards
+
+/// A row of joined keys in a card, from the control column across the track's width, with an optional name in
+/// the label column. Each key is registered `button:{id}-{key}`; `per_row` keys share a line (the rest wrap).
+/// Returns the index clicked.
+pub(crate) fn choice_row(ui: &mut Ui, id: &str, items: &[(&str, &str)], active: Option<usize>, name: Option<&str>, per_row: usize) -> Option<usize> {
+    let s = look::style_of(ui);
+    let g = &s.grid;
+    let lines = items.len().div_ceil(per_row.max(1)).max(1);
+    let h = g.control_h * lines as f32 + g.step * lines as f32 - if lines > 1 { g.step } else { 0.0 };
+    let (row, cols, _) = self::row(ui, h + if lines > 1 { g.step } else { 0.0 });
+    if let Some(name) = name {
+        look::Draw::of(ui).label(&cols, row.left(), row.top() + g.control_h / 2.0, crate::i18n::tr(name), s.ink);
+    }
+    let rect = control(row, &cols, row.top(), 0.0, cols.track_w, h);
+    let marks: Vec<Mark<'_>> = items.iter().map(|(l, _)| Mark::Text(crate::i18n::tr(l))).collect();
+    let per_row = per_row.max(1);
+    let rows: Vec<&[Mark<'_>]> = marks.chunks(per_row).collect();
+    let counts: Vec<usize> = rows.iter().map(|r| r.len()).collect();
+    for (j, (_, key)) in look::Draw::of(ui).joined(rect, &counts).iter().zip(items) {
+        register(ui.ctx(), format!("button:{id}-{key}"), j.content);
+    }
+    parts::array(ui, rect, id, &rows, active, ui.is_enabled())
+}
+
+/// A tick box in the control column with its name, on a row of its own. Returns the new value when clicked.
+pub(crate) fn tick_row(ui: &mut Ui, reg: &str, text: &str, value: bool) -> Option<bool> {
+    let (row, cols, s) = row(ui, s_h(ui, |g| g.tick_row));
+    let mut on = value;
+    let r = parts::tick(ui, row.left() + cols.control_x, row.center().y, reg, text, false, &mut on, Is { selected: false, enabled: ui.is_enabled() });
+    register(ui.ctx(), format!("check:{reg}"), r.rect);
+    let _ = s;
+    r.clicked().then_some(on)
+}
+
+/// A dim, wrapped note in the control column.
+pub(crate) fn note(ui: &mut Ui, text: &str) {
+    let s = look::style_of(ui);
+    let cols = s.cols(ui.available_width());
+    egui::Frame::NONE.inner_margin(egui::Margin { left: cols.control_x as i8, right: s.grid.margin as i8, top: 0, bottom: s.grid.step as i8 }).show(ui, |ui| {
+        ui.add(egui::Label::new(egui::RichText::new(text).size(s.text.body).color(s.ink_dim)).wrap());
+    });
+}
+
+/// A key in the control column, `w` wide (or as wide as its words), on a row of its own.
+pub(crate) fn key_row(ui: &mut Ui, id: &str, text: &str, active: bool, w: Option<f32>) -> egui::Response {
+    let (row, cols, s) = row(ui, s_h(ui, |g| g.control_h + g.step));
+    let d = look::Draw::of(ui);
+    let w = w.unwrap_or_else(|| d.key_w(text)).min(cols.control_w);
+    let rect = control(row, &cols, row.top(), 0.0, w, s.grid.control_h);
+    key(ui, rect, id, text, Is { selected: active, enabled: ui.is_enabled() })
 }
