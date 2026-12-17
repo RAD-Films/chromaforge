@@ -162,3 +162,118 @@ pub fn section_head(ui: &mut Ui, title: &str) -> bool {
     ui.add_space(s.grid.step);
     true
 }
+
+/// A number a form can edit: the whole and decimal numbers of the dialogs' fields.
+pub trait Num: Copy {
+    fn get(self) -> f64;
+    fn put(v: f64) -> Self;
+}
+macro_rules! num_int {
+    ($($t:ty),*) => {$(impl Num for $t {
+        fn get(self) -> f64 { self as f64 }
+        fn put(v: f64) -> Self { v.round().clamp(<$t>::MIN as f64, <$t>::MAX as f64) as $t }
+    })*};
+}
+num_int!(u8, u32, i32, i64, usize);
+impl Num for f32 {
+    fn get(self) -> f64 {
+        f64::from(self)
+    }
+    fn put(v: f64) -> Self {
+        v as f32
+    }
+}
+impl Num for f64 {
+    fn get(self) -> f64 {
+        self
+    }
+    fn put(v: f64) -> Self {
+        v
+    }
+}
+
+/// The kit's number field for a form row: a sunken box with `value` and `suffix`. Dragging sideways changes it
+/// by `step` a stride; a click types a value. Registered as `id`. True when the value changed.
+pub fn number_field<T: Num>(ui: &mut Ui, id: &str, value: &mut T, [lo, hi]: [f64; 2], step: f64, decimals: usize, suffix: &str) -> bool {
+    let s = look::style_of(ui);
+    let g = &s.grid;
+    let shown = format!("{:.*}{suffix}", decimals, value.get());
+    let w = (Draw::of(ui).wide(&shown) + 2.0 * g.pad + g.step).max(g.number_w);
+    let (rect, _) = ui.allocate_exact_size(vec2(w, g.control_h), Sense::hover());
+    let nid = ui.id().with((id, "num"));
+    let resp = ui.interact(rect, nid, Sense::click_and_drag());
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::DragValue, true, shown.clone()));
+    crate::widgets::register(ui.ctx(), id, rect);
+    let mut changed = false;
+    let draft_id = nid.with("draft");
+    let mut draft: Option<(String, u8)> = ui.data(|d| d.get_temp(draft_id));
+    if resp.dragged() {
+        let dx = f64::from(resp.drag_delta().x);
+        let acc_id = nid.with("acc");
+        let acc = ui.data(|d| d.get_temp::<f64>(acc_id)).unwrap_or(0.0) + dx / 6.0 * step;
+        let whole = if decimals == 0 { acc.trunc() } else { (acc / step).trunc() * step };
+        ui.data_mut(|d| d.insert_temp(acc_id, acc - whole));
+        if whole != 0.0 {
+            let next = (value.get() + whole).clamp(lo, hi);
+            if (next - value.get()).abs() > 1e-9 {
+                *value = T::put(next);
+                changed = true;
+            }
+        }
+    } else if resp.clicked() && draft.is_none() {
+        draft = Some((format!("{:.*}", decimals, value.get()), 0));
+    }
+    match draft {
+        None => {
+            let state = if resp.hovered() { look::State::Hover } else { look::State::Normal };
+            Draw::of(ui).number(rect, &shown, state);
+        }
+        Some((mut text, frames)) => {
+            let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect).layout(egui::Layout::right_to_left(Align::Center)));
+            let field = crate::text_field::TextField::singleline(&format!("{id}:field"), &mut text)
+                .horizontal_align(Align::RIGHT)
+                .width(rect.width())
+                .margin(Margin::ZERO)
+                .select_on_focus(true)
+                .begin_edit(frames == 0)
+                .show(&mut child);
+            if frames < 2 {
+                field.response.request_focus();
+                ui.data_mut(|d| d.insert_temp(draft_id, (text, frames + 1)));
+            } else if field.ending.is_some() || !field.editing {
+                if !field.cancelled()
+                    && let Ok(v) = text.trim().trim_end_matches(suffix.trim()).trim().parse::<f64>()
+                    && v.is_finite()
+                {
+                    *value = T::put(v.clamp(lo, hi));
+                    changed = true;
+                }
+                ui.data_mut(|d| d.remove::<(String, u8)>(draft_id));
+            } else {
+                ui.data_mut(|d| d.insert_temp(draft_id, (text, frames)));
+            }
+        }
+    }
+    changed
+}
+
+/// The keys in the last row of a tool window in the new look: all of one size, at the right, the last one the blue
+/// default. Each is `(label, widget id, enabled)`. Returns the index of the key pressed.
+pub fn foot_keys(ui: &mut Ui, keys: &[(&str, &str, bool)]) -> Option<usize> {
+    let s = look::style_of(ui);
+    let d = Draw::of(ui);
+    let w = keys.iter().map(|(l, ..)| d.key_w(crate::i18n::tr(l))).fold(2.0 * s.grid.number_w, f32::max).ceil();
+    let mut pressed = None;
+    ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
+        for (i, (label, id, enabled)) in keys.iter().enumerate().rev() {
+            let mut b = crate::button::Button::new(label).widget(*id).enabled(*enabled).min_width(w).min_height(s.grid.footer_key);
+            if i + 1 == keys.len() {
+                b = b.primary();
+            }
+            if b.show(ui).clicked() {
+                pressed = Some(i);
+            }
+        }
+    });
+    pressed
+}

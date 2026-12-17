@@ -112,10 +112,15 @@ fn small_dialogs_draw_in_the_compact_look() {
         h.settle(Duration::from_secs(60));
         let opened = h.app.ui.dialog.is_some();
         report.push_str(&format!("{id}: {}\n", if opened { "opened" } else { "no dialog" }));
-        if opened && let Some(d) = &dir {
+        if let Some(d) = &dir {
+            // (a tool window has no dialog: the whole frame shows it)
             save(d, &format!("{name}.png"), &dialog_image(&h));
         }
         h.app.ui.dialog = None;
+        // close the tool windows each command may have opened, so the next picture is clean
+        let _ = h.request("engine.execute", json!({"command": "dialog.identityPlateSetup", "params": {"close": "cancel"}}), T);
+        let _ = h.request("ui.key", json!({"key": "Escape"}), T);
+        h.settle(Duration::from_secs(60));
         h.step();
     }
     if let Some(d) = &dir {

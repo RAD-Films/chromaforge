@@ -357,6 +357,10 @@ fn list(app: &mut LccApp, ctx: &egui::Context, tasks: &[(&TaskInfo, u8, usize)],
         ui.set_max_height((ctx.content_rect().bottom() - origin.y - 16.0).max(80.0));
         frame.show(ui, |ui| {
             let dense = crate::look::dense(ui).is_some();
+            if let Some(s) = crate::look::dense(ui) {
+                // the head and the rows share one width, so Stop all and Cancel end at the same edge
+                ui.set_width(DENSE_WIDTH - 2.0 * (s.grid.gutter + s.grid.line));
+            }
             if dense && head(ui, any_stoppable(tasks)) {
                 picked.stop_all = true;
             }
