@@ -95,7 +95,16 @@ pub(super) fn body(app: &mut LccApp, ui: &mut Ui, query: &mut String, confirm: &
     let height = (ui.max_rect().bottom() - ui.cursor().top() - footer - keys_h - 2.0 * spacing - 12.0).max(120.0);
     let (area, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
     let gap = 8.0;
-    let left_w = (area.width() * 0.3).clamp(190.0, 270.0).min(area.width() * 0.5);
+    // the keys under the lists are all of one size: as wide as the longest name
+    let key_w = {
+        let d = Draw::of(ui);
+        ["New Group…", "Restore Built-ins", "Import…", "Import Folder…", "Export User Presets…", "Export for Lightroom…"]
+            .iter()
+            .map(|n| d.key_w(tr(n)))
+            .fold(0.0_f32, f32::max)
+            .ceil()
+    };
+    let left_w = (area.width() * 0.3).clamp(2.0 * key_w + ui.spacing().item_spacing.x + 4.0, 330.0).min(area.width() * 0.5);
     let left_rect = Rect::from_min_size(area.min, vec2(left_w, area.height()));
     let right_rect = Rect::from_min_max(pos2(left_rect.right() + gap, area.top()), area.max);
     let d = Draw::of(ui);
@@ -212,7 +221,10 @@ pub(super) fn body(app: &mut LccApp, ui: &mut Ui, query: &mut String, confirm: &
     }
     // the keys under the lists: groups at the left, files at the right
     let t2 = t.clone();
+    let keys = vec2(key_w, s.grid.footer_key);
     ui.horizontal(|ui| {
+        ui.spacing_mut().interact_size = keys;
+        ui.spacing_mut().button_padding.x = 4.0;
         let w = left_w;
         ui.allocate_ui_with_layout(vec2(w, s.grid.footer_key), egui::Layout::left_to_right(Align::Center), |ui| {
             toolbar_groups(app, ui, &t2, confirm, rename, &mut actions);

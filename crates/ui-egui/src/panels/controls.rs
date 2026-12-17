@@ -336,8 +336,9 @@ fn device_bar(app: &mut LccApp, ui: &mut egui::Ui, t: &Tokens) {
             let fill = if selected { t.pressed } else { t.button };
             // one allocated chip (so the bar wraps on a narrow window): a status dot and the name
             let color = if *drawing == Drawing::Later { t.text_dim } else { t.text };
-            let galley = ui.painter().layout_no_wrap(tr(name).to_string(), FontId::proportional(11.5), color);
-            let (rect, _) = ui.allocate_exact_size(vec2(galley.size().x + 30.0, 24.0), Sense::hover());
+            let (font_size, chip_h) = crate::look::dense(ui).map_or((11.5, 24.0), |s| (s.text.body, s.grid.control_h));
+            let galley = ui.painter().layout_no_wrap(tr(name).to_string(), FontId::proportional(font_size), color);
+            let (rect, _) = ui.allocate_exact_size(vec2(galley.size().x + 30.0, chip_h), Sense::hover());
             ui.painter().rect_filled(rect, CornerRadius::same(4), fill);
             ui.painter().rect_stroke(
                 rect,
@@ -799,6 +800,46 @@ fn midi_section(app: &mut LccApp, ui: &mut egui::Ui, t: &Tokens, max_h: f32) {
     let grid = |app: &LccApp, ui: &mut egui::Ui, clicked: &mut Option<String>| {
         if ids.is_empty() {
             hint(ui, t, "Turn a knob, move a fader or press a button on your controller: it appears here, ready to set up.");
+            return;
+        }
+        if let Some(style) = crate::look::dense(ui) {
+            // the new look: a table, one row to a control: its name, and what it does
+            let row_h = style.grid.control_h;
+            let w = ui.available_width();
+            let font = FontId::proportional(style.text.body);
+            let (head, _) = ui.allocate_exact_size(vec2(w, row_h), Sense::hover());
+            let half = (w * 0.45).floor();
+            ui.painter().text(pos2(head.left() + 6.0, head.center().y), egui::Align2::LEFT_CENTER, tr("Control"), font.clone(), style.ink);
+            ui.painter().text(pos2(head.left() + half, head.center().y), egui::Align2::LEFT_CENTER, tr("Action"), font.clone(), style.ink);
+            for (n, id) in ids.iter().enumerate() {
+                let own = if page_key == BASE { profile.base.get(id) } else { profile.page(&page_key).and_then(|p| p.bindings.get(id)) };
+                let inherited = own.is_none();
+                let b = own.or_else(|| profile.base.get(id));
+                let label = b.map(|b| short_label(app, b)).unwrap_or_default();
+                let (rect, resp) = ui.allocate_exact_size(vec2(w, row_h), Sense::click());
+                register(ui.ctx(), format!("button:surfaceControl-{id}"), rect);
+                let dragging = resp.dnd_hover_payload::<DragAction>().is_some();
+                if let Some(p) = resp.dnd_release_payload::<DragAction>() {
+                    ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new(DROP_ID), (id.to_string(), (*p).clone())));
+                }
+                let on = selected.as_deref() == Some(id.as_str());
+                if on || dragging {
+                    ui.painter().rect_filled(rect, 2.0, style.row[2]);
+                } else if resp.hovered() {
+                    ui.painter().rect_filled(rect, 2.0, style.row[0]);
+                } else if n % 2 == 1 {
+                    ui.painter().rect_filled(rect, 0.0, style.row[0].gamma_multiply(0.4));
+                }
+                let name = app.surface.settings().midi.name_of(id);
+                let clip = ui.painter().with_clip_rect(Rect::from_min_max(rect.min, pos2(rect.left() + half - 6.0, rect.bottom())));
+                clip.text(pos2(rect.left() + 6.0, rect.center().y), egui::Align2::LEFT_CENTER, name, font.clone(), style.ink);
+                let clip = ui.painter().with_clip_rect(Rect::from_min_max(pos2(rect.left() + half, rect.top()), rect.max));
+                let color = if inherited { style.ink_dim } else { style.ink };
+                clip.text(pos2(rect.left() + half, rect.center().y), egui::Align2::LEFT_CENTER, label, font.clone(), color);
+                if resp.clicked() {
+                    *clicked = Some(id.clone());
+                }
+            }
             return;
         }
         ui.horizontal_wrapped(|ui| {

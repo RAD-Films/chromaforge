@@ -1564,9 +1564,7 @@ pub(crate) fn nodes_ui(
             }
             MenuNode::Submenu { label, children } => {
                 let text = menu_text(ui, format!("      {}", crate::i18n::tr(label)));
-                submenu(ui, label, text, depth, bar_bottom, |ui| {
-                    nodes_ui(ui, children, mac, clicked, depth + 1, bar_bottom)
-                });
+                submenu(ui, label, text, depth, bar_bottom, |ui| nodes_ui(ui, children, mac, clicked, depth + 1, bar_bottom));
             }
             MenuNode::Item { id, params, label, shortcut, enabled, checked } => {
                 // a gutter for check marks, like native menus

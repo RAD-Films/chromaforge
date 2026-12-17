@@ -18,6 +18,16 @@ use crate::theme::Tokens;
 use crate::widgets::{icon_button, register};
 
 /// Height of a row (headers too).
+/// A row's height: the new look's list row (taller than its text, 22), else [`ROW_H`].
+pub fn row_h(ctx: &egui::Context) -> f32 {
+    if crate::look::active(ctx) { crate::look::style_ctx(ctx).grid.control_h } else { ROW_H }
+}
+
+/// The size of a row's text: the new look's body size, else `classic`.
+pub fn text_size(ctx: &egui::Context, classic: f32) -> f32 {
+    if crate::look::active(ctx) { crate::look::style_ctx(ctx).text.body } else { classic }
+}
+
 pub const ROW_H: f32 = 30.0;
 /// Height of a confirmation's row (its text and buttons), until it was drawn once.
 pub const CONFIRM_H: f32 = 84.0;
@@ -258,6 +268,21 @@ pub fn drag_tick(ctx: &egui::Context, t: &Tokens, key: &str, label: impl FnOnce(
     egui::Area::new(egui::Id::new(("managerDragLabel", key))).order(egui::Order::Tooltip).interactable(false).fixed_pos(pos + vec2(14.0, 10.0)).show(
         ctx,
         |ui| {
+            if crate::look::active(ctx) {
+                // the new look: the row itself, lifted by a shadow
+                let s = crate::look::style_ctx(ctx);
+                egui::Frame::NONE
+                    .fill(s.row[2].gamma_multiply(1.0).to_opaque())
+                    .corner_radius(3.0)
+                    .inner_margin(egui::Margin::symmetric(10, 2))
+                    .shadow(egui::epaint::Shadow { offset: [0, 4], blur: 12, spread: 0, color: egui::Color32::from_black_alpha(140) })
+                    .show(ui, |ui| {
+                        ui.set_min_width(150.0);
+                        let label = ui.add(egui::Label::new(RichText::new(text).color(s.ink).font(t.font(s.text.body))).extend());
+                        register(ui.ctx(), format!("drag:{key}"), label.rect);
+                    });
+                return;
+            }
             egui::Frame::NONE.fill(t.accent).corner_radius(10.0).inner_margin(egui::Margin::symmetric(9, 3)).show(ui, |ui| {
                 let label = ui.add(egui::Label::new(RichText::new(text).color(egui::Color32::WHITE).font(t.semibold(12.0))).extend());
                 register(ui.ctx(), format!("drag:{key}"), label.rect);
@@ -343,7 +368,7 @@ pub enum GroupAction {
 pub fn group_header(ui: &mut Ui, t: &Tokens, c: &Columns, h: &GroupHead, renaming: &mut Option<(String, String)>) -> Option<GroupAction> {
     let mut out = None;
     let sz = vec2(24.0, 24.0);
-    let (rect, resp, id) = row(ui, ROW_H, (h.key, "group", h.name));
+    let (rect, resp, id) = row(ui, row_h(ui.ctx()), (h.key, "group", h.name));
     register(ui.ctx(), format!("{}Group:{}", h.key, h.name), rect);
     paint_group(ui, t, rect, resp.contains_pointer());
     let renaming_this = renaming.as_ref().is_some_and(|(rg, _)| rg == h.name);
@@ -401,7 +426,7 @@ pub fn group_header(ui: &mut Ui, t: &Tokens, c: &Columns, h: &GroupHead, renamin
         });
     } else {
         let color = if h.all_hidden { t.text_disabled } else { t.text_label };
-        text_in(ui, rr.name, &h.shown, t.semibold(13.0), color);
+        text_in(ui, rr.name, &h.shown, t.semibold(text_size(ui.ctx(), 13.0)), color);
         register(ui.ctx(), format!("{}GroupHead:{}", h.key, h.name), rr.name);
         let count = crate::panels::grid::group_digits(h.count);
         let count = if h.all_hidden { format!("{} · {count}", tr("Hidden")) } else { count };
@@ -460,12 +485,12 @@ pub fn confirm_h(ctx: &egui::Context) -> f32 {
 /// Asking before one preset is deleted, in place of its row: the question at its name, Delete and
 /// Cancel in the action columns' place. `Some(true)`: delete; `Some(false)`: cancelled.
 pub fn confirm_item(ui: &mut Ui, t: &Tokens, c: &Columns, key: &str, question: &str) -> Option<bool> {
-    let (rect, _, _) = row(ui, ROW_H, (key, "confirm"));
+    let (rect, _, _) = row(ui, row_h(ui.ctx()), (key, "confirm"));
     ui.painter().rect_filled(rect, 3.0, t.inset);
     ui.painter().rect_stroke(rect.shrink(0.5), 3.0, egui::Stroke::new(1.0, t.caution.gamma_multiply(0.7)), egui::StrokeKind::Inside);
     let actions = Rect::from_min_max(pos2((rect.right() - c.actions_w().max(180.0)).max(rect.left()), rect.top()), rect.right_bottom());
     let text = Rect::from_min_max(pos2(rect.left() + INDENT, rect.top()), pos2((actions.left() - 8.0).max(rect.left() + INDENT), rect.bottom()));
-    text_in(ui, text, question, t.font(13.0), t.text);
+    text_in(ui, text, question, t.font(text_size(ui.ctx(), 13.0)), t.text);
     let mut out = None;
     ui.scope_builder(
         UiBuilder::new()

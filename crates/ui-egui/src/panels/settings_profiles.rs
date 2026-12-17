@@ -43,7 +43,7 @@ pub fn settings_tab(app: &mut LccApp, ui: &mut egui::Ui, t: &Tokens) {
         row(ui, t, &label, |ui| {
             let shown = options.iter().find(|(id, _)| *id == current).map(|(_, n)| n.clone()).unwrap_or_else(|| current.clone());
             let mut chosen = current.clone();
-            let combo = crate::widgets::combo_box(format!("bodyProfile{i}")).width(240.0).selected_text(shown).show_ui(ui, |ui| {
+            let combo = crate::widgets::combo_box(format!("bodyProfile{i}")).width(super::settings::combo_w(ui, 240.0)).selected_text(shown).show_ui(ui, |ui| {
                 for (id, name) in &options {
                     ui.selectable_value(&mut chosen, id.clone(), name);
                 }

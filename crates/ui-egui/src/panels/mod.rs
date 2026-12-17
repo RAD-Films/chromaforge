@@ -190,7 +190,10 @@ pub fn toast(app: &mut LccApp, ctx: &egui::Context) {
         // the new look: a notice, an info mark before the words, on the window's face
         let look = crate::look::active(ctx).then(|| crate::look::style_ctx(ctx));
         let size = match look {
-            Some(s) => vec2(s.grid.gutter * 2.0 + s.grid.tool_icon + s.grid.pad + galley.size().x, (galley.size().y + 2.0 * s.grid.pad).max(s.grid.control_h + 2.0 * s.grid.pad)),
+            Some(s) => vec2(
+                s.grid.gutter * 2.0 + s.grid.tool_icon + s.grid.pad + galley.size().x,
+                (galley.size().y + 2.0 * s.grid.pad).max(s.grid.control_h + 2.0 * s.grid.pad),
+            ),
             None => vec2(galley.size().x + 40.0, (galley.size().y + 22.0).max(40.0)),
         };
         let r = if top {
@@ -209,7 +212,11 @@ pub fn toast(app: &mut LccApp, ctx: &egui::Context) {
             d.float(r);
             let g = &s.grid;
             d.icon(pos2(r.left() + g.gutter + g.tool_icon / 2.0, r.top() + g.pad + g.control_h / 2.0), g.tool_icon, crate::icons::Icon::Info, s.ink);
-            faded.galley(pos2(r.left() + g.gutter + g.tool_icon + g.pad, r.top() + g.pad + (g.control_h - galley.size().y.min(g.control_h)) / 2.0), galley, foreground);
+            faded.galley(
+                pos2(r.left() + g.gutter + g.tool_icon + g.pad, r.top() + g.pad + (g.control_h - galley.size().y.min(g.control_h)) / 2.0),
+                galley,
+                foreground,
+            );
         } else {
             painter.rect_filled(r, 6.0, background.gamma_multiply(fade));
             painter.galley(r.center() - galley.size() / 2.0, galley, foreground);
@@ -269,7 +276,15 @@ fn toast_action(app: &mut LccApp, ctx: &egui::Context, now: f64) -> f32 {
 }
 
 /// [`toast_action`] in the new look: a window face holding an info mark, the words, the key and a close mark.
-fn toast_action_look(app: &mut LccApp, ctx: &egui::Context, _now: f64, a: &crate::state::ToastAction, fade: f32, pivot: egui::Align2, anchor: egui::Pos2) -> f32 {
+fn toast_action_look(
+    app: &mut LccApp,
+    ctx: &egui::Context,
+    _now: f64,
+    a: &crate::state::ToastAction,
+    fade: f32,
+    pivot: egui::Align2,
+    anchor: egui::Pos2,
+) -> f32 {
     let s = crate::look::style_ctx(ctx);
     let g = &s.grid;
     let mut clicked = false;
