@@ -341,6 +341,20 @@ fn text_scale(font: &egui::FontId) -> f32 {
     if font.size.is_finite() && font.size > 0.0 { (font.size / LABEL_FONT).max(1.0) } else { 1.0 }
 }
 
+fn label_width_key() -> egui::Id {
+    egui::Id::new("look-slider-label-width")
+}
+
+/// Sets the width of the sliders' name column in the new look until [`end_label_width`].
+pub(crate) fn begin_label_width(ctx: &egui::Context, width: f32) {
+    ctx.data_mut(|d| d.insert_temp(label_width_key(), width));
+}
+
+/// Puts the sliders' name column back to the panel's own width.
+pub(crate) fn end_label_width(ctx: &egui::Context) {
+    ctx.data_mut(|d| d.remove::<f32>(label_width_key()));
+}
+
 /// A slider row: the name (left-aligned, flush with section headers),
 /// a track with a hollow ring thumb occupying most of the panel width, and a compact value readout.
 /// Double-click the label or thumb to reset (hovering either says so). Shift-drag = fine adjustment.
@@ -1147,7 +1161,11 @@ impl SliderGeometry {
     /// ([`crate::look::Style::cols`]); the track takes what the label and the number leave.
     fn kit(ui: &Ui, row: Rect) -> Self {
         let s = crate::look::style_of(ui);
-        let cols = s.cols(row.width());
+        // a card narrower than the panel (the mask brush's two halves) keeps shorter names in a narrower column
+        let cols = match ui.ctx().data(|d| d.get_temp::<f32>(label_width_key())) {
+            Some(label_w) => s.cols_with(row.width(), label_w),
+            None => s.cols(row.width()),
+        };
         let g = crate::look::Draw::of(ui).slider_geometry(&cols, row);
         let label = Rect::from_min_size(pos2(row.left() + cols.margin, row.top()), vec2(cols.label_w, row.height()));
         let track = Rect::from_min_max(pos2(g.track.left(), row.top()), pos2(g.track.right(), row.bottom()));
