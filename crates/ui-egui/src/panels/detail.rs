@@ -5676,11 +5676,16 @@ pub(crate) fn spot_context_menu(app: &mut LccApp, ui: &mut egui::Ui, spot_idx: u
         }
     }
     ui.separator();
-    if ui.button(crate::i18n::tr("Refresh Source (/)")).clicked() {
+    // the new look names each item and puts its key in a column at the right
+    let dense = crate::look::active(ui.ctx());
+    let item = |ui: &mut egui::Ui, label: &str, classic: &str, key: &str| {
+        if dense { ui.add(egui::Button::new(crate::i18n::tr(label)).shortcut_text(key)) } else { ui.button(crate::i18n::tr(classic)) }
+    };
+    if item(ui, "Refresh Source", "Refresh Source (/)", "/").clicked() {
         let _ = app.run("spot.refreshSource", json!({"index": spot_idx}));
         ui.close();
     }
-    if ui.button(crate::i18n::tr("Delete (⌫)")).clicked() {
+    if item(ui, "Delete", "Delete (⌫)", "⌫").clicked() {
         let _ = app.run("spot.delete", json!({"index": spot_idx}));
         ui.close();
     }

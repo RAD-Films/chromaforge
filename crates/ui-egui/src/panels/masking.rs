@@ -364,7 +364,7 @@ pub fn show(app: &mut LccApp, ui: &mut egui::Ui, id: PhotoId) {
             ui.add_space(4.0);
         }
         let line = if strip { ui.text_style_height(&egui::TextStyle::Body) } else { 0.0 };
-        let (rect, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), line), egui::Sense::hover());
+        let rect = if strip { ui.allocate_exact_size(egui::vec2(ui.available_width(), line), egui::Sense::hover()).0 } else { egui::Rect::NOTHING };
         if let Some(status) = status {
             let label = egui::Label::new(egui::RichText::new(crate::i18n::tr(status)).color(t.text_dim)).truncate();
             ui.put(rect, |ui: &mut egui::Ui| {

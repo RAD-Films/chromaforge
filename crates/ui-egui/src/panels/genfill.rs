@@ -217,6 +217,37 @@ fn dense_cols(ui: &egui::Ui) -> Option<super::look_rows::Lay> {
     Some(super::look_rows::Lay { s, cols: s.cols(ui.available_width() + 2.0 * FRAME_MARGIN) })
 }
 
+#[derive(Clone, Copy)]
+enum Tone {
+    Dim,
+    Label,
+    Caution,
+}
+
+/// A line of small text: in the control column in the new look, a label as before otherwise.
+fn note(ui: &mut egui::Ui, lay: Option<super::look_rows::Lay>, t: &Tokens, text: &str, tone: Tone) {
+    let Some(lay) = lay else {
+        let color = match tone {
+            Tone::Dim => t.text_dim,
+            Tone::Label => t.text_label,
+            Tone::Caution => t.caution,
+        };
+        ui.label(RichText::new(text).size(11.0).color(color));
+        return;
+    };
+    let g = lay.s.grid;
+    let color = match tone {
+        Tone::Dim | Tone::Label => lay.s.ink_dim,
+        Tone::Caution => t.caution,
+    };
+    let top = ui.cursor().top();
+    let row = outer(egui::Rect::from_min_size(egui::pos2(ui.max_rect().left(), top), egui::vec2(ui.available_width(), 0.0)));
+    let ctl = lay.control(row);
+    let galley = ui.painter().layout(text.to_owned(), egui::FontId::proportional(lay.s.text.body), color, ctl.width());
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), galley.size().y + g.step), egui::Sense::hover());
+    ui.painter().galley(egui::pos2(ctl.left(), rect.top()), galley, color);
+}
+
 /// The Generative section of the Remove panel, for spot `index` (selected) or the next one painted.
 pub fn remove_section(app: &mut LccApp, ui: &mut egui::Ui, spot: Option<(usize, lcc_develop::Spot)>) {
     let t = Tokens::get(ui.ctx());
@@ -271,17 +302,48 @@ pub fn remove_section(app: &mut LccApp, ui: &mut egui::Ui, spot: Option<(usize, 
             }
         });
     } else {
-        ui.label(RichText::new(crate::i18n::tr_format!("Service: {name}", name = name)).size(11.0).color(t.text_label));
+        if let Some(lay) = lay {
+            let line = outer(lay.line(ui));
+            lay.label(ui, line, crate::i18n::tr("Service"));
+            let d = crate::look::Draw::of(ui);
+            d.text(lay.control(line), egui::Align::Min, line.center().y, d.body(), &name);
+        } else {
+            ui.label(RichText::new(crate::i18n::tr_format!("Service: {name}", name = name)).size(11.0).color(t.text_label));
+        }
     }
-    let r = crate::text_field::TextField::singleline("genfillPrompt", &mut app.ui.genfill.prompt)
-        .hint(crate::i18n::tr("What should be there (empty: remove)"))
-        .label(crate::i18n::tr("Prompt"))
-        .width(ui.available_width())
-        .show(ui);
-    if r.committed() {
-        app.ui.genfill.plan = None;
+    if let Some(lay) = lay {
+        // a labelled box of three lines on the control column
+        let g = lay.s.grid;
+        let h = 3.0 * lay.s.text.body * 1.35 + 2.0 * g.pad;
+        let row = outer(lay.row(ui, h + g.step));
+        lay.label(ui, egui::Rect::from_min_size(row.min, egui::vec2(row.width(), g.control_h)), crate::i18n::tr("Prompt"));
+        let ctl = lay.control(row);
+        let rect = egui::Rect::from_min_size(ctl.min, egui::vec2(ctl.width(), h));
+        let prompt = &mut app.ui.genfill.prompt;
+        let r = ui
+            .scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
+                crate::text_field::TextField::multiline("genfillPrompt", prompt)
+                    .hint(crate::i18n::tr("What should be there (empty: remove)"))
+                    .label(crate::i18n::tr("Prompt"))
+                    .rows(3)
+                    .width(rect.width())
+                    .show(ui)
+            })
+            .inner;
+        if r.committed() {
+            app.ui.genfill.plan = None;
+        }
+    } else {
+        let r = crate::text_field::TextField::singleline("genfillPrompt", &mut app.ui.genfill.prompt)
+            .hint(crate::i18n::tr("What should be there (empty: remove)"))
+            .label(crate::i18n::tr("Prompt"))
+            .width(ui.available_width())
+            .show(ui);
+        if r.committed() {
+            app.ui.genfill.plan = None;
+        }
     }
-    ui.label(RichText::new(crate::i18n::tr("Leave empty to remove what's painted. Text describes what to paint in.")).size(11.0).color(t.text_dim));
+    note(ui, lay, &t, crate::i18n::tr("Leave empty to remove what's painted. Text describes what to paint in."), Tone::Dim);
     // each variation is a paid result: 1 unless the user asks for more (remembered)
     let usd_each = current["usdPerImage"].as_f64().unwrap_or(0.0);
     if let Some(lay) = lay {
@@ -312,13 +374,12 @@ pub fn remove_section(app: &mut LccApp, ui: &mut egui::Ui, spot: Option<(usize, 
         });
     }
     let Some((index, sp)) = spot else {
-        ui.label(
-            RichText::new(crate::i18n::tr_format!(
-                "Paint over what to replace, then click Generate. About ${usd} per variation.",
-                usd = format!("{usd_each:.2}")
-            ))
-            .size(11.0)
-            .color(t.text_dim),
+        note(
+            ui,
+            lay,
+            &t,
+            &crate::i18n::tr_format!("Paint over what to replace, then click Generate. About ${usd} per variation.", usd = format!("{usd_each:.2}")),
+            Tone::Dim,
         );
         error_box(app, ui, &t, None);
         earlier_fills(app, ui, &t);
@@ -361,35 +422,45 @@ pub fn remove_section(app: &mut LccApp, ui: &mut egui::Ui, spot: Option<(usize, 
             requests = requests,
             name = name
         );
-        ui.label(RichText::new(line).size(11.0).color(t.text_label));
+        note(ui, lay, &t, &line, Tone::Label);
         if plan["soft"] == true && sp.generated.is_none() {
-            ui.label(
-                RichText::new(crate::i18n::tr_format!("Generated at {}% of the photo's resolution: softer than the rest.", percent(&plan["scale"])))
-                    .size(11.0)
-                    .color(t.caution),
+            note(
+                ui,
+                lay,
+                &t,
+                &crate::i18n::tr_format!("Generated at {}% of the photo's resolution: softer than the rest.", percent(&plan["scale"])),
+                Tone::Caution,
             );
         }
         if requests > u64::from(lcc_engine::genfill::MAX_REQUESTS) {
-            ui.label(
-                RichText::new(crate::i18n::tr("Too many requests: ask for fewer variations or paint a smaller area.")).size(11.0).color(t.caution),
-            );
+            note(ui, lay, &t, crate::i18n::tr("Too many requests: ask for fewer variations or paint a smaller area."), Tone::Caution);
         }
     }
     let running = app.session.genfill.running();
     // Remove and Generate as keys of the new look (the running line keeps its own)
     if let (Some(lay), false) = (lay, running) {
+        let g = lay.s.grid;
         let line = outer(lay.line(ui));
-        let half = ((lay.cols.track_w - lay.s.grid.step) / 2.0).floor();
         let ctl = lay.control(line);
-        let h = lay.s.grid.control_h;
-        let a = egui::Rect::from_min_size(ctl.min, egui::vec2(half, h));
-        let b = egui::Rect::from_min_size(egui::pos2(ctl.left() + half + lay.s.grid.step, ctl.top()), egui::vec2(half, h));
-        if refused.is_none() && lay.key(ui, a, "genfillRemove", crate::look::Mark::Text(crate::i18n::tr("Remove")), crate::look::PLAIN).clicked() {
+        // the keys' room: the track, else the control column, else the whole panel; whichever holds both names
+        let gen_label = if sp.generated.is_some() { "Generate Again" } else { "Generate" };
+        let names = [crate::i18n::tr("Remove"), crate::i18n::tr(gen_label)];
+        let rooms = [lay.cols.track_w, ctl.width(), lay.whole(line).width()];
+        let room = rooms.into_iter().find(|w| lay.text_fits(ui, (w - g.step) / 2.0, &names)).unwrap_or(rooms[2]);
+        let from = if room == rooms[2] && room != rooms[1] && room != rooms[0] { lay.whole(line).min } else { ctl.min };
+        let half = ((room - g.step) / 2.0).floor();
+        let a = egui::Rect::from_min_size(from, egui::vec2(half, g.control_h));
+        let b = egui::Rect::from_min_size(egui::pos2(from.x + half + g.step, from.y), egui::vec2(half, g.control_h));
+        if refused.is_none() && lay.key(ui, a, "genfillRemove", crate::look::Mark::Text(names[0]), crate::look::PLAIN).clicked() {
             generate(app, ui.ctx(), index, &current, true);
         }
-        let label = if sp.generated.is_some() { "Generate Again" } else { "Generate" };
-        if refused.is_none() && lay.key(ui, b, "genfillGenerate", crate::look::Mark::Text(crate::i18n::tr(label)), crate::look::PLAIN).clicked() {
-            generate(app, ui.ctx(), index, &current, false);
+        // Generate is the blue key: an area is marked
+        if refused.is_none() {
+            register(ui.ctx(), "button:genfillGenerate", b);
+            let go = crate::look::parts::go(ui, b, ("look-go", "genfillGenerate"), names[1], crate::look::PLAIN);
+            if go.clicked() {
+                generate(app, ui.ctx(), index, &current, false);
+            }
         }
     } else {
         ui.horizontal(|ui| {
@@ -425,11 +496,7 @@ pub fn remove_section(app: &mut LccApp, ui: &mut egui::Ui, spot: Option<(usize, 
         error_box(app, ui, &t, Some((index, &current)));
     }
     if sp.generated.is_none() && !running && last_error(app).is_none() && refused.is_none() {
-        ui.label(
-            RichText::new(crate::i18n::tr("Not generated yet: the area is only marked. Nothing is sent until you click Generate."))
-                .size(11.0)
-                .color(t.text_dim),
-        );
+        note(ui, lay, &t, crate::i18n::tr("Not generated yet: the area is only marked. Nothing is sent until you click Generate."), Tone::Dim);
     }
     // the variations of a generated spot, and what to know about it
     if let Some(g) = &sp.generated {
