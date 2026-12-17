@@ -67,18 +67,26 @@ impl Cards {
         let place = look::parts::under(ui);
         let inner = Rect::from_min_size(pos2(x + pad, y + pad), vec2(self.col_w - 2.0 * pad, 10_000.0));
         let mut child = ui.new_child(UiBuilder::new().id_salt(("settings-card", self.count)).max_rect(inner).layout(Layout::top_down(Align::Min)));
+        crate::widgets::register(ui.ctx(), format!("settingsCard:{}", self.count), inner.with_max_y(inner.top() + 1.0));
         self.count += 1;
         child.spacing_mut().item_spacing = vec2(4.0, 4.0);
         let label_w = (inner.width() * 0.3).clamp(LABEL_MIN_W, LABEL_MAX_W).floor();
+        child.ctx().data_mut(|d| d.insert_temp(egui::Id::new("settings-card-right"), inner.right()));
         crate::dialog_frame::card_form(&mut child, label_w, |ui| {
             if !title.is_empty() {
                 super::settings::heading(ui, &crate::theme::Tokens::get(ui.ctx()), title);
             }
             add(ui)
         });
+        child.ctx().data_mut(|d| d.remove::<f32>(egui::Id::new("settings-card-right")));
         let bottom = child.min_rect().bottom().max(inner.top()) + pad;
         let rect = Rect::from_min_max(pos2(x, y), pos2(x + self.col_w, bottom));
         look::parts::fill_under(ui, place, rect);
+        crate::widgets::register(
+            ui.ctx(),
+            format!("settingsCard:{}", self.count.saturating_sub(1)),
+            Rect::from_min_max(inner.min, pos2(inner.right(), bottom - pad)),
+        );
         self.tops[col] = rect.bottom() + self.gap;
     }
 
@@ -94,11 +102,66 @@ impl Cards {
     }
 }
 
-/// A page that is one card across the whole width: the tabs that keep one stream of rows.
+/// A page that is a stream of rows with headings: each heading opens a card of its own (the headings
+/// of [`super::settings::heading`] close the card before and open the next), one card across the width.
 pub fn single(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
-    let mut cards = Cards::begin(ui);
-    cards.columns = 1;
-    cards.col_w = ui.available_width().floor();
-    cards.card(ui, "", add);
-    cards.end(ui);
+    let style = look::style_of(ui);
+    let (pad, gap) = (style.grid.pad, style.grid.step * 2.0);
+    let width = ui.available_width().floor().max(1.0);
+    let origin = ui.cursor().min;
+    let inner = Rect::from_min_size(pos2(origin.x + pad, origin.y + pad), vec2(width - 2.0 * pad, 10_000.0));
+    let mut child = ui.new_child(UiBuilder::new().id_salt("settings-flow").max_rect(inner).layout(Layout::top_down(Align::Min)));
+    child.spacing_mut().item_spacing = vec2(4.0, 4.0);
+    let label_w = (inner.width() * 0.3).clamp(LABEL_MIN_W, LABEL_MAX_W).floor();
+    let place = look::parts::under(&child);
+    let state = Flow { place, top: origin.y, left: origin.x, right: origin.x + width, pad, gap };
+    child.ctx().data_mut(|d| {
+        d.insert_temp(flow_id(), state);
+        d.insert_temp(egui::Id::new("settings-card-right"), inner.right());
+    });
+    crate::dialog_frame::card_form(&mut child, label_w, add);
+    let last = child.ctx().data(|d| d.get_temp::<Flow>(flow_id())).unwrap_or(state);
+    child.ctx().data_mut(|d| {
+        d.remove::<Flow>(flow_id());
+        d.remove::<f32>(egui::Id::new("settings-card-right"));
+    });
+    let bottom = child.min_rect().bottom().max(inner.top()) + pad;
+    look::parts::fill_under(ui, last.place, Rect::from_min_max(pos2(last.left, last.top), pos2(last.right, bottom)));
+    ui.allocate_space(vec2(width, bottom - origin.y));
+}
+
+/// The card being filled by [`single`].
+#[derive(Clone, Copy)]
+struct Flow {
+    place: egui::layers::ShapeIdx,
+    top: f32,
+    left: f32,
+    right: f32,
+    pad: f32,
+    gap: f32,
+}
+
+fn flow_id() -> egui::Id {
+    egui::Id::new("settings-flow-state")
+}
+
+/// A heading inside a [`single`] page: ends the card above it (when it holds rows) and opens the next.
+/// False when no page of that kind is being drawn.
+pub fn next_card(ui: &mut Ui) -> bool {
+    let Some(f) = ui.ctx().data(|d| d.get_temp::<Flow>(flow_id())) else { return false };
+    let at = ui.min_rect().bottom();
+    if ui.cursor().top() - (f.top + f.pad) < 1.0 {
+        // nothing in this card yet: the heading is its first line
+        return true;
+    }
+    let bottom = at + f.pad;
+    look::parts::fill_under(ui, f.place, Rect::from_min_max(pos2(f.left, f.top), pos2(f.right, bottom)));
+    let top = bottom + f.gap;
+    let want = top + f.pad - ui.cursor().top();
+    if want > 0.0 {
+        ui.add_space(want);
+    }
+    let place = look::parts::under(ui);
+    ui.ctx().data_mut(|d| d.insert_temp(flow_id(), Flow { place, top, ..f }));
+    true
 }

@@ -243,8 +243,6 @@ mod tests_develop_panels;
 #[cfg(test)]
 mod tests_dialog_fit;
 #[cfg(test)]
-mod tests_nui_dialogs;
-#[cfg(test)]
 mod tests_dialog_frame;
 #[cfg(test)]
 mod tests_dialog_settings;
@@ -400,6 +398,8 @@ mod tests_modules;
 mod tests_mouse_nav;
 #[cfg(test)]
 mod tests_new_grid;
+#[cfg(test)]
+mod tests_nui_dialogs;
 #[cfg(test)]
 mod tests_offline;
 #[cfg(test)]

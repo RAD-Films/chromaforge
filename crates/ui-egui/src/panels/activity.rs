@@ -249,14 +249,14 @@ fn head(ui: &mut egui::Ui, stoppable: bool) -> bool {
     let mut pressed = false;
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = g.step;
-        let key_w = crate::look::Draw::of(ui).key_w(&tr("Stop all")).max(64.0).ceil();
+        let key_w = crate::look::Draw::of(ui).key_w(tr("Stop all")).max(64.0).ceil();
         let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), g.control_h + 2.0), Sense::hover());
         let d = crate::look::Draw::of(ui);
         let name = d.strong();
-        d.text(rect.with_max_x(rect.right() - key_w - g.step), Align::Min, rect.center().y, name, &tr("Activity"));
+        d.text(rect.with_max_x(rect.right() - key_w - g.step), Align::Min, rect.center().y, name, tr("Activity"));
         if stoppable {
             let key = Rect::from_center_size(pos2(rect.right() - key_w / 2.0, rect.center().y), vec2(key_w, g.control_h));
-            let r = crate::look::parts::key(ui, key, "activity-stop-all", crate::look::Mark::Text(&tr("Stop all")), crate::look::PLAIN);
+            let r = crate::look::parts::key(ui, key, "activity-stop-all", crate::look::Mark::Text(tr("Stop all")), crate::look::PLAIN);
             register(ui.ctx(), "activity:stopAll", key);
             pressed = r.clicked();
         }
@@ -546,8 +546,14 @@ fn row(ui: &mut egui::Ui, t: &Tokens, task: &TaskInfo, width: f32, kids: usize, 
             let cross = stoppable && task.stop_warning.is_none();
             let dense = crate::look::dense(ui);
             // the new look: a Cancel key in place of the cross
-            let key_w = dense.map_or(0.0, |_| crate::look::Draw::of(ui).key_w(&tr("Cancel")).max(64.0).ceil());
-            let label_w = if cross && dense.is_some() { width - key_w - 8.0 } else if cross { width - CROSS - 6.0 } else { width };
+            let key_w = dense.map_or(0.0, |_| crate::look::Draw::of(ui).key_w(tr("Cancel")).max(64.0).ceil());
+            let label_w = if cross && dense.is_some() {
+                width - key_w - 8.0
+            } else if cross {
+                width - CROSS - 6.0
+            } else {
+                width
+            };
             let head_h = dense.map_or(18.0, |s| s.grid.control_h + 2.0);
             ui.allocate_ui_with_layout(vec2(label_w, head_h), Layout::left_to_right(Align::Center), |ui| {
                 // the whole width, so the cross lands at the right edge however short the name
@@ -556,7 +562,11 @@ fn row(ui: &mut egui::Ui, t: &Tokens, task: &TaskInfo, width: f32, kids: usize, 
                 ui.add(egui::Label::new(RichText::new(label_text(task)).font(t.font(size)).color(t.text)).truncate());
             });
             if cross && dense.is_some() {
-                let resp = crate::button::Button::new("Cancel").widget(format!("activity:cancel:{}", task.id)).min_width(key_w).min_height(dense.map_or(0.0, |s| s.grid.control_h)).show(ui);
+                let resp = crate::button::Button::new("Cancel")
+                    .widget(format!("activity:cancel:{}", task.id))
+                    .min_width(key_w)
+                    .min_height(dense.map_or(0.0, |s| s.grid.control_h))
+                    .show(ui);
                 clicked = resp.clicked();
             } else if cross {
                 let (rect, resp) = ui.allocate_exact_size(vec2(CROSS, CROSS), Sense::click());

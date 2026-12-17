@@ -335,10 +335,10 @@ pub fn show(app: &mut LccApp, ctx: &egui::Context) {
         crate::look::rows::window_frame(crate::look::style_ctx(ctx))
     } else {
         egui::Frame::window(&ctx.global_style())
-        .inner_margin(egui::Margin { left: 18, right: 18, top: if sheet { 6 } else { 14 }, bottom: 14 })
-        .corner_radius(if sheet { egui::CornerRadius { nw: 20, ne: 20, sw: 0, se: 0 } } else { egui::CornerRadius::same(16) })
-        .stroke(egui::Stroke::new(1.0, egui::Color32::from_white_alpha(26)))
-        .shadow(egui::epaint::Shadow { offset: [0, 10], blur: 32, spread: 0, color: egui::Color32::from_black_alpha(110) })
+            .inner_margin(egui::Margin { left: 18, right: 18, top: if sheet { 6 } else { 14 }, bottom: 14 })
+            .corner_radius(if sheet { egui::CornerRadius { nw: 20, ne: 20, sw: 0, se: 0 } } else { egui::CornerRadius::same(16) })
+            .stroke(egui::Stroke::new(1.0, egui::Color32::from_white_alpha(26)))
+            .shadow(egui::epaint::Shadow { offset: [0, 10], blur: 32, spread: 0, color: egui::Color32::from_black_alpha(110) })
     };
     // The import review can be resized (its photo grid takes the room); it keeps a window id of its
     // own so the size it is given doesn't carry over to the other dialogs. Its content scrolls
@@ -1300,7 +1300,7 @@ pub fn show(app: &mut LccApp, ctx: &egui::Context) {
                         });
                         // the new look names the file, in full, between the question and the notes
                         if shell && *count == 1 {
-                            let first = app.session.selection.ids.iter().next().copied();
+                            let first = app.session.selection.ids.first().copied();
                             if let Some(photo) = first.and_then(|id| app.session.catalog.photo(id)) {
                                 ui.label(egui::RichText::new(photo.file_name.clone()).font(t.semibold(12.0)).color(t.text));
                             }
@@ -1693,7 +1693,9 @@ pub fn show(app: &mut LccApp, ctx: &egui::Context) {
                             && !matches!(&dlg, Dialog::ChartProfile { opts } if !crate::chart_profile::can_build(app, opts)));
                 // (Delete Photos in the new look: the safer key, Remove from Catalog, is the blue default)
                 let safer_default = shell && matches!(&dlg, Dialog::ConfirmDelete { disk_files, .. } if *disk_files > 0 && app.session.trash.is_some());
-                let primary = !informational && can_confirm && (confirm_style(&dlg) == ConfirmStyle::Primary || safer_default);
+                let primary = (!informational && can_confirm && (confirm_style(&dlg) == ConfirmStyle::Primary || safer_default))
+                    // (the managers' one key, Close, is the blue one in the new look)
+                    || (shell && matches!(&dlg, Dialog::PresetsManager { .. } | Dialog::ProfileManager { .. }));
                 use crate::button::{Button, Kind};
                 // (each kind of dialog its own buttons: the keyboard's place doesn't carry from a
                 // dialog to the one it opens)
@@ -1742,7 +1744,18 @@ pub fn show(app: &mut LccApp, ctx: &egui::Context) {
                         close = true;
                     }
                 }
-                ui.add_space((ui.available_width() - buttons_w).max(0.0));
+                // the Presets Manager's count stands at the foot's left, beside Close
+                let mut counted = 0.0;
+                if shell && matches!(&dlg, Dialog::PresetsManager { .. }) {
+                    let s = crate::look::style_of(ui);
+                    let n = crate::panels::grid::group_digits(app.session.presets.len());
+                    let h = crate::panels::grid::group_digits(app.session.preset_hidden.len());
+                    let l = ui.label(
+                        egui::RichText::new(crate::i18n::tr_format!("{n} presets, {h} hidden", n = n, h = h)).font(t.font(s.text.body)).color(s.ink_dim),
+                    );
+                    counted = l.rect.width() + ui.spacing().item_spacing.x;
+                }
+                ui.add_space((ui.available_width() - buttons_w - counted).max(0.0));
                 if !informational && cancel_button.show(ui).clicked() {
                     close = true;
                 }
@@ -3713,59 +3726,61 @@ fn group_checklist(ui: &mut egui::Ui, tag: &str, ids: &mut Vec<String>, offered:
     };
     let t = Tokens::get(ui.ctx());
     let dense = crate::look::dense(ui).is_some();
-    let mut tree = |ui: &mut egui::Ui| ui.columns(2, |cols| {
-        // top to bottom, then the second column, in the panels' order
-        let half = SettingsGroup::ALL.len().div_ceil(2);
-        for (i, g) in SettingsGroup::ALL.into_iter().enumerate() {
-            let Some(ui) = cols.get_mut(usize::from(i >= half)) else { continue };
-            let mine: Vec<&str> = leaves(g).into_iter().filter(|id| can(id)).collect();
-            let ticked = mine.iter().filter(|id| ids.iter().any(|x| x == *id)).count();
-            let open_id = egui::Id::new(("settings-tree-open", tag, g.id()));
-            let mut open = ui.data(|d| d.get_temp::<bool>(open_id)).unwrap_or(false);
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 2.0;
-                if g.items().is_empty() {
-                    ui.add_space(18.0);
-                } else {
-                    let (rect, arrow) = ui.allocate_exact_size(egui::vec2(16.0, 16.0), egui::Sense::click());
-                    let colour = if arrow.hovered() { t.text } else { t.text_dim };
-                    let icon = if open { crate::icons::Icon::ChevronDown } else { crate::icons::Icon::ChevronRight };
-                    crate::icons::paint(ui.painter(), egui::Rect::from_center_size(rect.center(), egui::vec2(14.0, 14.0)), icon, colour);
-                    let arrow = arrow.on_hover_text(crate::i18n::tr(if open { "Hide the single settings" } else { "Show the single settings" }));
-                    crate::access::button(&arrow, if open { "Hide the single settings" } else { "Show the single settings" });
-                    crate::widgets::register(ui.ctx(), format!("{tag}:open:{}", g.id()), arrow.rect);
-                    if arrow.clicked() {
-                        open = !open;
-                        ui.data_mut(|d| d.insert_temp(open_id, open));
-                    }
-                }
-                let mut on = !mine.is_empty() && ticked == mine.len();
-                let partial = ticked > 0 && ticked < mine.len();
-                let r = ui.add_enabled(!mine.is_empty(), egui::Checkbox::new(&mut on, crate::i18n::tr(g.label())).indeterminate(partial));
-                crate::widgets::register(ui.ctx(), format!("{tag}:{}", g.id()), r.rect);
-                if r.changed() {
-                    // a partly ticked group ticks all of it, as in Lightroom
-                    let on = partial || on;
-                    for id in &mine {
-                        set(ids, id, on);
-                    }
-                }
-            });
-            if open {
-                for it in g.items() {
-                    ui.horizontal(|ui| {
-                        ui.add_space(38.0);
-                        let mut on = ids.iter().any(|x| x == it.id);
-                        let r = ui.add_enabled(can(it.id), egui::Checkbox::new(&mut on, crate::i18n::tr(it.label)));
-                        crate::widgets::register(ui.ctx(), format!("{tag}:{}", it.id), r.rect);
-                        if r.changed() {
-                            set(ids, it.id, on);
+    let mut tree = |ui: &mut egui::Ui| {
+        ui.columns(2, |cols| {
+            // top to bottom, then the second column, in the panels' order
+            let half = SettingsGroup::ALL.len().div_ceil(2);
+            for (i, g) in SettingsGroup::ALL.into_iter().enumerate() {
+                let Some(ui) = cols.get_mut(usize::from(i >= half)) else { continue };
+                let mine: Vec<&str> = leaves(g).into_iter().filter(|id| can(id)).collect();
+                let ticked = mine.iter().filter(|id| ids.iter().any(|x| x == *id)).count();
+                let open_id = egui::Id::new(("settings-tree-open", tag, g.id()));
+                let mut open = ui.data(|d| d.get_temp::<bool>(open_id)).unwrap_or(false);
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 2.0;
+                    if g.items().is_empty() {
+                        ui.add_space(18.0);
+                    } else {
+                        let (rect, arrow) = ui.allocate_exact_size(egui::vec2(16.0, 16.0), egui::Sense::click());
+                        let colour = if arrow.hovered() { t.text } else { t.text_dim };
+                        let icon = if open { crate::icons::Icon::ChevronDown } else { crate::icons::Icon::ChevronRight };
+                        crate::icons::paint(ui.painter(), egui::Rect::from_center_size(rect.center(), egui::vec2(14.0, 14.0)), icon, colour);
+                        let arrow = arrow.on_hover_text(crate::i18n::tr(if open { "Hide the single settings" } else { "Show the single settings" }));
+                        crate::access::button(&arrow, if open { "Hide the single settings" } else { "Show the single settings" });
+                        crate::widgets::register(ui.ctx(), format!("{tag}:open:{}", g.id()), arrow.rect);
+                        if arrow.clicked() {
+                            open = !open;
+                            ui.data_mut(|d| d.insert_temp(open_id, open));
                         }
-                    });
+                    }
+                    let mut on = !mine.is_empty() && ticked == mine.len();
+                    let partial = ticked > 0 && ticked < mine.len();
+                    let r = ui.add_enabled(!mine.is_empty(), egui::Checkbox::new(&mut on, crate::i18n::tr(g.label())).indeterminate(partial));
+                    crate::widgets::register(ui.ctx(), format!("{tag}:{}", g.id()), r.rect);
+                    if r.changed() {
+                        // a partly ticked group ticks all of it, as in Lightroom
+                        let on = partial || on;
+                        for id in &mine {
+                            set(ids, id, on);
+                        }
+                    }
+                });
+                if open {
+                    for it in g.items() {
+                        ui.horizontal(|ui| {
+                            ui.add_space(38.0);
+                            let mut on = ids.iter().any(|x| x == it.id);
+                            let r = ui.add_enabled(can(it.id), egui::Checkbox::new(&mut on, crate::i18n::tr(it.label)));
+                            crate::widgets::register(ui.ctx(), format!("{tag}:{}", it.id), r.rect);
+                            if r.changed() {
+                                set(ids, it.id, on);
+                            }
+                        });
+                    }
                 }
             }
-        }
-    });
+        })
+    };
     // the new look: the tree in a card of its own, the keys under it
     if dense {
         crate::look::rows::card(ui, None, |ui| tree(ui));
