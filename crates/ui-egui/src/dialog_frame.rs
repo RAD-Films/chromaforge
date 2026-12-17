@@ -382,7 +382,10 @@ pub fn form_check(ui: &mut Ui, id: &str, value: &mut bool, label: &str) -> bool 
 /// `ui.checkbox`, in the control column in a form.
 pub fn checkbox(ui: &mut Ui, value: &mut bool, text: impl Into<egui::WidgetText>) -> egui::Response {
     let text = text.into();
-    in_control_column(ui, |ui| if crate::look::active(ui.ctx()) { crate::look::parts::check(ui, value, text.text()) } else { ui.checkbox(value, text) })
+    in_control_column(
+        ui,
+        |ui| if crate::look::active(ui.ctx()) { crate::look::parts::check(ui, value, text.text()) } else { ui.checkbox(value, text) },
+    )
 }
 
 /// A note (`ui.label`), in the control column in a form.

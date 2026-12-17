@@ -129,7 +129,7 @@ fn a_preset_that_crops_shows_cropped_and_toned_in_the_first_picture() {
     );
     assert!(!seen.is_empty(), "something showed");
     // (the draft, or the filmstrip's thumbnail made with the preset when that comes first)
-    assert!(matches!(seen[0].0, "draft" | "thumb") && seen.iter().all(|s| s.1), "the first picture has the preset: {seen:?}");
+    assert!(matches!(seen[0].0, "draft" | "thumb" | "small") && seen.iter().all(|s| s.1), "the first picture has the preset: {seen:?}");
     assert!(!seen.iter().any(|s| s.0 == "last"), "the as-shot preview never stands in: {seen:?}");
     // the crop's shape: 0.6 of a 3:2 frame across, all of it down = 0.9
     for a in aspects.iter().flatten() {

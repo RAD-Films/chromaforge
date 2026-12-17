@@ -79,11 +79,11 @@ pub mod import_report;
 mod import_screen;
 pub mod import_tab;
 pub mod legacy;
-pub mod look;
 pub mod libtools;
 pub mod lightroom_destination;
 pub mod lightroom_import;
 pub mod links;
+pub mod look;
 pub mod loupe_timing;
 pub mod lrc_menus;
 pub mod machine_test;
@@ -169,8 +169,6 @@ mod tests_album_remove;
 mod tests_appearance;
 #[cfg(test)]
 mod tests_background_prep;
-#[cfg(test)]
-mod tests_loupe_area;
 #[cfg(test)]
 mod tests_bar_buttons;
 #[cfg(test)]
@@ -349,6 +347,10 @@ mod tests_libtools;
 mod tests_lightroom_destination;
 #[cfg(test)]
 mod tests_loading_cell;
+#[cfg(test)]
+mod tests_look_perf;
+#[cfg(test)]
+mod tests_loupe_area;
 #[cfg(test)]
 mod tests_lrc_menus;
 #[cfg(test)]
