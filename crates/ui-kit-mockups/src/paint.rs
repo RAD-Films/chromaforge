@@ -2,7 +2,7 @@
 
 use egui::{Color32, ColorImage, CornerRadius, Mesh, Painter, Pos2, Rect, Shape, Vec2, pos2, vec2};
 
-use crate::style::{Face, Style, Thumb};
+use crate::style::{Backing, Face, State, Style, Thumb};
 
 fn mix(a: Color32, b: Color32, t: f32) -> Color32 {
     a.lerp_to_gamma(b, t.clamp(0.0, 1.0))
@@ -157,17 +157,72 @@ pub fn track(p: &Painter, s: &Style, rect: Rect, stops: &[Color32], rest: Option
     }
 }
 
-/// The thumb at `x` on a row centred at `y`.
-pub fn thumb(p: &Painter, s: &Style, x: f32, y: f32, f: &Face) {
+/// A shape with straight sides, one flat colour per side (its part of the shape, seen from the
+/// centre). Points go clockwise; the outside fades over one pixel.
+fn facets(p: &Painter, points: &[Pos2], colour: impl Fn(usize) -> Color32) -> Shape {
+    let n = points.len();
+    let fade = 0.5 / p.pixels_per_point();
+    let centre = points.iter().fold(Vec2::ZERO, |sum, q| sum + q.to_vec2()) / n.max(1) as f32;
+    let at = |i: usize| points.get(i % n.max(1)).copied().unwrap_or_default();
+    let out = |i: usize| {
+        let d = at(i + 1) - at(i);
+        vec2(d.y, -d.x).normalized()
+    };
+    // a corner moves along both of its sides at once
+    let corner = |i: usize| {
+        let (a, b) = (out(i + n - 1), out(i));
+        (a + b) / (1.0 + a.dot(b)).max(0.4)
+    };
+    let mut mesh = Mesh::default();
+    for i in 0..n {
+        let c = colour(i);
+        let k = mesh.vertices.len() as u32;
+        mesh.colored_vertex(centre.to_pos2(), c);
+        for j in [i, i + 1] {
+            mesh.colored_vertex(at(j) - corner(j % n) * fade, c);
+            mesh.colored_vertex(at(j) + corner(j % n) * fade, Color32::TRANSPARENT);
+        }
+        mesh.add_triangle(k, k + 1, k + 3);
+        mesh.add_triangle(k + 1, k + 2, k + 3);
+        mesh.add_triangle(k + 3, k + 2, k + 4);
+    }
+    Shape::mesh(mesh)
+}
+
+/// What a handle is told about its slider.
+#[derive(Clone, Copy, Debug)]
+pub struct Grip {
+    pub state: State,
+    /// The value is no longer the default.
+    pub moved: bool,
+    /// The track's colour at the value.
+    pub colour: Color32,
+}
+
+/// The handle at `x` on a row centred at `y`.
+pub fn thumb(p: &Painter, s: &Style, x: f32, y: f32, grip: Grip) {
     let px = p.pixels_per_point();
     let snap = |v: f32| (v * px).round() / px;
+    let place = |w: f32, h: f32| Rect::from_min_size(pos2(snap(x - w / 2.0), snap(y - h / 2.0)), vec2(w, h));
+    let mut look = *s.cap.at(grip.state);
+    if s.thumb.rests() && grip.state == State::Normal && !grip.moved {
+        for c in [&mut look.top, &mut look.bottom, &mut look.lit] {
+            *c = if c.a() > 0 { gain(*c, s.cap_rest) } else { *c };
+        }
+    }
+    let f = &look;
+    let small = CornerRadius::same(2);
+    let line = s.grid.line;
+    // a line across the handle's height at the value
+    let index = |r: Rect, c: Color32| block(p, Rect::from_center_size(r.center(), vec2(line, r.height())), c);
     match s.thumb {
         Thumb::Round { size } => {
-            let r = Rect::from_min_size(pos2(snap(x - size / 2.0), snap(y - size / 2.0)), Vec2::splat(size));
+            let r = place(size, size);
             let round = CornerRadius::same((size / 2.0) as u8);
             if s.thumb_gap > 0.0 {
-                let gap = Rect::from_center_size(r.center(), vec2(size + 2.0 * s.thumb_gap, s.grid.track_h));
-                p.add(block(p, gap, s.panel));
+                let gap = Rect::from_center_size(r.center(), vec2(size + 2.0 * s.thumb_gap, s.grid.track_h + 2.0 * line));
+                let behind = if s.backing == Backing::Open { s.panel } else { mix(s.tray.top, s.tray.bottom, 0.5) };
+                p.add(block(p, gap, behind));
             }
             if f.under.a() > 0 {
                 p.add(plate(p, r.translate(vec2(0.0, 1.0)), round, f.under, f.under));
@@ -181,10 +236,79 @@ pub fn thumb(p: &Painter, s: &Style, x: f32, y: f32, f: &Face) {
             }
         }
         Thumb::Cap { w, h } => {
-            let r = Rect::from_min_size(pos2(snap(x - w / 2.0), snap(y - h / 2.0)), vec2(w, h));
-            p.add(face(p, r, CornerRadius::same(2), f));
-            let mid = Rect::from_center_size(r.center(), vec2(1.0, h - 4.0));
-            p.add(block(p, mid, s.cap_index));
+            let r = place(w, h);
+            p.add(face(p, r, small, f));
+            p.add(index(r.shrink2(vec2(0.0, 2.0)), s.cap_index));
+        }
+        Thumb::Window { w, h } => {
+            let r = place(w, h);
+            p.add(face(p, r, small, f));
+            let hole = r.shrink(3.0 * line);
+            let pane = hole.shrink(line);
+            let dark = if f.edge.a() > 0 { f.edge } else { gain(f.bottom, 0.2) };
+            p.add(block(p, hole, dark));
+            // the pane is larger than the track, so the colour reads at a glance
+            let glow = match grip.state {
+                State::Disabled => 0.45,
+                State::Normal if !grip.moved => 0.9,
+                _ => 1.5,
+            };
+            p.add(block(p, pane, gain(grip.colour, glow)));
+            for notch in [r.with_max_y(hole.top()), r.with_min_y(hole.bottom())] {
+                p.add(index(notch, dark));
+            }
+        }
+        Thumb::Blade { w, wide, h } => {
+            let w = if matches!(grip.state, State::Hover | State::Pressed) { wide } else { w };
+            p.add(face(p, place(w, h), CornerRadius::same(1), f));
+        }
+        Thumb::Wedges { w, h } => {
+            let r = place(w, h);
+            let mid = r.center();
+            let open = s.grid.track_h / 2.0 + line;
+            let (light, left, right, low) = (if f.lit.a() > 0 { f.lit } else { f.top }, f.top, gain(f.bottom, 0.75), gain(f.bottom, 0.6));
+            let upper = [pos2(r.left(), r.top()), pos2(r.right(), r.top()), pos2(mid.x, mid.y - open)];
+            let lower = [pos2(mid.x, mid.y + open), pos2(r.right(), r.bottom()), pos2(r.left(), r.bottom())];
+            // a shadow under each wedge, then its three sides: lit from above and a little from the left
+            for (points, sides) in [(upper, [light, right, left]), (lower, [right, low, light])] {
+                if f.under.a() > 0 {
+                    p.add(facets(p, &points.map(|q| q + vec2(0.0, line)), |_| f.under));
+                }
+                p.add(facets(p, &points, |i| sides.get(i).copied().unwrap_or(left)));
+            }
+        }
+        Thumb::Wheel { w, h } => {
+            let r = place(w, h);
+            // the body stays below white, so the light rib shows in every state
+            let body = Face { top: gain(f.top, 0.78), bottom: gain(f.bottom, 0.78), lit: gain(f.top, 0.9), ..*f };
+            p.add(face(p, r, small, &body));
+            let hole = if f.edge.a() > 0 { r.shrink(line) } else { r };
+            // grooves at equal turns of a wheel: closer together and darker towards its sides
+            for (from, shade) in [(0.5, 0.35), (2.5, 0.45), (4.5, 0.55)] {
+                for x in [hole.center().x - from - line, hole.center().x + from] {
+                    let groove = Rect::from_min_size(pos2(x, hole.top()), vec2(line, hole.height()));
+                    p.add(plate(p, groove, CornerRadius::ZERO, gain(body.top, shade), gain(body.bottom, shade)));
+                }
+            }
+            p.add(index(hole, gain(f.top, 1.35)));
+        }
+        Thumb::Pyramid { w, h } => {
+            let r = place(w, h);
+            let points = |r: Rect| [r.center_top(), r.right_center(), r.center_bottom(), r.left_center()];
+            if f.under.a() > 0 {
+                // the shadow only lengthens the lower half
+                let mut low = points(r);
+                if let Some(tip) = low.get_mut(2) {
+                    tip.y += 1.5 * line;
+                }
+                p.add(facets(p, &low, |_| f.under));
+            }
+            if f.edge.a() > 0 {
+                p.add(facets(p, &points(r), |_| f.edge));
+            }
+            let body = if f.edge.a() > 0 { r.shrink(1.4 * line) } else { r };
+            let sides = [gain(f.top, 0.9), gain(f.bottom, 0.55), gain(f.bottom, 0.8), if f.lit.a() > 0 { f.lit } else { f.top }];
+            p.add(facets(p, &points(body), |i| sides.get(i).copied().unwrap_or(f.top)));
         }
     }
 }

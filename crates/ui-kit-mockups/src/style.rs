@@ -100,7 +100,57 @@ pub enum Thumb {
         w: f32,
         h: f32,
     },
+    /// A frame round a pane that shows the track's colour at the value. Two notches mark the value.
+    Window {
+        w: f32,
+        h: f32,
+    },
+    /// One tall, narrow bar: the bar is the value. It grows to `wide` under the pointer.
+    Blade {
+        w: f32,
+        wide: f32,
+        h: f32,
+    },
+    /// Two wedges that point at the value from above and below. The track between them stays open.
+    Wedges {
+        w: f32,
+        h: f32,
+    },
+    /// A low ribbed wheel, as on a camera, with one light rib at the value.
+    Wheel {
+        w: f32,
+        h: f32,
+    },
+    /// A four-sided pyramid seen from above. Its upper and lower points mark the value.
+    Pyramid {
+        w: f32,
+        h: f32,
+    },
 }
+
+impl Thumb {
+    /// The room it takes at rest.
+    pub fn size(self) -> [f32; 2] {
+        match self {
+            Thumb::Round { size } => [size, size],
+            Thumb::Cap { w, h } | Thumb::Window { w, h } | Thumb::Blade { w, h, .. } => [w, h],
+            Thumb::Wedges { w, h } | Thumb::Wheel { w, h } | Thumb::Pyramid { w, h } => [w, h],
+        }
+    }
+    /// The five new handles rest darker at their default and turn light once the value has moved.
+    pub fn rests(self) -> bool {
+        !matches!(self, Thumb::Round { .. } | Thumb::Cap { .. })
+    }
+}
+
+/// The new handles: name and shape. Any of them can be a [`Style`]'s `thumb`.
+pub const HANDLES: [(&str, Thumb); 5] = [
+    ("Colour window", Thumb::Window { w: 13.0, h: 14.0 }),
+    ("Slim blade", Thumb::Blade { w: 5.0, wide: 7.0, h: 16.0 }),
+    ("Twin pointers", Thumb::Wedges { w: 11.0, h: 16.0 }),
+    ("Camera wheel", Thumb::Wheel { w: 13.0, h: 10.0 }),
+    ("Pyramid", Thumb::Pyramid { w: 13.0, h: 14.0 }),
+];
 
 /// What holds a group of sliders together.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -204,6 +254,8 @@ pub struct Style {
     pub key: Faces,
     pub cap: Faces,
     pub cap_index: Color32,
+    /// How bright a resting handle is while its value is the default ([`Thumb::rests`]).
+    pub cap_rest: f32,
     /// Sunken: you can type in it, or it holds content.
     pub field: Faces,
     pub number: Faces,
@@ -323,6 +375,7 @@ pub const A: Style = Style {
         disabled: Face::flat(grey(0x5a), NONE),
     },
     cap_index: NONE,
+    cap_rest: 0.66,
     field: Faces {
         normal: Face::flat(grey(0x22), grey(0x46)),
         hover: Face::flat(grey(0x22), grey(0x62)),
@@ -505,6 +558,14 @@ pub const C: Style = Style {
 };
 
 pub const ALL: [Style; 3] = [A, B, C];
+
+/// `style` with another handle.
+pub fn with_handle(style: Style, thumb: Thumb) -> Style {
+    Style { thumb, ..style }
+}
+
+/// C with the app's present handle: a flat 8 px dot in an empty ring.
+pub const TODAY_ON_C: Style = Style { thumb: Thumb::Round { size: 8.0 }, cap: A.cap, thumb_gap: A.thumb_gap, ..C };
 
 /// `style` with slider rows of `row` points; text and everything else keep their size.
 pub fn with_rows(style: Style, row: f32) -> Style {

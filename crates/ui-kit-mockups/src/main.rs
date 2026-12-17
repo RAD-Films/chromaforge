@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use ui_kit_mockups::develop::{self, Model};
 use ui_kit_mockups::kit::Log;
 use ui_kit_mockups::style::{self, Style};
-use ui_kit_mockups::{parts, render};
+use ui_kit_mockups::{handles, parts, render};
 
 fn develop_panel(s: &Style, scale: f32) -> (egui::ColorImage, Log) {
     let mut model = Model::default();
@@ -54,5 +54,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         parts::show(ui, &best, &mut log);
     });
     render::save(&out.join("parts.png"), &sheet)?;
+
+    let out = out.join("handles");
+    std::fs::create_dir_all(&out)?;
+    for (name, scale) in [("handles.png", 1.0), ("handles-2x.png", 2.0)] {
+        let image = render::picture(&style::C, handles::sheet_size(), scale, |ui| handles::sheet(ui, &mut Log::default()));
+        render::save(&out.join(name), &image)?;
+    }
+    let image = render::picture(&style::C, handles::closeup_size(), handles::CLOSE, |ui| handles::closeup(ui, &mut Log::default()));
+    render::save(&out.join("handles-closeup.png"), &image)?;
+    for (i, (_, thumb)) in style::HANDLES.iter().enumerate() {
+        let (image, _) = develop_panel(&style::with_handle(style::C, *thumb), 1.0);
+        render::save(&out.join(format!("panel-{}.png", i + 1)), &image)?;
+    }
     Ok(())
 }

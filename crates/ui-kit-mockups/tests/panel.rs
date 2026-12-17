@@ -5,7 +5,7 @@ use egui_kittest::Harness;
 use ui_kit_mockups::develop::{self, Model};
 use ui_kit_mockups::kit::{self, Log};
 use ui_kit_mockups::style::{self, Style, Thumb};
-use ui_kit_mockups::{parts, render};
+use ui_kit_mockups::{handles, parts, render};
 
 fn styles() -> Vec<Style> {
     style::ALL.into_iter().chain([style::with_rows(style::B, 21.0)]).collect()
@@ -172,5 +172,66 @@ fn pictures_are_whole_at_both_scales() {
         assert!(image.pixels.iter().all(|p| p.a() == 255));
         // the panel's own colour reaches the last row
         assert_ne!(image.pixels[image.pixels.len() - 1], egui::Color32::BLACK);
+    }
+}
+
+#[test]
+fn every_handle_fits_its_row_and_its_recess() {
+    let g = style::C.grid;
+    for (name, thumb) in style::HANDLES {
+        let [w, h] = thumb.size();
+        // two rows' handles keep at least 3 px apart, shadow included
+        assert!(h + 1.0 + 3.0 <= g.slider_row, "{name}");
+        // at either end of the track the handle stays inside the recess
+        assert!(w / 2.0 <= g.track_inset - g.line, "{name}");
+    }
+}
+
+/// The pixels round the middle of a Contrast slider, with the handle at its default or moved.
+fn close(s: &Style, value: f32) -> Vec<egui::Color32> {
+    let mut model = Model::default();
+    model.values.insert("contrast", value);
+    let mut log = Log::default();
+    let image = render::picture(s, develop::SIZE, 1.0, |ui| {
+        log = Log::default();
+        develop::show(ui, s, &mut model, &[], &mut log);
+    });
+    let (y, track) = row(&log, "Contrast");
+    let (x, y) = (track.center().x as usize, y as usize);
+    (y - 9..y + 9).flat_map(|y| image.pixels[y * image.size[0] + x - 9..y * image.size[0] + x + 9].to_vec()).collect()
+}
+
+#[test]
+fn every_handle_is_its_own_and_works_in_all_three_styles() {
+    let mut seen: Vec<Vec<egui::Color32>> = Vec::new();
+    for s in style::ALL {
+        for look in std::iter::once(s).chain(style::HANDLES.map(|(_, t)| style::with_handle(s, t))) {
+            let picture = close(&look, 0.0);
+            assert!(!seen.contains(&picture));
+            seen.push(picture);
+        }
+    }
+}
+
+#[test]
+fn a_new_handle_is_quieter_at_its_default() {
+    let light = |v: &[egui::Color32]| v.iter().map(|c| u32::from(c.r())).max();
+    for (name, thumb) in style::HANDLES {
+        let s = style::with_handle(style::C, thumb);
+        // one unit moves the value and leaves the handle on the same pixels, give or take one
+        assert!(light(&close(&s, 0.0)) < light(&close(&s, 1.0)), "{name}");
+    }
+}
+
+#[test]
+fn the_handle_sheets_cut_off_no_text() {
+    for closeup in [false, true] {
+        let mut log = Log::default();
+        let size = if closeup { handles::closeup_size() } else { handles::sheet_size() };
+        render::picture(&style::C, size, if closeup { handles::CLOSE } else { 1.0 }, |ui| {
+            log = Log::default();
+            if closeup { handles::closeup(ui, &mut log) } else { handles::sheet(ui, &mut log) }
+        });
+        assert!(!log.inks.is_empty() && log.inks.iter().all(|i| !i.elided));
     }
 }

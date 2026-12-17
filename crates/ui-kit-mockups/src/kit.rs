@@ -358,8 +358,12 @@ impl Kit<'_> {
         let stops = spec.track.stops(self.s);
         paint::track(self.p(), self.s, track, &stops, spec.rest.map(|v| spec.share(v)), at, on);
         // typing changes the number, so only the number shows it
-        let cap = if state == State::Focused { State::Normal } else { state };
-        paint::thumb(self.p(), self.s, track.left() + track.width() * at, y, self.s.cap.at(cap));
+        let grip = paint::Grip {
+            state: if state == State::Focused { State::Normal } else { state },
+            moved: (*value - spec.reset).abs() > f32::EPSILON,
+            colour: paint::stop_at(&stops, at),
+        };
+        paint::thumb(self.p(), self.s, track.left() + track.width() * at, y, grip);
         let cell = Rect::from_min_max(pos2(control.right() - g.number_w, y - g.control_h / 2.0), pos2(control.right(), y + g.control_h / 2.0));
         self.number(cell, &spec.text(*value), state);
         self.log.rows.push((spec.label.to_owned(), y, track));
