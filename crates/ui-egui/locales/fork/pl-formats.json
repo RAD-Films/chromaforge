@@ -212,6 +212,7 @@
   "{n} rejected photos removed (Edit ▸ Undo brings them back)": "Usunięto {n} odrzuconych zdjęć (Edycja → Cofnij je przywraca)",
   "{n} selected": "Zaznaczone: {n}",
   "{n} selected photos": "{n} zaznaczonych zdjęć",
+  "{n} spots on this photo": "{n} plamek na tym zdjęciu",
   "{path} · {count} photos": "{path} · zdjęcia: {count}",
   "{photos} photo(s) selected for print": "Zdjęcia wybrane do druku: {photos}",
   "{plugin} asks to: {permission}": "{plugin} prosi o: {permission}",

@@ -282,6 +282,7 @@
   "{n} selected": "არჩეულია {n}",
   "{n} selected photos": "არჩეული ფოტო: {n}",
   "{n} selected photos · {pages} pages": "მონიშნული ფოტოები: {n} · გვერდები: {pages}",
+  "{n} spots on this photo": "ამ ფოტოზე {n} ლაქა",
   "{n} stars": "{n} ვარსკვლავი",
   "{path} · {count} photos": "{path} · {count} ფოტო",
   "{photos} catalog records processed; {collections} collections.": "დამუშავდა კატალოგის ჩანაწერი: {photos}; კოლექციები: {collections}.",

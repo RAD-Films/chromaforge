@@ -212,6 +212,7 @@
   "{n} rejected photos removed (Edit ▸ Undo brings them back)": "Odmítnuté fotky ({n}) odebrány (Úpravy → Zpět je vrátí)",
   "{n} selected": "Vybráno: {n}",
   "{n} selected photos": "{n} vybraných fotografií",
+  "{n} spots on this photo": "{n} skvrn na této fotografii",
   "{path} · {count} photos": "{path} · {count} fotek",
   "{photos} photo(s) selected for print": "K tisku vybráno fotek: {photos}",
   "{plugin} asks to: {permission}": "{plugin} žádá: {permission}",

@@ -233,6 +233,7 @@
   "{n} selected": "{n} markerade",
   "{n} selected photos": "{n} markerade foton",
   "{n} selected photos · {pages} pages": "{n} valda foton · {pages} sidor",
+  "{n} spots on this photo": "{n} fläckar på det här fotot",
   "{path} · {count} photos": "{path} · {count} foton",
   "{photos} photo(s) selected for print": "Foton valda för utskrift: {photos}",
   "{plugin} asks to: {permission}": "{plugin} vill: {permission}",

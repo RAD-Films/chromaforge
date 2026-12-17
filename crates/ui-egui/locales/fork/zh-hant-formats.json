@@ -204,6 +204,7 @@
   "{n} rejected photos removed (Edit ▸ Undo brings them back)": "已移除 {n} 張已排除的照片（編輯 → 復原可還原）",
   "{n} selected": "已選取 {n} 張",
   "{n} selected photos": "已選 {n} 張照片",
+  "{n} spots on this photo": "此照片上有 {n} 處",
   "{path} · {count} photos": "{path} · {count} 張相片",
   "{photos} photo(s) selected for print": "已選擇 {photos} 張相片用於列印",
   "{plugin} asks to: {permission}": "{plugin} 要求：{permission}",

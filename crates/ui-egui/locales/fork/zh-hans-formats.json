@@ -204,6 +204,7 @@
   "{n} rejected photos removed (Edit ▸ Undo brings them back)": "已移除 {n} 张已排除的照片（编辑 → 撤销可恢复）",
   "{n} selected": "已选择 {n} 张",
   "{n} selected photos": "已选 {n} 张照片",
+  "{n} spots on this photo": "此照片上有 {n} 处",
   "{path} · {count} photos": "{path} · {count} 张照片",
   "{photos} photo(s) selected for print": "已选择 {photos} 张照片用于打印",
   "{plugin} asks to: {permission}": "{plugin} 请求：{permission}",

@@ -196,6 +196,7 @@
   "{n} rejected photos removed (Edit ▸ Undo brings them back)": "{n} photos rejetées retirées (Édition → Annuler les rétablit)",
   "{n} selected": "{n} sélectionnée(s)",
   "{n} selected photos": "{n} photos sélectionnées",
+  "{n} spots on this photo": "{n} taches sur cette photo",
   "{path} · {count} photos": "{path} · {count} photos",
   "{photos} photo(s) selected for print": "{photos} photo(s) sélectionnée(s) pour l'impression",
   "{plugin} asks to: {permission}": "{plugin} demande à : {permission}",

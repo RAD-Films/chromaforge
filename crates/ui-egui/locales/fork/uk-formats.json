@@ -196,6 +196,7 @@
   "{n} rejected photos removed (Edit ▸ Undo brings them back)": "Відхилених фото вилучено: {n} (Редагування → Скасувати поверне їх)",
   "{n} selected": "Вибрано: {n}",
   "{n} selected photos": "Вибрано фото: {n}",
+  "{n} spots on this photo": "Плям на цьому фото: {n}",
   "{path} · {count} photos": "{path} · фото: {count}",
   "{photos} photo(s) selected for print": "Вибрано фото для друку: {photos}",
   "{plugin} asks to: {permission}": "{plugin} просить: {permission}",

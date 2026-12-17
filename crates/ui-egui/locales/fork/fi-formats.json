@@ -227,6 +227,7 @@
   "{n} rejected photos removed (Edit ▸ Undo brings them back)": "{n} hylättyä kuvaa poistettu (Muokkaa → Kumoa palauttaa ne)",
   "{n} selected": "Valittu: {n}",
   "{n} selected photos": "{n} valittua valokuvaa",
+  "{n} spots on this photo": "{n} täplää tässä valokuvassa",
   "{path} · {count} photos": "{path} · kuvia: {count}",
   "{photos} photo(s) selected for print": "Tulostettavaksi valittuja kuvia: {photos}",
   "{plugin} asks to: {permission}": "{plugin} pyytää: {permission}",
