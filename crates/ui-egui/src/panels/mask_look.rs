@@ -129,7 +129,10 @@ pub(super) fn overlay_card(app: &mut LccApp, ui: &mut Ui, lay: Lay, shown: Optio
         let line = lay.line(ui);
         let ctl = lay.control(line);
         let mut on = app.ui.mask_overlay;
-        let r = lay.tick(ui, line, ctl.left(), "maskOverlay", crate::i18n::tr("Show Overlay"), &mut on);
+        // from the margin when the control column has no room for the name beside the three keys
+        let room = lay.cols.track_w - 3.0 * g.form_row - g.tick - g.pad;
+        let from = if look::Draw::of(ui).wide(crate::i18n::tr("Show Overlay")) <= room { ctl.left() } else { line.left() + lay.cols.margin };
+        let r = lay.tick(ui, line, from, "maskOverlay", crate::i18n::tr("Show Overlay"), &mut on);
         register(ui.ctx(), "maskOverlay", r.rect);
         register(ui.ctx(), "icon:maskOverlayOn", r.rect);
         if r.clicked() {
@@ -256,7 +259,10 @@ fn brush_half(app: &mut LccApp, ui: &mut Ui, side_erase: bool, erasing: bool) {
         let line = lay.line(ui);
         let ctl = lay.control(line);
         let (name, icon, id) = if side_erase { ("Erase", Icon::Eraser, "brushErase") } else { ("Paint", Icon::Brush, "brushAdd") };
-        let key = Rect::from_min_size(ctl.min, vec2(lay.cols.track_w, g.control_h));
+        // the key takes the half's width; Paint leaves the A / B keys their place at the right
+        let whole = lay.whole(line);
+        let slots_w = if in_use && !side_erase { g.number_w + g.step } else { 0.0 };
+        let key = Rect::from_min_size(whole.min, vec2(whole.width() - slots_w, g.control_h));
         let r = lay.key(ui, key, id, Mark::Both(icon, crate::i18n::tr(name)), Is { selected: in_use, enabled: true });
         if r.clicked() {
             app.ui.brush_erase = side_erase;
@@ -346,7 +352,14 @@ fn brush_half(app: &mut LccApp, ui: &mut Ui, side_erase: bool, erasing: bool) {
             ui,
             line,
             line.left() + lay.cols.control_x,
-            if side_erase { "brushAutoMaskErase" } else { "brushAutoMask" },
+            // the one in use keeps the id it always had; the other side's has its name
+            if in_use {
+                "brushAutoMask"
+            } else if side_erase {
+                "brushAutoMaskErase"
+            } else {
+                "brushAutoMaskPaint"
+            },
             crate::i18n::tr("Auto Mask"),
             &mut auto,
         );
