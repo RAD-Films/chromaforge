@@ -329,11 +329,17 @@ pub fn show(app: &mut LccApp, ctx: &egui::Context) {
     // full width, on its bottom edge, the top corners rounded, a grab handle that closes them.
     let sheet = crate::dialog_frame::phone_sheet(ctx, &dlg);
     let insets = app.ui.modern.insets;
-    let frame = egui::Frame::window(&ctx.global_style())
+    // the new look: one shell (header with the title and a close key, body in cards, keys of one size at the foot)
+    let shell = crate::look::active(ctx) && !sheet;
+    let frame = if shell {
+        crate::look::rows::window_frame(crate::look::style_ctx(ctx))
+    } else {
+        egui::Frame::window(&ctx.global_style())
         .inner_margin(egui::Margin { left: 18, right: 18, top: if sheet { 6 } else { 14 }, bottom: 14 })
         .corner_radius(if sheet { egui::CornerRadius { nw: 20, ne: 20, sw: 0, se: 0 } } else { egui::CornerRadius::same(16) })
         .stroke(egui::Stroke::new(1.0, egui::Color32::from_white_alpha(26)))
-        .shadow(egui::epaint::Shadow { offset: [0, 10], blur: 32, spread: 0, color: egui::Color32::from_black_alpha(110) });
+        .shadow(egui::epaint::Shadow { offset: [0, 10], blur: 32, spread: 0, color: egui::Color32::from_black_alpha(110) })
+    };
     // The import review can be resized (its photo grid takes the room); it keeps a window id of its
     // own so the size it is given doesn't carry over to the other dialogs. Its content scrolls
     // rather than growing the window when the options below the grid get taller (e.g. Copy).
@@ -424,15 +430,20 @@ pub fn show(app: &mut LccApp, ctx: &egui::Context) {
             Dialog::CaptureTime { .. } | Dialog::LabelNames { .. } | Dialog::CreatePreset { .. } | Dialog::CreatePresetFolder { .. } => 440.0,
             _ => 380.0,
         } })
-        .show(ctx, |ui| {
+        .show(ctx, |ui_outer| {
+            // the header bar of the new look: the title and a close key
+            let closed_by_key = shell && crate::dialog_look::title_bar(ui_outer, &heading);
+            let mut shell_body = |ui: &mut egui::Ui| {
             ui.spacing_mut().item_spacing.y = 8.0;
             if sheet && crate::dialog_frame::grab_handle(ui) {
                 close = true;
             }
-            // the title, left-aligned at the card's top (no title bar)
-            let h = ui.label(egui::RichText::new(&heading).font(t.semibold(16.0)).color(t.text));
-            crate::widgets::register(ui.ctx(), "dialog:title", h.rect);
-            ui.add_space(2.0);
+            if !shell {
+                // the title, left-aligned at the card's top (no title bar)
+                let h = ui.label(egui::RichText::new(&heading).font(t.semibold(16.0)).color(t.text));
+                crate::widgets::register(ui.ctx(), "dialog:title", h.rect);
+                ui.add_space(2.0);
+            }
             // fixed header (tabs) / scrolling body / fixed footer (buttons), capped to the screen;
             // the import review sizes and scrolls itself (it can be resized)
             let mut layout = if settings {
@@ -1287,6 +1298,13 @@ pub fn show(app: &mut LccApp, ctx: &egui::Context) {
                         } else {
                             crate::i18n::tr_format!("Delete these {count} photos from disk, or only remove them from the catalog?", count = count)
                         });
+                        // the new look names the file, in full, between the question and the notes
+                        if shell && *count == 1 {
+                            let first = app.session.selection.ids.iter().next().copied();
+                            if let Some(photo) = first.and_then(|id| app.session.catalog.photo(id)) {
+                                ui.label(egui::RichText::new(photo.file_name.clone()).font(t.semibold(12.0)).color(t.text));
+                            }
+                        }
                         let files = if *disk_files == 1 {
                             crate::i18n::tr("Delete from Disk moves 1 file to the system trash.").to_string()
                         } else {
@@ -1552,7 +1570,9 @@ pub fn show(app: &mut LccApp, ctx: &egui::Context) {
             }
             layout.footer(ui, |ui| {
             // a rule across the dialog sets the buttons off from its content
-            crate::dialog_frame::footer_rule(ui);
+            if !shell {
+                crate::dialog_frame::footer_rule(ui);
+            }
             ui.add_space(4.0);
             // the confirm on the right with Cancel to its left (macOS and GNOME's order), filled with
             // the accent when it is the dialog's primary action. The row spans the width the window
@@ -1576,18 +1596,6 @@ pub fn show(app: &mut LccApp, ctx: &egui::Context) {
                     Dialog::LightroomResult { .. } => "Close",
                     _ => "Cancel",
                 };
-                if let Dialog::ConfirmDelete { disk_files, .. } = &dlg
-                    && *disk_files > 0
-                    && app.session.trash.is_some()
-                {
-                    // (on the left of the row: Cancel and the confirm sit on the right)
-                    if crate::button::Button::new("Delete from Disk").widget("button:dialogDeleteFromDisk").show(ui).clicked() {
-                        if let Err(e) = app.run("photo.deleteFromDisk", json!({"confirm": true})) {
-                            app.toast_error(ui.ctx(), e);
-                        }
-                        close = true;
-                    }
-                }
                 let add_label;
                 let ok = match &dlg {
                     Dialog::Import { opts } => {
@@ -1611,7 +1619,7 @@ pub fn show(app: &mut LccApp, ctx: &egui::Context) {
                     Dialog::DenoiseModel { .. } => "Install",
                     Dialog::FaceModel { info, .. } if !informational && info["download"].is_string() => "Download",
                     Dialog::FaceModel { .. } if !informational => "Install",
-                    Dialog::ConfirmDelete { disk_files, .. } if *disk_files > 0 && app.session.trash.is_some() => "Remove",
+                    Dialog::ConfirmDelete { disk_files, .. } if *disk_files > 0 && app.session.trash.is_some() => if shell { "Remove from Catalog" } else { "Remove" },
                     Dialog::ConfirmDelete { .. } | Dialog::DeleteKeyword { .. } | Dialog::DeleteEffects { .. } => "Delete",
                     Dialog::ConfirmPurge { all: true, .. } => "Empty",
                     Dialog::ConfirmPurge { .. } => "Delete Permanently",
@@ -1683,13 +1691,27 @@ pub fn show(app: &mut LccApp, ctx: &egui::Context) {
                             && !matches!(&dlg, Dialog::SmartRules { id, rules, .. } if !rules.check_for(&app.session.catalog, id.map(lcc_catalog::AlbumId)).is_empty())
                             // a camera profile waits for its chart photos and their corners
                             && !matches!(&dlg, Dialog::ChartProfile { opts } if !crate::chart_profile::can_build(app, opts)));
-                let primary = !informational && can_confirm && confirm_style(&dlg) == ConfirmStyle::Primary;
+                // (Delete Photos in the new look: the safer key, Remove from Catalog, is the blue default)
+                let safer_default = shell && matches!(&dlg, Dialog::ConfirmDelete { disk_files, .. } if *disk_files > 0 && app.session.trash.is_some());
+                let primary = !informational && can_confirm && (confirm_style(&dlg) == ConfirmStyle::Primary || safer_default);
                 use crate::button::{Button, Kind};
                 // (each kind of dialog its own buttons: the keyboard's place doesn't carry from a
                 // dialog to the one it opens)
                 let kind = std::mem::discriminant(&dlg);
                 // (finger-sized on a phone's bottom sheet)
-                let (min_w, min_h) = if sheet { (110.0, 44.0) } else { (72.0, 0.0) };
+                let from_disk = matches!(&dlg, Dialog::ConfirmDelete { disk_files, .. } if *disk_files > 0 && app.session.trash.is_some());
+                let (min_w, min_h) = if sheet {
+                    (110.0, 44.0)
+                } else if shell {
+                    // keys of one size: as wide as the longest name (and never narrower than two number boxes)
+                    let s = crate::look::style_of(ui);
+                    let d = crate::look::Draw::of(ui);
+                    let names = [crate::i18n::tr(cancel), crate::i18n::tr(ok), if from_disk { crate::i18n::tr("Delete from Disk") } else { "" }];
+                    let w = names.iter().filter(|n| !n.is_empty()).map(|n| d.key_w(n)).fold(2.0 * s.grid.number_w, f32::max);
+                    (w.ceil(), s.grid.footer_key)
+                } else {
+                    (72.0, 0.0)
+                };
                 let cancel_button = Button::new(cancel).widget("button:dialogCancel").id_salt(kind).min_width(min_w).min_height(min_h);
                 let ok_button = Button::new(ok)
                     .kind(if primary { Kind::Primary } else { Kind::Secondary })
@@ -1706,6 +1728,19 @@ pub fn show(app: &mut LccApp, ctx: &egui::Context) {
                 }
                 if !ok.is_empty() {
                     buttons_w += ok_button.desired_size(ui).x;
+                }
+                // Delete Photos: the third key on the left of the row, the others on the right
+                if from_disk {
+                    let mut disk = crate::button::Button::new("Delete from Disk").widget("button:dialogDeleteFromDisk").id_salt(kind).min_width(min_w).min_height(min_h);
+                    if !shell {
+                        disk = disk.min_width(0.0);
+                    }
+                    if disk.show(ui).clicked() {
+                        if let Err(e) = app.run("photo.deleteFromDisk", json!({"confirm": true})) {
+                            app.toast_error(ui.ctx(), e);
+                        }
+                        close = true;
+                    }
                 }
                 ui.add_space((ui.available_width() - buttons_w).max(0.0));
                 if !informational && cancel_button.show(ui).clicked() {
@@ -1724,7 +1759,16 @@ pub fn show(app: &mut LccApp, ctx: &egui::Context) {
             if import {
                 crate::import::note_dialog_bottom(ui);
             }
-            content_w = ui.min_rect().width();
+            };
+            if shell {
+                crate::dialog_look::body_frame(ui_outer, &mut shell_body);
+            } else {
+                shell_body(ui_outer);
+            }
+            if closed_by_key {
+                close = true;
+            }
+            content_w = ui_outer.min_rect().width();
         });
     if settings && content_w > widest + 0.5 {
         ctx.data_mut(|d| d.insert_temp(widest_id, content_w));
@@ -3668,7 +3712,8 @@ fn group_checklist(ui: &mut egui::Ui, tag: &str, ids: &mut Vec<String>, offered:
         }
     };
     let t = Tokens::get(ui.ctx());
-    ui.columns(2, |cols| {
+    let dense = crate::look::dense(ui).is_some();
+    let mut tree = |ui: &mut egui::Ui| ui.columns(2, |cols| {
         // top to bottom, then the second column, in the panels' order
         let half = SettingsGroup::ALL.len().div_ceil(2);
         for (i, g) in SettingsGroup::ALL.into_iter().enumerate() {
@@ -3721,14 +3766,26 @@ fn group_checklist(ui: &mut egui::Ui, tag: &str, ids: &mut Vec<String>, offered:
             }
         }
     });
+    // the new look: the tree in a card of its own, the keys under it
+    if dense {
+        crate::look::rows::card(ui, None, |ui| tree(ui));
+    } else {
+        tree(ui);
+    }
     ui.horizontal(|ui| {
-        let all = ui.small_button(crate::i18n::tr("Check All"));
+        let key = |ui: &mut egui::Ui, text: &str| -> egui::Response {
+            match crate::look::dense(ui) {
+                Some(s) => crate::button::Button::new(text).min_width(2.0 * s.grid.number_w).min_height(s.grid.footer_key).show(ui),
+                None => ui.small_button(crate::i18n::tr(text)),
+            }
+        };
+        let all = key(ui, "Check All");
         crate::widgets::register(ui.ctx(), format!("{tag}:all"), all.rect);
         if all.clicked() {
             *ids = SettingsGroup::ALL.into_iter().flat_map(leaves).filter(|id| can(id)).map(str::to_string).collect();
             return Some(true);
         }
-        let none = ui.small_button(crate::i18n::tr("Check None"));
+        let none = key(ui, "Check None");
         crate::widgets::register(ui.ctx(), format!("{tag}:none"), none.rect);
         if none.clicked() {
             ids.clear();

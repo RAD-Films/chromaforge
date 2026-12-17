@@ -508,6 +508,9 @@ pub fn group_begin(ui: &mut Ui, title: Option<&str>) {
 /// The card every dialog and tool window is drawn on: rounded, a faint light edge, a soft shadow
 /// (the title goes inside it: [`card_header`]; the window has no title bar).
 pub fn card_frame(ctx: &egui::Context) -> egui::Frame {
+    if crate::look::active(ctx) {
+        return crate::dialog_look::card_look_frame(ctx);
+    }
     egui::Frame::window(&ctx.global_style())
         .inner_margin(egui::Margin { left: 18, right: 18, top: 14, bottom: 14 })
         .corner_radius(Tokens::get(ctx).radius(16.0))
@@ -518,6 +521,9 @@ pub fn card_frame(ctx: &egui::Context) -> egui::Frame {
 /// A card's title row: the (translated) `title` left-aligned and, with `close` (a widget id), a ✕
 /// on the right. True when the ✕ was clicked.
 pub fn card_header(ui: &mut Ui, title: &str, close: Option<&str>) -> bool {
+    if crate::look::dense(ui).is_some() {
+        return crate::dialog_look::card_bar(ui, title, close);
+    }
     let t = Tokens::get(ui.ctx());
     let mut closed = false;
     ui.horizontal(|ui| {
@@ -668,6 +674,30 @@ pub fn form<R>(ui: &mut Ui, label_w: f32, add: impl FnOnce(&mut Ui) -> R) -> R {
             out
         })
         .inner
+}
+
+/// A [`form`] for one card of the new look's Settings pages: rows as in a dialog (label right-aligned in
+/// its column, controls and help text in the control column) with no panel margin, since the card has
+/// its own padding. `label_w` is this card's label column.
+pub fn card_form<R>(ui: &mut Ui, label_w: f32, add: impl FnOnce(&mut Ui) -> R) -> R {
+    let flags = [Id::new("dialog-form-plain"), Id::new("dialog-form-stacked"), Id::new("dialog-form-active")];
+    let before: Vec<bool> = flags.iter().map(|k| ui.ctx().data(|d| d.get_temp::<bool>(*k)).unwrap_or(false)).collect();
+    let old_w = label_width(ui);
+    set_label_width(ui, label_w);
+    ui.ctx().data_mut(|d| {
+        d.insert_temp(flags[0], false);
+        d.insert_temp(flags[1], false);
+        d.insert_temp(flags[2], true);
+    });
+    let out = add(ui);
+    group_end(ui);
+    ui.ctx().data_mut(|d| {
+        for (k, v) in flags.iter().zip(&before) {
+            d.insert_temp(*k, *v);
+        }
+    });
+    set_label_width(ui, old_w);
+    out
 }
 
 /// Whether `ui` is drawing inside a [`form`] (its helpers then lay out as a form; elsewhere, e.g.
