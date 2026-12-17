@@ -68,7 +68,7 @@ fn picker(app: &mut LccApp, ui: &mut egui::Ui, id: &str, current: &str, active: 
         &format!("filter-{id}"),
         if active && matches!(id, "camera" | "lens" | "keyword") { current } else { crate::i18n::tr(current) },
         t.font(12.5),
-        if active { t.text } else { t.text_label },
+        if active { t.text } else { t.text_dim },
     );
     if active {
         ui.painter().rect_stroke(r.rect.expand(2.0), 4.0, Stroke::new(1.0, t.accent.gamma_multiply(0.7)), StrokeKind::Outside);
@@ -670,7 +670,7 @@ fn value_row(ui: &mut egui::Ui, widget: String, text: String, count: u64, on: bo
     } else if on {
         t.text
     } else {
-        t.text_label
+        t.text_dim
     };
     let cg = ui.painter().layout_no_wrap(count.to_string(), t.font(11.5), t.text_dim);
     let room = (rr.width() - cg.size().x - 14.0).max(10.0);

@@ -1662,7 +1662,7 @@ pub fn segments(ui: &mut Ui, id: &str, labels: &[&str], chosen: Option<usize>) -
             } else if resp.hovered() {
                 ui.painter().rect_filled(cell, t.radius(h / 2.0), t.hover);
             }
-            ui.painter().text(cell.center(), Align2::CENTER_CENTER, label, font.clone(), if on { t.text } else { t.text_label });
+            ui.painter().text(cell.center(), Align2::CENTER_CENTER, label, font.clone(), if on { t.text } else { t.text_dim });
             if resp.clicked() {
                 *clicked = Some(i);
             }
@@ -1763,7 +1763,7 @@ fn dense_segmented(ui: &mut Ui, id: &str, items: &[(&str, &str)], active: Option
             if j > 0 && !on && active != Some(i - 1) {
                 ui.painter().vline(cell.left(), cell.y_range().shrink(4.0), Stroke::new(1.0, t.button_border));
             }
-            let g = one_line_clipped(ui, label, font.clone(), if on { t.text } else { t.text_label }, cell.width() - 4.0);
+            let g = one_line_clipped(ui, label, font.clone(), if on { t.text } else { t.text_dim }, cell.width() - 4.0);
             ui.painter().galley(cell.center() - g.size() / 2.0, g, t.text);
             if resp.clicked() {
                 clicked = Some(i);

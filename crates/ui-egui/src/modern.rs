@@ -767,7 +767,7 @@ fn switch(app: &mut LccApp, ui: &mut egui::Ui, bar: Rect) {
         if on {
             ui.painter().rect_filled(cell, cell.height() / 2.0, Color32::from_white_alpha(40));
         }
-        ui.painter().text(cell.center(), Align2::CENTER_CENTER, label, font.clone(), if on { t.text } else { t.text_label });
+        ui.painter().text(cell.center(), Align2::CENTER_CENTER, label, font.clone(), if on { t.text } else { t.text_dim });
         if resp.clicked() && !on {
             picked = Some(*module);
         }

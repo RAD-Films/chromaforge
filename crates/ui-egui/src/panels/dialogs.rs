@@ -2953,7 +2953,7 @@ pub(crate) fn export_screen(app: &mut LccApp, ctx: &egui::Context) {
                     egui::Align2::LEFT_CENTER,
                     name,
                     t.font(14.0),
-                    if on { t.text } else { t.text_label },
+                    if on { t.text } else { t.text_dim },
                 );
                 if resp.clicked()
                     && let Some(k) = keys.first()

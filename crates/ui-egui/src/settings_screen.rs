@@ -449,7 +449,7 @@ fn rail_ui(app: &mut LccApp, ui: &mut egui::Ui, rail: Rect, open: &str, wide: bo
             let icon_at = if wide { pos2(r.left() + 22.0, r.center().y) } else { r.center() };
             paint(p, Rect::from_center_size(icon_at, Vec2::splat(20.0)), s.icon, c);
             if wide {
-                p.text(pos2(r.left() + 44.0, r.center().y), Align2::LEFT_CENTER, name, t.font(14.0), if on { t.text } else { t.text_label });
+                p.text(pos2(r.left() + 44.0, r.center().y), Align2::LEFT_CENTER, name, t.font(14.0), if on { t.text } else { t.text_dim });
             }
             if resp.clicked() {
                 picked = Some(s.key);

@@ -320,7 +320,7 @@ pub fn show(app: &mut LccApp, ui: &mut egui::Ui, id: PhotoId) {
                         ui.painter(),
                         Rect::from_center_size(r.center() - vec2(0.0, icon_up), vec2(icon, icon)),
                         kind_icon(kind),
-                        if active { t.text } else { t.text_label },
+                        if active { t.text } else { t.text_dim },
                     );
                     // (cut short only in a panel too narrow for the label: the full name on hover)
                     let label = crate::i18n::tr(label);
@@ -717,7 +717,7 @@ pub fn show(app: &mut LccApp, ui: &mut egui::Ui, id: PhotoId) {
                                 );
                                 register(ui.ctx(), format!("componentThumb:{i}"), icon_r);
                             }
-                            None => paint(ui.painter(), icon_r.shrink(1.0), icon, if comp_sel { t.text } else { t.text_label }),
+                            None => paint(ui.painter(), icon_r.shrink(1.0), icon, if comp_sel { t.text } else { t.text_dim }),
                         }
 
                         let text = format!("{label}{}", if c.invert { crate::i18n::tr(" (inverted)") } else { "" });

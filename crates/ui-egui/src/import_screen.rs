@@ -245,7 +245,7 @@ fn sources(app: &mut LccApp, ui: &mut egui::Ui, rail: Rect, d: &mut ImportDialog
         let at = if roomy { pos2(r.left() + 22.0, r.center().y) } else { r.center() };
         paint(p, Rect::from_center_size(at, Vec2::splat(20.0)), src.icon, c);
         if roomy {
-            let mut job = egui::text::LayoutJob::simple_singleline(name, t.font(14.0), if on { t.text } else { t.text_label });
+            let mut job = egui::text::LayoutJob::simple_singleline(name, t.font(14.0), if on { t.text } else { t.text_dim });
             job.wrap = egui::text::TextWrapping {
                 max_width: (r.width() - 52.0).max(10.0),
                 max_rows: 1,

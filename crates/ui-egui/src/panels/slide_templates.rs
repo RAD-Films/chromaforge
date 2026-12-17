@@ -140,7 +140,7 @@ fn template_row(app: &mut LccApp, ui: &mut egui::Ui, t: &Tokens, tpl: &Template,
     if current {
         p.rect_stroke(rect.shrink(0.5), 3.0, Stroke::new(1.0, t.accent), egui::StrokeKind::Inside);
     }
-    let colour = if current { t.text } else { t.text_label };
+    let colour = if current { t.text } else { t.text_dim };
     p.text(rect.left_center() + vec2(8.0, 0.0), egui::Align2::LEFT_CENTER, &name, t.font(12.0), colour);
     if resp.clicked() {
         apply(app, &ctx, &tpl.id, &name);

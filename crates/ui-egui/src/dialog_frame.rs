@@ -670,7 +670,7 @@ pub fn sidebar(ui: &mut Ui, prefix: &str, items: &[(&str, &str)], selected: &mut
                 p.rect_filled(bar, 1.5, t.accent);
             }
             let font = if on { t.semibold(12.5) } else { egui::FontId::proportional(12.5) };
-            let galley = p.layout_no_wrap(label.to_string(), font, if on { t.text } else { t.text_label });
+            let galley = p.layout_no_wrap(label.to_string(), font, if on { t.text } else { t.text_dim });
             let pos = egui::pos2(rect.left() + 12.0, rect.center().y - galley.size().y / 2.0);
             p.with_clip_rect(rect.intersect(p.clip_rect())).galley(pos, galley, t.text);
             if resp.clicked() && !on {

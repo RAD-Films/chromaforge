@@ -1559,7 +1559,7 @@ fn keyword_set(app: &mut LccApp, ui: &mut egui::Ui) {
             let r = ui
                 .add_sized(
                     [bw, 22.0],
-                    egui::Button::new(egui::RichText::new(short).size(11.5).color(if on { t.text } else { t.text_label })).selected(on).truncate(),
+                    egui::Button::new(egui::RichText::new(short).size(11.5).color(if on { t.text } else { t.text_dim })).selected(on).truncate(),
                 )
                 .on_hover_text(format!("{}: {}", k.replace('|', " › "), key(i)));
             register(ui.ctx(), format!("kwSet:{}", i + 1), r.rect);

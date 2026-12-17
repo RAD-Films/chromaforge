@@ -169,7 +169,7 @@ fn row_sensed(
         if selected { t.text } else { t.icon },
     );
     let font = t.font(13.5);
-    let color = if selected { t.text } else { t.text_label };
+    let color = if selected { t.text } else { t.text_dim };
     // a count of nothing is there, but fainter: the rows that hold photos stand out
     let count_color = |n: usize| if n == 0 { t.text_dim.gamma_multiply(0.55) } else { t.text_dim };
     let count_galley = count.filter(|_| app.ui.show_counts).map(|n| ui.painter().layout_no_wrap(n.to_string(), t.font(12.5), count_color(n)));

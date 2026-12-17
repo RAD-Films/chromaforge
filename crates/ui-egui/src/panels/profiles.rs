@@ -259,7 +259,7 @@ fn cell_ui(
     } else if resp.hovered() {
         painter.rect_stroke(thumb, 3.0, Stroke::new(1.0, t.text_dim), egui::StrokeKind::Outside);
     }
-    let name_color = if applied { t.text } else { t.text_label };
+    let name_color = if applied { t.text } else { t.text_dim };
     // cut short (with …) to the cell, so it never runs into its neighbour; the full name on hover
     let g = one_line(painter, crate::i18n::profile_label(p_id, p_name), t.font(12.0), name_color, cell.width() - 2.0);
     painter.galley(pos2(cell.left() + 2.0, thumb.bottom() + 12.0 - g.size().y / 2.0), g, name_color);

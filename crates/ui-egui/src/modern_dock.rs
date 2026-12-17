@@ -391,7 +391,7 @@ fn segment(ui: &mut egui::Ui, size: Vec2, id: &str, icon: Icon, label: &str, on:
     let resp = if labelled { resp } else { resp.on_hover_text(name) };
     if labelled {
         paint(p, Rect::from_center_size(pos2(r.center().x, r.top() + 19.0), Vec2::splat(20.0)), icon, c);
-        let text = if on { t.text } else { t.text_label };
+        let text = if on { t.text } else { t.text_dim };
         p.text(pos2(r.center().x, r.bottom() - 12.0), Align2::CENTER_CENTER, name, t.font(10.5), text);
     } else {
         paint(p, Rect::from_center_size(r.center(), Vec2::splat(21.0)), icon, c);
