@@ -454,7 +454,7 @@ impl Headless {
         let mean = times.iter().sum::<f64>() / times.len().max(1) as f64;
         let shapes = self.view.painted_shapes();
         let texts = shapes.iter().filter(|s| matches!(s, egui::epaint::Shape::Text(_))).count();
-        json!({"ok": true, "result": {"frames": times.len(), "medianMs": at(0.5), "p90Ms": at(0.9), "meanMs": mean, "shapes": shapes.len(), "texts": texts}})
+        json!({"ok": true, "result": {"frames": times.len(), "minMs": at(0.0), "p25Ms": at(0.25), "medianMs": at(0.5), "p90Ms": at(0.9), "meanMs": mean, "shapes": shapes.len(), "texts": texts}})
     }
 
     /// Is anything still in progress (renders, file-system checks the sidebar waits for, the albums' counts,
