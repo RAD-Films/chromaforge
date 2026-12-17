@@ -16,7 +16,12 @@ fn demo() -> Headless {
     let services = Services { png: None, ..Default::default() };
     let mut app = LccApp::new(lcc_engine::Session::with_demo(), services);
     app.ui.settings.compact_layout = std::env::var("NUI_CLASSIC").is_err();
-    let mut h = Headless::new(app, [1920.0, 1080.0], 1.0);
+    // NUI_SIZE=1920x2400 gives a window tall enough for every section of a side panel
+    let size = std::env::var("NUI_SIZE")
+        .ok()
+        .and_then(|v| v.split_once('x').and_then(|(w, h)| Some([w.parse().ok()?, h.parse().ok()?])))
+        .unwrap_or([1920.0, 1080.0]);
+    let mut h = Headless::new(app, size, 1.0);
     match std::env::var("NUI_THEME").as_deref() {
         Ok("midnight") => h.app.ui.settings.select_theme(crate::theme::ThemeKind::Midnight),
         Ok("silver") => h.app.ui.settings.select_theme(crate::theme::ThemeKind::Silver),
@@ -75,7 +80,8 @@ fn the_modules_draw_in_the_compact_look() {
         h.step();
         h.step();
         open_all(&mut h);
-        save(&format!("{module}.png"), &h.paint(), None);
+        let prefix = if std::env::var("NUI_SIZE").is_ok() { "tall-" } else { "" };
+        save(&format!("{prefix}{module}.png"), &h.paint(), None);
         for width in [450.0_f32, 318.0] {
             h.app.ui.right_width = width;
             h.app.ui.left_width = width;
@@ -86,8 +92,8 @@ fn the_modules_draw_in_the_compact_look() {
             let [w, hh] = img.size;
             let right = egui::Rect::from_min_max(egui::pos2(w as f32 - width, 96.0), egui::pos2(w as f32, hh as f32 - 120.0));
             let left = egui::Rect::from_min_max(egui::pos2(0.0, 96.0), egui::pos2(width, hh as f32 - 120.0));
-            save(&format!("{module}-right-{width:.0}.png"), &img, Some(right));
-            save(&format!("{module}-left-{width:.0}.png"), &img, Some(left));
+            save(&format!("{prefix}{module}-right-{width:.0}.png"), &img, Some(right));
+            save(&format!("{prefix}{module}-left-{width:.0}.png"), &img, Some(left));
         }
     }
 }

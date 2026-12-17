@@ -28,6 +28,9 @@ pub fn dense(ui: &Ui) -> Option<&'static Style> {
 /// The body of a side panel: a scroll area over the whole of `rect`, with no margin of its own (the section
 /// bars run from edge to edge and the rows keep the grid's margin).
 pub fn column(ui: &mut Ui, rect: Rect, salt: &str, add: impl FnOnce(&mut Ui)) {
+    if let Some(s) = dense(ui) {
+        ui.painter().rect_filled(rect, 0.0, s.panel);
+    }
     let mut child = ui.new_child(UiBuilder::new().max_rect(rect).layout(Layout::top_down(Align::Min)));
     egui::ScrollArea::vertical().id_salt(salt).auto_shrink([false, false]).show(&mut child, |ui| {
         ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
