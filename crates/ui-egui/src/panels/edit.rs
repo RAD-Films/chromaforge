@@ -891,6 +891,15 @@ fn profile_menu_rows(app: &mut LccApp, ui: &mut egui::Ui, d: &DevelopSettings, b
         }
     };
     let heading = |ui: &mut egui::Ui, s: &str| {
+        if let Some(k) = crate::look::dense(ui) {
+            // the new look: the group's name over its rows, small and quiet, as in the profile list
+            ui.add_space(k.grid.step);
+            ui.horizontal(|ui| {
+                ui.add_space(k.grid.pad + 2.0);
+                ui.label(egui::RichText::new(crate::i18n::tr(s)).font(t.semibold(k.text.body)).color(k.ink_dim));
+            });
+            return;
+        }
         ui.label(egui::RichText::new(crate::i18n::tr(s)).font(t.semibold(11.5)).color(t.text_dim));
     };
     for (title, key, ids) in [("Favorites", "fav", app.session.profile_favorites.clone()), ("Recent", "recent", app.session.profile_recent.clone())] {

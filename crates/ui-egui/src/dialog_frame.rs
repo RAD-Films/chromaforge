@@ -200,7 +200,9 @@ pub const GROUP_PAD: f32 = 10.0;
 /// The height of one form row.
 const ROW_H: f32 = 24.0;
 /// A form row's height in the Compact layout's dense look.
-const DENSE_ROW_H: f32 = 20.0;
+const DENSE_ROW_H: f32 = 26.0;
+/// How far a group's card reaches out past the rows at each side in the new look.
+const DENSE_CARD_PAD: f32 = 6.0;
 /// The longest line of help text in a [`plain_form`].
 pub const HELP_MAX_W: f32 = 680.0;
 
@@ -517,12 +519,20 @@ pub fn group_begin(ui: &mut Ui, title: Option<&str>) {
         return;
     }
     if t.dense {
-        // Compact (LAYOUT-DENSE): a flat band across the form with a thin title, the rows under it
-        // unboxed
-        ui.add_space(2.0);
+        // the new look: a sunken card (painted when the group ends) with its bold name inside
+        let s = crate::look::style_of(ui);
+        ui.add_space(s.grid.step);
+        let shape = ui.painter().add(Shape::Noop);
+        let rect = ui.max_rect();
+        let top = ui.cursor().top();
+        ui.add_space(s.grid.step);
         if let Some(title) = title.filter(|s| !s.is_empty()) {
-            band(ui, title);
+            ui.label(RichText::new(crate::i18n::tr(title)).font(t.semibold(s.text.body)).color(s.ink));
+            crate::widgets::register(ui.ctx(), format!("formBand:{title}"), Rect::from_min_size(egui::pos2(rect.left(), top), vec2(rect.width(), 18.0)));
         }
+        let open = OpenGroup { shape, top, left: rect.left() - DENSE_CARD_PAD, right: rect.right() + DENSE_CARD_PAD };
+        ui.ctx().data_mut(|d| d.insert_temp(group_key(ui), open));
+        return;
     } else {
         ui.add_space(6.0);
         if let Some(title) = title.filter(|s| !s.is_empty()) {
@@ -580,21 +590,6 @@ pub fn esc_closes(app_dialog_open: bool, ctx: &egui::Context) -> bool {
         && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
 }
 
-/// A group's header in the Compact layout: a flat band across the form (past the group padding),
-/// a divider on top, the title at the left in small semibold text.
-fn band(ui: &mut Ui, title: &str) {
-    let t = Tokens::get(ui.ctx());
-    let rect = ui.max_rect();
-    let (row, _) = ui.allocate_exact_size(vec2(ui.available_width(), 18.0), egui::Sense::hover());
-    let bar = Rect::from_min_max(egui::pos2(rect.left() - GROUP_PAD, row.top()), egui::pos2(rect.right() + GROUP_PAD, row.bottom()));
-    let p = ui.painter();
-    p.rect_filled(bar, 0.0, t.inset);
-    p.hline(bar.x_range(), bar.top(), egui::Stroke::new(1.0, t.divider));
-    let g = p.layout_no_wrap(crate::i18n::tr(title).to_string(), t.semibold(11.0), t.text_label);
-    p.galley(egui::pos2(bar.left() + GROUP_PAD, bar.center().y - g.size().y / 2.0), g, t.text_label);
-    crate::widgets::register(ui.ctx(), format!("formBand:{title}"), bar);
-}
-
 /// A group's heading: small spaced capitals in the dim text colour, above its card.
 fn heading(ui: &mut Ui, title: &str) {
     let t = Tokens::get(ui.ctx());
@@ -618,8 +613,12 @@ pub fn group_end(ui: &mut Ui) {
     let bottom = ui.cursor().top() - ui.spacing().item_spacing.y + 2.0;
     let rect = Rect::from_min_max(egui::pos2(open.left, open.top), egui::pos2(open.right, bottom.max(open.top)));
     if t.dense {
-        // Compact: the band above is the group's frame; its rows sit on the chrome
-        ui.add_space(2.0);
+        // the new look: the card behind the rows
+        let g = &crate::look::style_of(ui).grid;
+        let d = crate::look::Draw::of(ui);
+        let rect = Rect::from_min_max(rect.min, egui::pos2(rect.max.x, rect.max.y + g.step));
+        ui.painter().set(open.shape, crate::look::paint::face(d.p, rect, d.round(), &d.s.tray));
+        ui.add_space(g.step);
         return;
     }
     // a rounded card with a faint edge

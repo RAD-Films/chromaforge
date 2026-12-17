@@ -102,6 +102,19 @@ pub fn draft_query(search: &Search) -> Result<lcc_catalog::advanced_search::Adva
 /// A collapsible rule category: a `CollapsingHeader` whose content creates the category on first
 /// open (an empty category constrains nothing, so leaving one expanded is harmless).
 fn section<T: Default>(ui: &mut egui::Ui, id: &'static str, title: &str, value: &mut Option<T>, add: impl FnOnce(&mut egui::Ui, &mut T)) {
+    if crate::look::dense(ui).is_some() {
+        // the new look: the kit's header with its chevron
+        // closed sections stand one point apart, as in a panel
+        let spacing = ui.spacing().item_spacing.y;
+        ui.spacing_mut().item_spacing.y = 1.0;
+        crate::widgets::folding_section(ui, id, tr(title).to_string(), value.is_some(), |ui| {
+            ui.spacing_mut().item_spacing.y = spacing;
+            ui.add_space(2.0);
+            add(ui, value.get_or_insert_with(T::default));
+        });
+        ui.spacing_mut().item_spacing.y = spacing;
+        return;
+    }
     egui::CollapsingHeader::new(RichText::new(tr(title)).strong()).id_salt(id).default_open(value.is_some()).show(ui, |ui| {
         ui.add_space(2.0);
         add(ui, value.get_or_insert_with(T::default));
@@ -115,7 +128,12 @@ pub fn body(ui: &mut egui::Ui, search: &mut Search, app: &LccApp) {
     let album = &mut search.album;
 
     ui.label(RichText::new(tr("Find items that have associated all these words:")));
-    text_row(ui, "field:asWords", "", &mut q.words, "a word per topic; every word must match");
+    if crate::look::dense(ui).is_some() {
+        // the field starts where the sections start and takes the whole width
+        text_field::TextField::singleline("field:asWords", &mut q.words).hint(tr("a word per topic; every word must match")).width(ui.available_width()).show(ui);
+    } else {
+        text_row(ui, "field:asWords", "", &mut q.words, "a word per topic; every word must match");
+    }
     ui.add_space(4.0);
 
     section(ui, "asFile", "File, Collection & Keywords", &mut q.file, |ui, f| {
