@@ -1864,6 +1864,7 @@ fn cmd_icon(app: &LccApp, ui: &mut egui::Ui, id: &str, icon: Icon, label: &str, 
 }
 
 #[cfg(test)]
+#[allow(clippy::items_after_test_module)]
 mod tests {
     // Feature: the History panel greys out the steps after the cursor
     #[test]

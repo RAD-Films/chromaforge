@@ -222,6 +222,8 @@ impl<'a> TextField<'a> {
         }
         if let Some(margin) = self.margin {
             edit = edit.margin(margin);
+        } else if let Some(s) = crate::look::dense(ui).filter(|_| self.frame) {
+            edit = edit.margin(egui::Margin::symmetric(s.grid.pad as i8, 2));
         }
         if let Some(rows) = self.rows {
             edit = edit.desired_rows(rows);
@@ -234,7 +236,17 @@ impl<'a> TextField<'a> {
         // would be gone
         let right = ui.input(|i| i.pointer.button_down(egui::PointerButton::Secondary) || i.pointer.button_released(egui::PointerButton::Secondary));
         let selection = egui::text_edit::TextEditState::load(ui.ctx(), id).and_then(|s| s.cursor.char_range());
-        let mut response = ui.add(edit);
+        // the new look: a field as high as the kit's, its words a pad in from the edge
+        let mut response = if let Some(s) = crate::look::dense(ui).filter(|_| self.frame) {
+            let g = s.grid;
+            ui.scope(|ui| {
+                ui.spacing_mut().interact_size.y = g.control_h;
+                ui.add(edit)
+            })
+            .inner
+        } else {
+            ui.add(edit)
+        };
         // screen readers: the field by its caption, even once it holds text (egui names it by
         // nothing but its contents)
         if let Some(name) = name.filter(|n| !n.trim().is_empty()) {

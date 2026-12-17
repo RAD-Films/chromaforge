@@ -861,6 +861,18 @@ pub fn sub_title(ui: &mut egui::Ui, title: &str) {
     ui.painter().text(pos2(r.left() + 12.0, r.center().y + 2.0), Align2::LEFT_CENTER, crate::i18n::tr(title), t.semibold(11.75), t.text_label);
 }
 
+/// A group of rows with its name: in the new look a sunken card with the name at the head of the control
+/// column ([`crate::look::rows::card`]); otherwise the sub-title and then the rows.
+pub fn group<R>(ui: &mut egui::Ui, title: Option<&str>, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    if crate::look::dense(ui).is_some() {
+        return crate::look::rows::card(ui, title.map(crate::i18n::tr), add).inner;
+    }
+    if let Some(title) = title {
+        sub_title(ui, title);
+    }
+    add(ui)
+}
+
 pub(crate) fn section(
     app: &mut LccApp,
     ui: &mut egui::Ui,
