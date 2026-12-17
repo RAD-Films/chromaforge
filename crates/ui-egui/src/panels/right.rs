@@ -1813,51 +1813,59 @@ fn keywording_dense(app: &mut LccApp, ui: &mut egui::Ui, selection: &[PhotoId], 
         // the set's drop-down
         form::row(ui, "Keyword Set", g.control_h, |ui, rect| {
             let shown = crate::i18n::builtin_label(&current, current == lcc_engine::cmd::keywords::RECENT);
-            let r = parts::dropdown(ui, rect, "kw-set", &shown, PLAIN);
+            let r = parts::dropdown(ui, rect, "kw-set", shown, PLAIN);
             register(ui.ctx(), "keywordSetCombo", r.rect);
             egui::Popup::menu(&r).show(|ui| keyword_set_menu(app, ui, &sets, &current));
         });
         // its nine keys, three to a row (⌥1–⌥9; Alt+1–Alt+9 off macOS)
         let mut kws: Vec<String> = sets["keywords"].as_array().into_iter().flatten().filter_map(|k| k.as_str().map(str::to_string)).collect();
-        if kws.is_empty() {
-            kws = vec![String::new(); 9];
-        }
+        let none_in_set = kws.is_empty();
         kws.resize(9, String::new());
         let mac = ui.ctx().os() == egui::os::OperatingSystem::Mac;
         let key = |i: usize| crate::menubar::shortcut_text(&format!("Alt+{}", i + 1), mac);
-        let toggled = form::row(ui, "", 3.0 * g.control_h, |ui, rect| {
-            let d = Draw::of(ui);
-            let joints = d.joined(rect, &[3, 3, 3]);
-            let mut toggled = None;
-            for (i, (k, j)) in kws.iter().zip(joints.iter()).enumerate() {
-                if k.is_empty() {
-                    let resp = ui.interact(j.content, ui.id().with(("kw-set-slot", i)), Sense::hover());
-                    d.joint(j, Mark::Text(""), State::Disabled);
-                    let said = format!("{} {}", crate::i18n::tr("Keyword Set"), key(i));
-                    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, false, &said));
-                    register(ui.ctx(), format!("kwSetEmpty:{}", i + 1), j.content);
-                    resp.on_hover_text(key(i));
-                    continue;
+        // a set with nothing in it is one quiet line, not nine empty keys
+        let toggled = if none_in_set {
+            form::row(ui, "", g.number_h, |ui, rect| {
+                let d = Draw::of(ui);
+                d.text(rect, egui::Align::Min, rect.center().y, d.dim(), crate::i18n::tr("Nothing in this set yet"));
+                None
+            })
+        } else {
+            form::row(ui, "", 3.0 * g.control_h, |ui, rect| {
+                let d = Draw::of(ui);
+                let joints = d.joined(rect, &[3, 3, 3]);
+                let mut toggled = None;
+                for (i, (k, j)) in kws.iter().zip(joints.iter()).enumerate() {
+                    if k.is_empty() {
+                        let resp = ui.interact(j.content, ui.id().with(("kw-set-slot", i)), Sense::hover());
+                        d.joint(j, Mark::Text(""), State::Disabled);
+                        let said = format!("{} {}", crate::i18n::tr("Keyword Set"), key(i));
+                        resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, false, &said));
+                        register(ui.ctx(), format!("kwSetEmpty:{}", i + 1), j.content);
+                        resp.on_hover_text(key(i));
+                        continue;
+                    }
+                    let chip = chips.iter().find(|c| lcc_catalog::keywords::same(&c.path, &lcc_catalog::keywords::clean(k)));
+                    let on = chip.is_some_and(|c| c.on_all());
+                    let some = chip.is_some() && !on;
+                    let short = format!("{}{}", k.rsplit('|').next().unwrap_or(k), if some { " *" } else { "" });
+                    let resp = ui.interact(j.content, ui.id().with(("kw-set-slot", i)), Sense::click());
+                    resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, on, &short));
+                    register(ui.ctx(), format!("kwSet:{}", i + 1), j.content);
+                    if on {
+                        register(ui.ctx(), format!("kwSetOn:{}", i + 1), j.content);
+                    } else if some {
+                        register(ui.ctx(), format!("kwSetSome:{}", i + 1), j.content);
+                    }
+                    let fitted = form::cut_end(&short, j.content.width() - 2.0 * g.pad, |s| d.wide(s));
+                    d.joint(j, Mark::Text(&fitted), parts::state_of(&resp, Is { selected: on, enabled: true }));
+                    if resp.on_hover_text(format!("{}: {}", k.replace('|', " › "), key(i))).clicked() {
+                        toggled = Some(i + 1);
+                    }
                 }
-                let chip = chips.iter().find(|c| lcc_catalog::keywords::same(&c.path, &lcc_catalog::keywords::clean(k)));
-                let on = chip.is_some_and(|c| c.on_all());
-                let some = chip.is_some() && !on;
-                let short = format!("{}{}", k.rsplit('|').next().unwrap_or(k), if some { " *" } else { "" });
-                let resp = ui.interact(j.content, ui.id().with(("kw-set-slot", i)), Sense::click());
-                resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, on, &short));
-                register(ui.ctx(), format!("kwSet:{}", i + 1), j.content);
-                if on {
-                    register(ui.ctx(), format!("kwSetOn:{}", i + 1), j.content);
-                } else if some {
-                    register(ui.ctx(), format!("kwSetSome:{}", i + 1), j.content);
-                }
-                d.joint(j, Mark::Text(&short), parts::state_of(&resp, Is { selected: on, enabled: true }));
-                if resp.on_hover_text(format!("{}: {}", k.replace('|', " › "), key(i))).clicked() {
-                    toggled = Some(i + 1);
-                }
-            }
-            toggled
-        });
+                toggled
+            })
+        };
         if let Some(n) = toggled {
             let _ = app.run("keyword.toggleFromSet", json!({"index": n}));
         }
@@ -1900,7 +1908,7 @@ fn keywording_dense(app: &mut LccApp, ui: &mut egui::Ui, selection: &[PhotoId], 
                     };
                     let whole = k.replace('|', " › ");
                     let shown = names.get(i).filter(|n| !n.contains(" › ")).map_or(k.as_str(), String::as_str);
-                    let name = super::keywording::chip_label(shown, false, j.content.width() - 2.0 * g.pad, |s| d.wide(s));
+                    let name = form::cut_end(&shown.replace('|', " › "), j.content.width() - 2.0 * g.pad, |s| d.wide(s));
                     let resp = ui.interact(j.content, ui.id().with(("kw-suggest", i)), Sense::click());
                     resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &whole));
                     register(ui.ctx(), format!("kwSuggest:{k}"), j.content);

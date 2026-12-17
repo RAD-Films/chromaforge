@@ -123,7 +123,7 @@ fn toolbar(app: &mut LccApp, ui: &mut Ui, ids: &[u64]) {
     });
     // a narrow column gives Copy and Paste a row of their own
     let narrow = form::Form::of(ui).cols.control_w < 240.0;
-    let mut copy_paste = |app: &mut LccApp, ui: &mut Ui, rect: Rect| {
+    let copy_paste = |app: &mut LccApp, ui: &mut Ui, rect: Rect| {
         let w = (rect.width() / 2.0).floor();
         let copy = Rect::from_min_size(rect.min, vec2(w - g.step / 2.0, rect.height()));
         let paste = Rect::from_min_max(pos2(rect.left() + w + g.step / 2.0, rect.top()), rect.max);
@@ -349,13 +349,35 @@ fn rating(app: &mut LccApp, ui: &mut Ui, photos: &[Arc<Photo>]) {
     let shared = common(photos, "rating");
     let current = shared.as_deref().and_then(|r| r.parse::<u8>().ok()).unwrap_or(0);
     let mixed = shared.is_none();
-    let new = form::row(ui, "Rating", g.control_h, |ui, _| {
-        let new = crate::rating::Rating::new("info", current).show(ui);
-        if mixed {
-            let s = look::style_of(ui);
-            ui.label(egui::RichText::new(MIXED).size(s.text.body).color(s.ink_dim));
+    let new = form::row(ui, "Rating", g.control_h, |ui, rect| {
+        // the filter bar's stars: a sunken field holding five (a click on the rating's own star clears it)
+        let d = Draw::of(ui);
+        let field = Rect::from_min_size(rect.min, vec2(d.stars_w(), rect.height()));
+        let state = if ui.rect_contains_pointer(field) { look::State::Hover } else { look::State::Normal };
+        let mut out = None;
+        let mut under = 0;
+        let step = g.icon + g.step;
+        let cells: Vec<Rect> = (0..5)
+            .map(|i| Rect::from_min_size(pos2(field.left() + g.pad + i as f32 * step - g.step / 2.0, field.top()), vec2(step, field.height())))
+            .collect();
+        for (i, cell) in cells.iter().enumerate() {
+            let resp = ui.interact(*cell, ui.id().with(("info-star", i)), Sense::click());
+            register(ui.ctx(), format!("star:info:{}", i + 1), *cell);
+            crate::access::named(&resp, egui::WidgetType::RadioButton, &format!("{} {}", crate::i18n::tr("Rating"), i + 1));
+            if resp.hovered() {
+                under = i + 1;
+            }
+            if resp.clicked() {
+                out = Some(if current as usize == i + 1 { 0 } else { (i + 1) as u8 });
+            }
         }
-        new
+        d.stars(field, current as usize, under, state);
+        if mixed {
+            let room = Rect::from_min_max(pos2(field.right() + g.gutter, rect.top()), rect.max);
+            let s = look::style_of(ui);
+            d.text(room, Align::Min, rect.center().y, look::parts::Text { color: s.ink_dim, ..d.body() }, MIXED);
+        }
+        out
     });
     if let Some(r) = new {
         // in Compare / Survey only the active photo, as the rating keys and the bottom pill do

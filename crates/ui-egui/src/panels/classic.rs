@@ -339,6 +339,10 @@ pub fn right_column(app: &mut LccApp, ui: &mut egui::Ui) {
                         });
                     }
                 }
+                if look::dense(ui).is_some() {
+                    // room under the last row, clear of the foot
+                    ui.add_space(look::style_of(ui).grid.footer_h);
+                }
                 crate::widgets::follow_focus(ui);
             });
         });

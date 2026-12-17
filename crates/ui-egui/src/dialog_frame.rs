@@ -447,7 +447,17 @@ pub fn checkbox(ui: &mut Ui, value: &mut bool, text: impl Into<egui::WidgetText>
     let text = text.into();
     if lib_form(ui) {
         let h = crate::look::style_of(ui).grid.control_h;
-        return crate::panels::lib_form::row(ui, "", h, |ui, _| crate::look::parts::check(ui, value, text.text()));
+        return crate::panels::lib_form::row(ui, "", h, |ui, rect| {
+            // a long name is cut at its end to fit the column (its whole text is the tooltip)
+            let s = crate::look::style_of(ui);
+            let full = text.text().to_string();
+            let font = egui::FontId::proportional(s.text.body);
+            let painter = ui.painter().clone();
+            let room = rect.width() - s.grid.tick - 2.0 * s.grid.step;
+            let shown = crate::panels::lib_form::cut_end(&full, room, |t| painter.layout_no_wrap(t.to_string(), font.clone(), s.ink).size().x);
+            let r = crate::look::parts::check(ui, value, &shown);
+            if shown != full { r.on_hover_text(full) } else { r }
+        });
     }
     in_control_column(ui, |ui| if crate::look::active(ui.ctx()) { dense_check(ui, value, text.text()) } else { ui.checkbox(value, text) })
 }
