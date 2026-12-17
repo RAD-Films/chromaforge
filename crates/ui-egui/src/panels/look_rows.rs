@@ -58,6 +58,25 @@ impl Lay {
         d.text(room, Align::Max, row.center().y, look::parts::Text { color: self.s.ink, ..d.body() }, text);
     }
 
+    /// A key's mark, as far as it fits in `width`: an icon with its name beside it that has no room for the name
+    /// becomes the icon alone (its name stays as the tooltip), so no key ends its text in dots.
+    pub fn fit<'a>(&self, ui: &Ui, width: f32, mark: Mark<'a>) -> Mark<'a> {
+        let g = self.s.grid;
+        match mark {
+            Mark::Both(icon, text) => {
+                let need = g.pad + g.icon + g.step + 2.0 * g.line + Draw::of(ui).wide(text) + g.step;
+                if width < need { Mark::Icon(icon, text) } else { mark }
+            }
+            _ => mark,
+        }
+    }
+
+    /// Whether the names of `texts` each fit a text key of `width`.
+    pub fn text_fits(&self, ui: &Ui, width: f32, texts: &[&str]) -> bool {
+        let d = Draw::of(ui);
+        texts.iter().all(|t| d.wide(t) + 2.0 * self.s.grid.pad <= width)
+    }
+
     /// Joined keys on `rect`, one per id: each is addressable as `button:{id}`. Returns every key's response, in order.
     pub fn keys(
         &self,
@@ -71,7 +90,10 @@ impl Lay {
         let d = Draw::of(ui);
         let counts: Vec<usize> = rows.iter().map(|r| r.len()).collect();
         let cells = d.joined(rect, &counts);
-        let marks: Vec<Mark<'_>> = rows.iter().flat_map(|r| r.iter().copied()).collect();
+        let mut marks: Vec<Mark<'_>> = rows.iter().flat_map(|r| r.iter().copied()).collect();
+        for (mark, cell) in marks.iter_mut().zip(&cells) {
+            *mark = self.fit(ui, cell.content.width(), *mark);
+        }
         let mut out: Vec<Option<Response>> = (0..cells.len()).map(|_| None).collect();
         let order = (0..cells.len()).filter(|i| Some(*i) != chosen).chain(chosen);
         for i in order {
@@ -93,7 +115,7 @@ impl Lay {
     /// One raised key, addressable as `button:{id}`.
     pub fn key(&self, ui: &Ui, rect: Rect, id: &str, mark: Mark<'_>, is: Is) -> Response {
         register(ui.ctx(), format!("button:{id}"), rect);
-        parts::key(ui, rect, ("look-key", id), mark, is)
+        parts::key(ui, rect, ("look-key", id), self.fit(ui, rect.width(), mark), is)
     }
 
     /// A tick box with its name on `row`, from the control column. Returns the response of the whole target.
