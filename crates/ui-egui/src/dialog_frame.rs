@@ -282,8 +282,26 @@ pub fn plain_label_width(label_w: f32, room: f32) -> f32 {
     label_w.min(third).max(90.0)
 }
 
+/// Rows, help text and checkboxes drawn from now on follow the new look's form (`panels::lib_form`: its
+/// label column and 22 pt rows; the Import tab's settings in the Compact layout); returns the previous setting.
+pub fn set_lib_form(ctx: &egui::Context, on: bool) -> bool {
+    let key = Id::new("dialog-form-lib");
+    let was = ctx.data(|d| d.get_temp::<bool>(key)).unwrap_or(false);
+    ctx.data_mut(|d| d.insert_temp(key, on));
+    was
+}
+
+/// Rows drawn here follow the new look's form ([`set_lib_form`]).
+pub fn lib_form(ui: &Ui) -> bool {
+    ui.ctx().data(|d| d.get_temp::<bool>(Id::new("dialog-form-lib"))).unwrap_or(false) && crate::look::dense(ui).is_some()
+}
+
 /// One form row: `label` right-aligned in the label column, then the control(s) `add` draws.
 pub fn form_row<R>(ui: &mut Ui, label: &str, add: impl FnOnce(&mut Ui) -> R) -> R {
+    if lib_form(ui) {
+        let h = crate::look::style_of(ui).grid.control_h;
+        return crate::panels::lib_form::row(ui, label, h, |ui, _| add(ui));
+    }
     let w = label_width(ui);
     let t = Tokens::get(ui.ctx());
     if plain(ui) {
@@ -359,6 +377,15 @@ pub fn in_control_column<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
 /// Help / description text: small and muted, in the control column.
 pub fn help(ui: &mut Ui, text: &str) {
     let t = Tokens::get(ui.ctx());
+    if lib_form(ui) {
+        let d = crate::look::Draw::of(ui);
+        let dim = d.dim();
+        let text = RichText::new(crate::i18n::tr(text)).size(dim.size).color(dim.color);
+        crate::panels::lib_form::flow(ui, "", |ui| {
+            ui.add(egui::Label::new(text).wrap());
+        });
+        return;
+    }
     let text = RichText::new(crate::i18n::tr(text)).size(11.0).color(t.text_dim);
     let max = if plain(ui) { HELP_MAX_W } else { f32::INFINITY };
     in_control_column(ui, |ui| {
@@ -382,6 +409,10 @@ pub fn form_check(ui: &mut Ui, id: &str, value: &mut bool, label: &str) -> bool 
 /// `ui.checkbox`, in the control column in a form.
 pub fn checkbox(ui: &mut Ui, value: &mut bool, text: impl Into<egui::WidgetText>) -> egui::Response {
     let text = text.into();
+    if lib_form(ui) {
+        let h = crate::look::style_of(ui).grid.control_h;
+        return crate::panels::lib_form::row(ui, "", h, |ui, _| crate::look::parts::check(ui, value, text.text()));
+    }
     in_control_column(
         ui,
         |ui| if crate::look::active(ui.ctx()) { crate::look::parts::check(ui, value, text.text()) } else { ui.checkbox(value, text) },
@@ -477,6 +508,9 @@ pub fn group_begin(ui: &mut Ui, title: Option<&str>) {
 /// The card every dialog and tool window is drawn on: rounded, a faint light edge, a soft shadow
 /// (the title goes inside it: [`card_header`]; the window has no title bar).
 pub fn card_frame(ctx: &egui::Context) -> egui::Frame {
+    if crate::look::active(ctx) {
+        return crate::dialog_look::card_look_frame(ctx);
+    }
     egui::Frame::window(&ctx.global_style())
         .inner_margin(egui::Margin { left: 18, right: 18, top: 14, bottom: 14 })
         .corner_radius(Tokens::get(ctx).radius(16.0))
@@ -487,6 +521,9 @@ pub fn card_frame(ctx: &egui::Context) -> egui::Frame {
 /// A card's title row: the (translated) `title` left-aligned and, with `close` (a widget id), a ✕
 /// on the right. True when the ✕ was clicked.
 pub fn card_header(ui: &mut Ui, title: &str, close: Option<&str>) -> bool {
+    if crate::look::dense(ui).is_some() {
+        return crate::dialog_look::card_bar(ui, title, close);
+    }
     let t = Tokens::get(ui.ctx());
     let mut closed = false;
     ui.horizontal(|ui| {
@@ -637,6 +674,30 @@ pub fn form<R>(ui: &mut Ui, label_w: f32, add: impl FnOnce(&mut Ui) -> R) -> R {
             out
         })
         .inner
+}
+
+/// A [`form`] for one card of the new look's Settings pages: rows as in a dialog (label right-aligned in
+/// its column, controls and help text in the control column) with no panel margin, since the card has
+/// its own padding. `label_w` is this card's label column.
+pub fn card_form<R>(ui: &mut Ui, label_w: f32, add: impl FnOnce(&mut Ui) -> R) -> R {
+    let flags = [Id::new("dialog-form-plain"), Id::new("dialog-form-stacked"), Id::new("dialog-form-active")];
+    let before: Vec<bool> = flags.iter().map(|k| ui.ctx().data(|d| d.get_temp::<bool>(*k)).unwrap_or(false)).collect();
+    let old_w = label_width(ui);
+    set_label_width(ui, label_w);
+    ui.ctx().data_mut(|d| {
+        d.insert_temp(flags[0], false);
+        d.insert_temp(flags[1], false);
+        d.insert_temp(flags[2], true);
+    });
+    let out = add(ui);
+    group_end(ui);
+    ui.ctx().data_mut(|d| {
+        for (k, v) in flags.iter().zip(&before) {
+            d.insert_temp(*k, *v);
+        }
+    });
+    set_label_width(ui, old_w);
+    out
 }
 
 /// Whether `ui` is drawing inside a [`form`] (its helpers then lay out as a form; elsewhere, e.g.

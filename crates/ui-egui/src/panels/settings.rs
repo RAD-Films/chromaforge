@@ -75,6 +75,8 @@ const TAB_H: f32 = 30.0;
 /// Room on each side of a tab's label: the most that lets every tab fit the row (long names, as
 /// in Russian or German, get less before any tab goes to the More menu).
 const TAB_PADS: [f32; 3] = [12.0, 9.0, 7.0];
+/// The same in the new look, where the tabs are keys.
+const DENSE_TAB_PADS: [f32; 3] = [15.0, 12.0, 10.0];
 
 /// The sizes the Settings window opens at and may be resized between on `screen`.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -122,8 +124,9 @@ pub fn remember_size(app: &mut LccApp, size: egui::Vec2, opened: egui::Vec2) {
 /// label: a window this wide shows every tab, none under More.
 pub fn tab_row_width(ctx: &egui::Context) -> f32 {
     let t = Tokens::get(ctx);
-    let font = t.font(12.5);
-    let pad = TAB_PADS.first().copied().unwrap_or(12.0);
+    let dense = crate::look::active(ctx);
+    let font = t.font(if dense { crate::look::style_ctx(ctx).text.body } else { 12.5 });
+    let pad = if dense { DENSE_TAB_PADS[0] } else { TAB_PADS.first().copied().unwrap_or(12.0) };
     ctx.fonts_mut(|f| {
         shown_tabs().map(|(_, label)| (f.layout_no_wrap(crate::i18n::tr(label).to_string(), font.clone(), t.text).size().x + 2.0 * pad).ceil()).sum()
     })
@@ -216,6 +219,16 @@ pub fn body(app: &mut LccApp, ui: &mut egui::Ui, tab: &mut String, footer: f32) 
     // a page that goes on below shows its scroll handle all the time: without it, a page a line or
     // two too long looks cut off, not scrollable
     frame.spacing_mut().scroll.dormant_handle_opacity = 0.6;
+    if crate::look::dense(&frame).is_some() {
+        // the new look: cards, vertical scroll only
+        egui::ScrollArea::vertical().id_salt(("settingsTab", tab.as_str())).auto_shrink([false, false]).show(&mut frame, |ui| {
+            ui.set_max_width((ui.available_width() - 10.0).max(120.0));
+            tab_body(app, ui, &t, tab);
+            register(ui.ctx(), "settings:page", ui.min_rect());
+            ui.add_space(8.0);
+        });
+        return;
+    }
     egui::ScrollArea::both().id_salt(("settingsTab", tab.as_str())).auto_shrink([false, false]).show(&mut frame, |ui| {
         // room for the vertical scroll bar, so it never covers a control
         ui.set_max_width((ui.available_width() - 12.0).max(120.0));
@@ -278,30 +291,45 @@ fn keyboard(ui: &mut egui::Ui, tab: &mut String) {
 /// second row; the chosen tab is always in the row.
 fn tab_strip(ui: &mut egui::Ui, t: &Tokens, tab: &mut String) {
     let tabs: Vec<&(&str, &str)> = shown_tabs().collect();
-    let font = t.font(12.5);
+    let dense = crate::look::dense(ui);
+    let font = t.font(dense.map_or(12.5, |s| s.text.body));
+    let tab_h = dense.map_or(TAB_H, |s| s.grid.control_h + 2.0);
+    let pads = if dense.is_some() { DENSE_TAB_PADS } else { TAB_PADS };
     let galleys: Vec<_> =
         tabs.iter().map(|(_, label)| ui.painter().layout_no_wrap(crate::i18n::tr(label).to_string(), font.clone(), t.text)).collect();
     let room = ui.available_width();
     let widths_with = |pad: f32| -> Vec<f32> { galleys.iter().map(|g| (g.size().x + 2.0 * pad).ceil()).collect() };
-    let pad = TAB_PADS.iter().copied().find(|pad| widths_with(*pad).iter().sum::<f32>() <= room).unwrap_or(7.0);
+    let pad = pads.iter().copied().find(|pad| widths_with(*pad).iter().sum::<f32>() <= room).unwrap_or(pads[2]);
     let widths = widths_with(pad);
     let more_label = crate::i18n::tr("More").to_string();
     let more_galley = ui.painter().layout_no_wrap(more_label.clone(), font.clone(), t.text);
     let more_w = (more_galley.size().x + 2.0 * pad + 12.0).ceil();
     let selected = tabs.iter().position(|(id, _)| *id == tab.as_str()).unwrap_or(0);
     let (shown, hidden) = fit_tabs(&widths, selected, room, more_w);
-    let (strip, _) = ui.allocate_exact_size(egui::vec2(room, TAB_H), egui::Sense::hover());
+    let (strip, _) = ui.allocate_exact_size(egui::vec2(room, tab_h), egui::Sense::hover());
     let painter = ui.painter_at(strip.expand2(egui::vec2(0.0, 1.0)));
-    painter.hline(strip.x_range(), strip.bottom() - 0.5, egui::Stroke::new(1.0, t.divider));
+    if dense.is_none() {
+        painter.hline(strip.x_range(), strip.bottom() - 0.5, egui::Stroke::new(1.0, t.divider));
+    }
     let mut x = strip.left();
     for i in shown {
         let (Some((id, label)), Some(galley), Some(w)) = (tabs.get(i), galleys.get(i), widths.get(i)) else { continue };
-        let r = egui::Rect::from_min_size(egui::pos2(x, strip.top()), egui::vec2(*w, TAB_H));
+        let r = egui::Rect::from_min_size(egui::pos2(x, strip.top()), egui::vec2(*w, tab_h));
         x += w;
         let resp = ui.interact(r, tab_focus_id(id), egui::Sense::click());
         let active = i == selected;
         resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::SelectableLabel, true, active, crate::i18n::tr(label)));
         register(ui.ctx(), format!("button:settingsTab-{id}"), r);
+        if dense.is_some() {
+            // the new look: each tab a key, the chosen one lit
+            let is = crate::look::Is { selected: active, enabled: true };
+            let d = crate::look::Draw::of(ui);
+            d.key(r.shrink2(egui::vec2(1.0, 0.0)), crate::look::Mark::Text(crate::i18n::tr(label)), crate::look::parts::state_of(&resp, is));
+            if resp.clicked() {
+                *tab = id.to_string();
+            }
+            continue;
+        }
         if resp.hovered() && !active {
             painter.rect_filled(r.shrink2(egui::vec2(2.0, 3.0)), 4.0, t.hover);
         }
@@ -327,7 +355,7 @@ fn tab_strip(ui: &mut egui::Ui, t: &Tokens, tab: &mut String) {
     if hidden.is_empty() {
         return;
     }
-    let r = egui::Rect::from_min_size(egui::pos2(strip.right() - more_w, strip.top()), egui::vec2(more_w, TAB_H));
+    let r = egui::Rect::from_min_size(egui::pos2(strip.right() - more_w, strip.top()), egui::vec2(more_w, tab_h));
     let resp = ui.interact(r, egui::Id::new("settingsTabMore"), egui::Sense::click());
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &more_label));
     register(ui.ctx(), "button:settingsTabMore", r);
@@ -350,7 +378,19 @@ fn tab_strip(ui: &mut egui::Ui, t: &Tokens, tab: &mut String) {
     });
 }
 
+/// The tabs that lay out their own cards ([`super::settings_cards::Cards`]); the others are one stream
+/// of rows, which the new look puts in a single card.
+const CARD_TABS: &[&str] = &["general", "import", "performance", "display", "interface", "profiles", "slideshow"];
+
 pub(crate) fn tab_body(app: &mut LccApp, ui: &mut egui::Ui, t: &Tokens, tab: &str) {
+    if crate::look::active(ui.ctx()) && !CARD_TABS.contains(&tab) {
+        super::settings_cards::single(ui, |ui| tab_page(app, ui, t, tab));
+    } else {
+        tab_page(app, ui, t, tab);
+    }
+}
+
+fn tab_page(app: &mut LccApp, ui: &mut egui::Ui, t: &Tokens, tab: &str) {
     match tab {
         "import" => import_tab(app, ui, t),
         "folders" => super::settings_folders::settings_tab(app, ui, t),
@@ -424,6 +464,18 @@ fn button_width(ui: &egui::Ui, text: &str) -> f32 {
 
 /// A section heading; in a dialog form it starts a titled group (an inset panel).
 pub(super) fn heading(ui: &mut egui::Ui, t: &Tokens, text: &str) {
+    if let Some(look) = crate::look::dense(ui) {
+        // inside a card: its name, centred, when it comes first; else a small name over the rows after it
+        let name = RichText::new(crate::i18n::tr(text)).font(t.semibold(look.text.body)).color(look.ink);
+        if ui.cursor().top() - ui.max_rect().top() < 1.0 {
+            ui.vertical_centered(|ui| ui.label(name));
+            ui.add_space(look.grid.step);
+        } else {
+            ui.add_space(look.grid.step * 2.0);
+            ui.label(name);
+        }
+        return;
+    }
     if crate::dialog_frame::in_form(ui) {
         crate::dialog_frame::group_begin(ui, Some(text));
         return;
@@ -434,6 +486,15 @@ pub(super) fn heading(ui: &mut egui::Ui, t: &Tokens, text: &str) {
 
 /// A labelled row: in a dialog form the label is right-aligned in the label column.
 pub(super) fn row<R>(ui: &mut egui::Ui, t: &Tokens, label: &str, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    if crate::look::active(ui.ctx()) && crate::dialog_frame::in_form(ui) {
+        // the new look: the label beside its field, 22 points high
+        let h = crate::look::style_of(ui).grid.control_h;
+        ui.spacing_mut().item_spacing.y = 4.0;
+        return crate::dialog_frame::form_row(ui, label, |ui| {
+            ui.set_min_height(h);
+            add(ui)
+        });
+    }
     if crate::dialog_frame::in_form(ui) {
         return crate::dialog_frame::form_row(ui, label, add);
     }
@@ -485,6 +546,19 @@ pub(crate) fn memory_choices(current: u32, auto: usize, max: usize) -> Vec<(u32,
 }
 
 pub(super) fn hint(ui: &mut egui::Ui, t: &Tokens, text: &str) {
+    if let Some(look) = crate::look::dense(ui)
+        && crate::dialog_frame::in_form(ui)
+    {
+        // the new look: a help line in the dim grey, in the control column
+        let text = RichText::new(crate::i18n::tr(text)).font(t.font(look.text.body)).color(look.ink_dim);
+        crate::dialog_frame::in_control_column(ui, |ui| {
+            ui.scope(|ui| {
+                ui.set_max_width(ui.available_width());
+                ui.add(egui::Label::new(text).wrap());
+            });
+        });
+        return;
+    }
     if crate::dialog_frame::in_form(ui) {
         crate::dialog_frame::help(ui, text);
         return;
@@ -500,6 +574,20 @@ pub(super) fn check(ui: &mut egui::Ui, id: &str, value: &mut bool, label: &str) 
 
 /// Mutually exclusive buttons (`button:{id}-{index}`).
 pub(super) fn choices<V: PartialEq + Copy>(ui: &mut egui::Ui, id: &str, options: &[(V, &str)], value: &mut V) -> bool {
+    if crate::look::active(ui.ctx()) && crate::dialog_frame::in_form(ui) && !crate::dialog_frame::finger_sized(ui) {
+        // the new look: joined keys across the field's width, `button:{id}-{i}` each
+        let keys: Vec<String> = (0..options.len()).map(|i| i.to_string()).collect();
+        let items: Vec<(&str, &str)> = options.iter().zip(&keys).map(|((_, l), k)| (*l, k.as_str())).collect();
+        let chosen = options.iter().position(|(v, _)| *v == *value);
+        let per_row = options.len().div_ceil(if options.len() > 6 { 3 } else { 2 }).max(1);
+        return match crate::widgets::segmented(ui, id, &items, chosen, per_row).and_then(|i| options.get(i)) {
+            Some((v, _)) if *v != *value => {
+                *value = *v;
+                true
+            }
+            _ => false,
+        };
+    }
     if crate::dialog_frame::plain(ui) && crate::dialog_frame::in_form(ui) {
         // the Settings window: small buttons side by side, the chosen one filled, wrapping in the row
         let mut changed = false;
@@ -551,134 +639,124 @@ fn shortcuts_tab(app: &mut LccApp, ui: &mut egui::Ui, t: &Tokens) {
 // ------------------------------------------------------------------------------------- General
 
 fn general_tab(app: &mut LccApp, ui: &mut egui::Ui, t: &Tokens) {
-    // Modern (Android's default), Classic or Compact (Classic drawn denser); on each, this row switches back
-    row(ui, t, crate::i18n::tr("Layout"), |ui| {
-        let now = if app.ui.modern.enabled {
-            1
-        } else if app.compact() {
-            2
-        } else {
-            0
-        };
-        let mut layout = now;
-        if choices(ui, "settingsLayout", &[(0, "Classic – Advanced"), (1, "Modern – Simple"), (2, "Compact – Dense")], &mut layout) {
-            let _ = match layout {
-                1 => app.run("view.modernLayout", json!({"on": true})),
-                2 => app.run("view.compactLayout", json!({"on": true})),
-                _ => {
-                    let _ = app.run("view.modernLayout", json!({"on": false}));
-                    app.run("view.compactLayout", json!({"on": false}))
-                }
-            };
-        }
-    });
-    // the Edit panel's colour tools: Lightroom Classic's panels, or the colourist's Witchcraft
-    // layout (Window ▸ Grading Mode and Ctrl+Shift+G switch it too)
-    row(ui, t, crate::i18n::tr("Grading Mode"), |ui| {
-        let mut mode = app.ui.settings.grading_mode;
-        if choices(
-            ui,
-            "settingsGradingMode",
-            &[(crate::state::GradingMode::Eboda, "Eboda"), (crate::state::GradingMode::Witchcraft, "Witchcraft")],
-            &mut mode,
-        ) {
-            let _ = app.run("view.gradingMode", json!({"mode": mode.id()}));
-        }
-    });
-    row(ui, t, crate::i18n::tr("Language"), |ui| {
-        // a list, not a row of buttons: there are too many languages for one line
-        let current = language_label(ui.ctx(), app.ui.language);
-        let combo = egui::ComboBox::from_id_salt("settingsLanguage").selected_text(current).width(220.0).height(420.0).show_ui(ui, |ui| {
-            // English first, then by each language's own name (as Edit ▸ Language lists them)
-            for (i, language) in crate::i18n::Locale::for_picker().into_iter().enumerate() {
-                let r = ui.selectable_value(&mut app.ui.language, language, language_label(ui.ctx(), language));
-                register(ui.ctx(), format!("button:settingsLanguage-{i}"), r.rect);
+    let mut cards = super::settings_cards::Cards::begin(ui);
+    cards.card(ui, "", |ui| {
+        // the Edit panel's colour tools: Lightroom Classic's panels, or the colourist's Witchcraft
+        // layout (Window ▸ Grading Mode and Ctrl+Shift+G switch it too)
+        row(ui, t, crate::i18n::tr("Grading Mode"), |ui| {
+            let mut mode = app.ui.settings.grading_mode;
+            if choices(
+                ui,
+                "settingsGradingMode",
+                &[(crate::state::GradingMode::Eboda, "Eboda"), (crate::state::GradingMode::Witchcraft, "Witchcraft")],
+                &mut mode,
+            ) {
+                let _ = app.run("view.gradingMode", json!({"mode": mode.id()}));
             }
         });
-        register(ui.ctx(), "combo:settingsLanguage", combo.response.rect);
-        crate::i18n::set_language(app.ui.language);
+        row(ui, t, crate::i18n::tr("Language"), |ui| {
+            // a list, not a row of buttons: there are too many languages for one line
+            let current = language_label(ui.ctx(), app.ui.language);
+            let combo = egui::ComboBox::from_id_salt("settingsLanguage").selected_text(current).width(220.0).height(420.0).show_ui(ui, |ui| {
+                // English first, then by each language's own name (as Edit ▸ Language lists them)
+                for (i, language) in crate::i18n::Locale::for_picker().into_iter().enumerate() {
+                    let r = ui.selectable_value(&mut app.ui.language, language, language_label(ui.ctx(), language));
+                    register(ui.ctx(), format!("button:settingsLanguage-{i}"), r.rect);
+                }
+            });
+            register(ui.ctx(), "combo:settingsLanguage", combo.response.rect);
+            crate::i18n::set_language(app.ui.language);
+        });
     });
-    heading(ui, t, crate::i18n::tr("Catalog"));
-    let location = match &app.session.library {
-        Some(l) => l.dir.display().to_string(),
-        None => crate::i18n::tr("In memory (nothing is saved)").to_string(),
-    };
-    row(ui, t, crate::i18n::tr("Location"), |ui| {
-        path_label(ui, "settingsLocation", &location, egui::TextStyle::Body.resolve(ui.style()), t.text, 0.0);
-    });
-    row(ui, t, "", |ui| {
-        let can = app.services.pick_folder.is_some();
-        let r = ui.add_enabled(can, egui::Button::new(crate::i18n::tr("Open Catalog…")));
-        register(ui.ctx(), "button:settingsOpenLibrary", r.rect);
-        if r.clicked() {
-            let _ = app.run("app.openLibrary", json!({}));
+    cards.card(ui, "Catalog", |ui| {
+        let location = match &app.session.library {
+            Some(l) => l.dir.display().to_string(),
+            None => crate::i18n::tr("In memory (nothing is saved)").to_string(),
+        };
+        row(ui, t, crate::i18n::tr("Location"), |ui| {
+            path_label(ui, "settingsLocation", &location, egui::TextStyle::Body.resolve(ui.style()), t.text, 0.0);
+        });
+        row(ui, t, "", |ui| {
+            let can = app.services.pick_folder.is_some();
+            let r = ui.add_enabled(can, egui::Button::new(crate::i18n::tr("Open Catalog…")));
+            register(ui.ctx(), "button:settingsOpenLibrary", r.rect);
+            if r.clicked() {
+                let _ = app.run("app.openLibrary", json!({}));
+            }
+            let r = ui.add_enabled(can, egui::Button::new(crate::i18n::tr("New Catalog…")));
+            register(ui.ctx(), "button:settingsNewLibrary", r.rect);
+            if r.clicked() {
+                let _ = app.run("app.newLibrary", json!({}));
+            }
+            if !can {
+                hint(ui, t, crate::i18n::tr("not available here"));
+            }
+        });
+        // where libraries are folders to choose from (not in the browser, which keeps one)
+        if app.services.pick_folder.is_some() {
+            use crate::state::LaunchLibrary;
+            row(ui, t, crate::i18n::tr("At launch"), |ui| {
+                choices(
+                    ui,
+                    "settingsAtLaunch",
+                    &[(LaunchLibrary::Last, "Open the last catalog"), (LaunchLibrary::Ask, "Ask me")],
+                    &mut app.ui.settings.at_launch,
+                );
+            });
+            hint(
+                ui,
+                t,
+                crate::i18n::tr("Ask me lists your recent catalogs at launch. Holding Alt (Option on a Mac) as the window appears asks once."),
+            );
         }
-        let r = ui.add_enabled(can, egui::Button::new(crate::i18n::tr("New Catalog…")));
-        register(ui.ctx(), "button:settingsNewLibrary", r.rect);
-        if r.clicked() {
-            let _ = app.run("app.newLibrary", json!({}));
-        }
-        if !can {
-            hint(ui, t, crate::i18n::tr("not available here"));
-        }
-    });
-    // where libraries are folders to choose from (not in the browser, which keeps one)
-    if app.services.pick_folder.is_some() {
-        use crate::state::LaunchLibrary;
-        row(ui, t, crate::i18n::tr("At launch"), |ui| {
+        // File ▸ Import Lightroom or Capture One Catalog… (#2672): the window that asks where a catalog goes, or not
+        crate::dialog_frame::note(ui, RichText::new(crate::i18n::tr("When importing a Lightroom or Capture One catalog")).color(t.text_label));
+        row(ui, t, "", |ui| {
+            use crate::state::LightroomImport;
             choices(
                 ui,
-                "settingsAtLaunch",
-                &[(LaunchLibrary::Last, "Open the last catalog"), (LaunchLibrary::Ask, "Ask me")],
-                &mut app.ui.settings.at_launch,
+                "settingsLightroomImport",
+                &[(LightroomImport::Ask, "Ask where to import it"), (LightroomImport::AlwaysMerge, "Always merge into the open catalog")],
+                &mut app.ui.settings.lightroom_import,
             );
         });
-        hint(ui, t, crate::i18n::tr("Ask me lists your recent catalogs at launch. Holding Alt (Option on a Mac) as the window appears asks once."));
-    }
-    // File ▸ Import Lightroom or Capture One Catalog… (#2672): the window that asks where a catalog goes, or not
-    crate::dialog_frame::note(ui, RichText::new(crate::i18n::tr("When importing a Lightroom or Capture One catalog")).color(t.text_label));
-    row(ui, t, "", |ui| {
-        use crate::state::LightroomImport;
-        choices(
-            ui,
-            "settingsLightroomImport",
-            &[(LightroomImport::Ask, "Ask where to import it"), (LightroomImport::AlwaysMerge, "Always merge into the open catalog")],
-            &mut app.ui.settings.lightroom_import,
-        );
     });
-    heading(ui, t, crate::i18n::tr("Startup"));
-    row(ui, t, crate::i18n::tr("Open in"), |ui| {
-        choices(
-            ui,
-            "settingsStartup",
-            &[
-                (StartupView::Last, "Last view"),
-                (StartupView::Grid, "Photo Grid"),
-                (StartupView::SquareGrid, "Square Grid"),
-                (StartupView::Detail, "Detail View"),
-            ],
-            &mut app.ui.settings.startup_view,
-        );
-    });
-    // the updater is native only (the web build updates by reloading the page); saved through
-    // `update.prefs`, like the update dialog's own checkbox
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        let mut check_at_startup = app.session.updater.prefs().check_at_startup;
-        if check(ui, "settings.updateAtStartup", &mut check_at_startup, "Check for updates when the app starts")
-            && let Err(e) = app.session.execute("update.prefs", &json!({"checkAtStartup": check_at_startup}))
+    cards.card(ui, "Startup", |ui| {
+        row(ui, t, crate::i18n::tr("Open in"), |ui| {
+            choices(
+                ui,
+                "settingsStartup",
+                &[
+                    (StartupView::Last, "Last view"),
+                    (StartupView::Grid, "Photo Grid"),
+                    (StartupView::SquareGrid, "Square Grid"),
+                    (StartupView::Detail, "Detail View"),
+                ],
+                &mut app.ui.settings.startup_view,
+            );
+        });
+        // the updater is native only (the web build updates by reloading the page); saved through
+        // `update.prefs`, like the update dialog's own checkbox
+        #[cfg(not(target_arch = "wasm32"))]
         {
-            // not saved: the box shows the stored value again next frame
-            app.toast_error(ui.ctx(), format!("{}: {e}", crate::i18n::tr("Update settings not saved")));
+            let mut check_at_startup = app.session.updater.prefs().check_at_startup;
+            if check(ui, "settings.updateAtStartup", &mut check_at_startup, "Check for updates when the app starts")
+                && let Err(e) = app.session.execute("update.prefs", &json!({"checkAtStartup": check_at_startup}))
+            {
+                // not saved: the box shows the stored value again next frame
+                app.toast_error(ui.ctx(), format!("{}: {e}", crate::i18n::tr("Update settings not saved")));
+            }
         }
-    }
-    heading(ui, t, crate::i18n::tr("Culling"));
-    check(ui, "settings.autoAdvance", &mut app.ui.auto_advance, "Auto Advance: move to the next photo after rating or flagging");
-    check(ui, "settings.confirmDelete", &mut app.ui.settings.confirm_delete, "Confirm before moving photos to Recently Deleted");
-    check(ui, "settings.askBeforeMove", &mut app.ui.settings.ask_before_move, "Confirm before moving photos to another folder on disk");
-    heading(ui, t, crate::i18n::tr("Dialogs"));
-    check(ui, "settings.closeDialogsOutside", &mut app.ui.settings.close_dialogs_outside, "Close a dialog by clicking outside it");
-    heading(ui, t, crate::i18n::tr("External Editing"));
+    });
+    cards.card(ui, "Culling", |ui| {
+        check(ui, "settings.autoAdvance", &mut app.ui.auto_advance, "Auto Advance: move to the next photo after rating or flagging");
+        check(ui, "settings.confirmDelete", &mut app.ui.settings.confirm_delete, "Confirm before moving photos to Recently Deleted");
+        check(ui, "settings.askBeforeMove", &mut app.ui.settings.ask_before_move, "Confirm before moving photos to another folder on disk");
+    });
+    cards.card(ui, "Dialogs", |ui| {
+        check(ui, "settings.closeDialogsOutside", &mut app.ui.settings.close_dialogs_outside, "Close a dialog by clicking outside it");
+    });
+    cards.card(ui, "External Editing", |ui| {
     // Photo ▸ Edit In (#616): the window that asks which file to edit, or the remembered choice
     row(ui, t, crate::i18n::tr("Edit In"), |ui| {
         use crate::state::EditInMode;
@@ -723,6 +801,8 @@ fn general_tab(app: &mut LccApp, ui: &mut egui::Ui, t: &Tokens) {
             "To hand this editor the original file itself instead (the raw, without a copy: DxO PhotoLab, for example), right-click a photo → Edit In → Open Original in Other Editor (RAW, no copy).",
         ),
     );
+    });
+    cards.end(ui);
 }
 
 /// A language's name as the picker shows it: its own name (`Deutsch`), or, when no loaded font
@@ -818,19 +898,21 @@ fn cameras(app: &LccApp) -> Vec<String> {
 
 fn import_tab(app: &mut LccApp, ui: &mut egui::Ui, t: &Tokens) {
     let d = app.session.import_defaults.clone();
+    let mut cards = super::settings_cards::Cards::begin(ui);
     // (browsing folders needs a file system: the web keeps the import review)
     if !cfg!(target_arch = "wasm32") {
-        heading(ui, t, crate::i18n::tr("Import Window"));
-        check(ui, "settings.importAsTab", &mut app.ui.settings.import_as_tab, "Import as a tab");
-        hint(
-            ui,
-            t,
-            crate::i18n::tr(
-                "On: Import is a tab beside Library, where a card or folder is culled before its picks are imported. Off: Import… opens the import review.",
-            ),
-        );
+        cards.card(ui, "Import Window", |ui| {
+            check(ui, "settings.importAsTab", &mut app.ui.settings.import_as_tab, "Import as a tab");
+            hint(
+                ui,
+                t,
+                crate::i18n::tr(
+                    "On: Import is a tab beside Library, where a card or folder is culled before its picks are imported. Off: Import… opens the import review.",
+                ),
+            );
+        });
     }
-    heading(ui, t, crate::i18n::tr("Raw defaults"));
+    cards.card(ui, "Raw defaults", |ui| {
     hint(ui, t, crate::i18n::tr("Settings new raw photos start from. Changing them doesn't touch photos already in the catalog."));
     row(ui, t, crate::i18n::tr("Raw photos"), |ui| {
         if let Some(v) = preset_combo(app, ui, "settingsRawPreset", d.raw_preset.as_deref(), "{app} Default") {
@@ -938,9 +1020,10 @@ fn import_tab(app: &mut LccApp, ui: &mut egui::Ui, t: &Tokens) {
             }
         });
     }
+    });
     // the default camera profile (issue #723): what photos start from when no camera profile is
     // set on them, per camera or for every camera
-    heading(ui, t, crate::i18n::tr("Camera profile"));
+    cards.card(ui, "Camera profile", |ui| {
     hint(
         ui,
         t,
@@ -1002,76 +1085,80 @@ fn import_tab(app: &mut LccApp, ui: &mut egui::Ui, t: &Tokens) {
             }
         });
     }
-    heading(ui, t, crate::i18n::tr("Other images (JPEG, PNG, TIFF, HEIC…)"));
-    row(ui, t, crate::i18n::tr("Non-raw photos"), |ui| {
-        if let Some(v) = preset_combo(app, ui, "settingsOtherPreset", d.other_preset.as_deref(), "None") {
-            let _ = app.run("library.preferences", json!({"import": {"otherPreset": v}}));
-        }
     });
-    heading(ui, t, crate::i18n::tr("Metadata"));
-    hint(ui, t, crate::i18n::tr("Added to photos you import that don't already have it."));
-    for (key, label, hint_text, value) in
-        [("copyright", "Copyright", "© 2026 Your Name", d.copyright.clone()), ("creator", "Creator", "Your Name", d.creator.clone())]
-    {
-        row(ui, t, label, |ui| {
-            let id = egui::Id::new(("settingsMeta", key));
-            let mut text: String = ui.data(|m| m.get_temp(id)).unwrap_or(value.clone());
-            let r = ui.add(egui::TextEdit::singleline(&mut text).hint_text(crate::i18n::tr(hint_text)).desired_width(240.0));
-            register(ui.ctx(), format!("field:settings.{key}"), r.rect);
-            if r.lost_focus() && text.trim() != value {
-                let _ = app.run("library.preferences", json!({"import": {key: text.trim()}}));
-            }
-            if r.has_focus() {
-                ui.data_mut(|m| m.insert_temp(id, text));
-            } else {
-                ui.data_mut(|m| m.remove::<String>(id));
+    cards.card(ui, "Other images (JPEG, PNG, TIFF, HEIC…)", |ui| {
+        row(ui, t, crate::i18n::tr("Non-raw photos"), |ui| {
+            if let Some(v) = preset_combo(app, ui, "settingsOtherPreset", d.other_preset.as_deref(), "None") {
+                let _ = app.run("library.preferences", json!({"import": {"otherPreset": v}}));
             }
         });
-    }
-    row(ui, t, crate::i18n::tr("Metadata preset"), |ui| {
-        let cur = d.metadata_preset.clone();
-        let mut pick = None;
-        let r = crate::widgets::combo_box("settingsMetaPreset")
-            .width(240.0)
-            .selected_text(cur.clone().unwrap_or_else(|| crate::i18n::tr("None").into()))
-            .show_ui(ui, |ui| {
-                if ui.selectable_label(cur.is_none(), crate::i18n::tr("None")).clicked() {
-                    pick = Some(String::new());
+    });
+    cards.card(ui, "Metadata", |ui| {
+        hint(ui, t, crate::i18n::tr("Added to photos you import that don't already have it."));
+        for (key, label, hint_text, value) in
+            [("copyright", "Copyright", "© 2026 Your Name", d.copyright.clone()), ("creator", "Creator", "Your Name", d.creator.clone())]
+        {
+            row(ui, t, label, |ui| {
+                let id = egui::Id::new(("settingsMeta", key));
+                let mut text: String = ui.data(|m| m.get_temp(id)).unwrap_or(value.clone());
+                let r = ui.add(egui::TextEdit::singleline(&mut text).hint_text(crate::i18n::tr(hint_text)).desired_width(240.0));
+                register(ui.ctx(), format!("field:settings.{key}"), r.rect);
+                if r.lost_focus() && text.trim() != value {
+                    let _ = app.run("library.preferences", json!({"import": {key: text.trim()}}));
                 }
-                for m in &app.session.metadata_presets {
-                    if ui.selectable_label(cur.as_deref() == Some(m.name.as_str()), &m.name).clicked() {
-                        pick = Some(m.name.clone());
-                    }
-                }
-                ui.separator();
-                if ui.button(crate::i18n::tr("Import Presets…")).clicked() {
-                    let _ = app.run("file.importPresets", json!({}));
+                if r.has_focus() {
+                    ui.data_mut(|m| m.insert_temp(id, text));
+                } else {
+                    ui.data_mut(|m| m.remove::<String>(id));
                 }
             });
-        register(ui.ctx(), "combo:settingsMetaPreset", r.response.rect);
-        if let Some(n) = pick {
-            let _ = app.run("library.preferences", json!({"import": {"metadataPreset": n}}));
         }
+        row(ui, t, crate::i18n::tr("Metadata preset"), |ui| {
+            let cur = d.metadata_preset.clone();
+            let mut pick = None;
+            let r = crate::widgets::combo_box("settingsMetaPreset")
+                .width(240.0)
+                .selected_text(cur.clone().unwrap_or_else(|| crate::i18n::tr("None").into()))
+                .show_ui(ui, |ui| {
+                    if ui.selectable_label(cur.is_none(), crate::i18n::tr("None")).clicked() {
+                        pick = Some(String::new());
+                    }
+                    for m in &app.session.metadata_presets {
+                        if ui.selectable_label(cur.as_deref() == Some(m.name.as_str()), &m.name).clicked() {
+                            pick = Some(m.name.clone());
+                        }
+                    }
+                    ui.separator();
+                    if ui.button(crate::i18n::tr("Import Presets…")).clicked() {
+                        let _ = app.run("file.importPresets", json!({}));
+                    }
+                });
+            register(ui.ctx(), "combo:settingsMetaPreset", r.response.rect);
+            if let Some(n) = pick {
+                let _ = app.run("library.preferences", json!({"import": {"metadataPreset": n}}));
+            }
+        });
     });
-    heading(ui, t, crate::i18n::tr("XMP sidecars"));
-    let mut xmp = app.session.xmp;
-    if check(ui, "settings.autoWriteXmp", &mut xmp.auto_write, "Automatically write changes into XMP sidecars") {
-        let _ = app.run("library.xmpPreferences", json!({"autoWrite": xmp.auto_write}));
-    }
-    if check(ui, "settings.autoReadXmp", &mut xmp.auto_read, "Automatically read XMP sidecars other apps changed (photos unchanged here)") {
-        let _ = app.run("library.xmpPreferences", json!({"autoRead": xmp.auto_read}));
-    }
-    row(ui, t, crate::i18n::tr("Sidecar names"), |ui| {
-        use lcc_engine::sidecar::SidecarNaming as N;
-        let mut n = xmp.naming;
-        if choices(ui, "settingsXmpNaming", &[(N::Stem, "IMG_1.xmp"), (N::Full, "IMG_1.CR3.xmp")], &mut n) {
-            let naming = if n == N::Full { "full" } else { "stem" };
-            let _ = app.run("library.xmpPreferences", json!({"naming": naming}));
+    cards.card(ui, "XMP sidecars", |ui| {
+        let mut xmp = app.session.xmp;
+        if check(ui, "settings.autoWriteXmp", &mut xmp.auto_write, "Automatically write changes into XMP sidecars") {
+            let _ = app.run("library.xmpPreferences", json!({"autoWrite": xmp.auto_write}));
         }
+        if check(ui, "settings.autoReadXmp", &mut xmp.auto_read, "Automatically read XMP sidecars other apps changed (photos unchanged here)") {
+            let _ = app.run("library.xmpPreferences", json!({"autoRead": xmp.auto_read}));
+        }
+        row(ui, t, crate::i18n::tr("Sidecar names"), |ui| {
+            use lcc_engine::sidecar::SidecarNaming as N;
+            let mut n = xmp.naming;
+            if choices(ui, "settingsXmpNaming", &[(N::Stem, "IMG_1.xmp"), (N::Full, "IMG_1.CR3.xmp")], &mut n) {
+                let naming = if n == N::Full { "full" } else { "stem" };
+                let _ = app.run("library.xmpPreferences", json!({"naming": naming}));
+            }
+        });
     });
     if !cfg!(target_arch = "wasm32") {
         // issue #123: off by default, as listing folders costs something on a VPN or a slow link
-        heading(ui, t, crate::i18n::tr("Folder Polling"));
+        cards.card(ui, "Folder Polling", |ui| {
         hint(
             ui,
             t,
@@ -1101,138 +1188,149 @@ fn import_tab(app: &mut LccApp, ui: &mut egui::Ui, t: &Tokens) {
                 let _ = app.run("folder.watchPreferences", json!({"newFiles": p.as_str()}));
             }
         });
-        heading(ui, t, crate::i18n::tr("Drag and Drop"));
-        check(ui, "settings.importDropped", &mut app.ui.settings.import_dropped_directly, "Import dropped photos without review");
-        hint(ui, t, crate::i18n::tr("Off: photos and folders dropped on the window open the import review first."));
-        heading(ui, t, crate::i18n::tr("Cameras and Cards"));
-        let mut on_card = d.show_on_card;
-        if check(ui, "settings.importOnCard", &mut on_card, "Show the import review when a camera or card is connected") {
-            let _ = app.run("library.preferences", json!({"import": {"showOnCard": on_card}}));
-        }
-        let r = ui.scope(|ui| heading(ui, t, crate::i18n::tr("Auto Import"))).response;
-        register(ui.ctx(), "section:autoImport", r.rect);
-        if app.ui.settings_section.as_deref() == Some("autoImport") {
-            r.scroll_to_me(Some(egui::Align::TOP));
-            app.ui.settings_section = None;
-        }
-        hint(ui, t, crate::i18n::tr("Photos that arrive in this folder (tethering, a scanner, a sync app) are added as soon as they're complete."));
-        if d.auto_folder.is_some() {
-            let mut on = !d.auto_paused;
-            if check(ui, "settings.autoImportEnabled", &mut on, "Enable Auto Import") {
-                let _ = app.run("library.autoImport", json!({"enabled": on}));
-            }
-        }
-        row(ui, t, crate::i18n::tr("Watched folder"), |ui| {
-            match &d.auto_folder {
-                Some(folder) => path_label(
-                    ui,
-                    "settingsAutoFolder",
-                    folder,
-                    egui::TextStyle::Body.resolve(ui.style()),
-                    t.text,
-                    button_width(ui, crate::i18n::tr("Choose…")) + button_width(ui, crate::i18n::tr("Turn Off")),
-                ),
-                None => drop(ui.label(RichText::new(crate::i18n::tr("Off")).color(t.text))),
-            }
-            let can = app.services.pick_folder.is_some();
-            let r = ui.add_enabled(can, egui::Button::new(crate::i18n::tr("Choose…")));
-            register(ui.ctx(), "button:settingsAutoFolder", r.rect);
-            if r.clicked()
-                && let Some(f) = app.services.pick_folder.as_mut().and_then(|f| f())
-                && let Err(e) = app.run("library.autoImport", json!({"folder": f}))
-            {
-                app.toast(ui.ctx(), e);
-            }
-            if d.auto_folder.is_some() && ui.button(crate::i18n::tr("Turn Off")).clicked() {
-                let _ = app.run("library.autoImport", json!({"folder": null}));
+        });
+        cards.card(ui, "Drag and Drop", |ui| {
+            check(ui, "settings.importDropped", &mut app.ui.settings.import_dropped_directly, "Import dropped photos without review");
+            hint(ui, t, crate::i18n::tr("Off: photos and folders dropped on the window open the import review first."));
+        });
+        cards.card(ui, "Cameras and Cards", |ui| {
+            let mut on_card = d.show_on_card;
+            if check(ui, "settings.importOnCard", &mut on_card, "Show the import review when a camera or card is connected") {
+                let _ = app.run("library.preferences", json!({"import": {"showOnCard": on_card}}));
             }
         });
-        // the last listing of the watched folder failed: say why (it reads "path: reason")
-        if let (Some(folder), Some((failed, e))) = (&d.auto_folder, &app.ui.auto_import_error)
-            && folder == failed
-        {
-            let reason = e.strip_prefix(folder.as_str()).and_then(|r| r.strip_prefix(": ")).unwrap_or(e);
-            row(ui, t, "", |ui| {
-                ui.label(RichText::new(crate::i18n::tr_format!("Can't read this folder: {reason}", reason = reason)).size(11.0).color(t.caution));
-            });
-        }
-        if d.auto_folder.is_some() {
-            row(ui, t, "", |ui| {
-                let mut copy = d.auto_copy;
-                if ui.checkbox(&mut copy, crate::i18n::tr("Copy into the catalog (else use the files where they are)")).changed() {
-                    let _ = app.run("library.autoImport", json!({"copy": copy}));
+        cards.card(ui, "", |ui| {
+            let r = ui.scope(|ui| heading(ui, t, crate::i18n::tr("Auto Import"))).response;
+            register(ui.ctx(), "section:autoImport", r.rect);
+            if app.ui.settings_section.as_deref() == Some("autoImport") {
+                r.scroll_to_me(Some(egui::Align::TOP));
+                app.ui.settings_section = None;
+            }
+            hint(
+                ui,
+                t,
+                crate::i18n::tr("Photos that arrive in this folder (tethering, a scanner, a sync app) are added as soon as they're complete."),
+            );
+            if d.auto_folder.is_some() {
+                let mut on = !d.auto_paused;
+                if check(ui, "settings.autoImportEnabled", &mut on, "Enable Auto Import") {
+                    let _ = app.run("library.autoImport", json!({"enabled": on}));
+                }
+            }
+            row(ui, t, crate::i18n::tr("Watched folder"), |ui| {
+                match &d.auto_folder {
+                    Some(folder) => path_label(
+                        ui,
+                        "settingsAutoFolder",
+                        folder,
+                        egui::TextStyle::Body.resolve(ui.style()),
+                        t.text,
+                        button_width(ui, crate::i18n::tr("Choose…")) + button_width(ui, crate::i18n::tr("Turn Off")),
+                    ),
+                    None => drop(ui.label(RichText::new(crate::i18n::tr("Off")).color(t.text))),
+                }
+                let can = app.services.pick_folder.is_some();
+                let r = ui.add_enabled(can, egui::Button::new(crate::i18n::tr("Choose…")));
+                register(ui.ctx(), "button:settingsAutoFolder", r.rect);
+                if r.clicked()
+                    && let Some(f) = app.services.pick_folder.as_mut().and_then(|f| f())
+                    && let Err(e) = app.run("library.autoImport", json!({"folder": f}))
+                {
+                    app.toast(ui.ctx(), e);
+                }
+                if d.auto_folder.is_some() && ui.button(crate::i18n::tr("Turn Off")).clicked() {
+                    let _ = app.run("library.autoImport", json!({"folder": null}));
                 }
             });
-            row(ui, t, crate::i18n::tr("Collection"), |ui| {
-                let id = egui::Id::new("auto-album");
-                let mut name = ui.data(|m| m.get_temp::<String>(id)).unwrap_or_else(|| d.auto_album.clone().unwrap_or_default());
-                let r = ui.add(egui::TextEdit::singleline(&mut name).hint_text(crate::i18n::tr("None")).desired_width(180.0));
-                if r.lost_focus() {
-                    let _ = app.run("library.autoImport", json!({"album": name.trim()}));
-                }
-                ui.data_mut(|m| m.insert_temp(id, name));
-            });
-            let o = d.auto_options.clone();
-            row(ui, t, "", |ui| {
-                let mut sub = o.subfolders;
-                if ui.checkbox(&mut sub, crate::i18n::tr("Include subfolders")).changed() {
-                    let _ = app.run("library.autoImport", json!({"subfolders": sub}));
-                }
-            });
-            hint(ui, t, crate::i18n::tr("Added to every photo that arrives. The file naming applies to copies; separate keywords with commas."));
-            row(ui, t, crate::i18n::tr("File naming"), |ui| {
-                let id = egui::Id::new("auto-rename");
-                let mut text = ui.data(|m| m.get_temp::<String>(id)).unwrap_or_else(|| o.rename.clone());
-                let r = ui
-                    .add(egui::TextEdit::singleline(&mut text).hint_text(crate::i18n::tr("keep names, or e.g. {date}_{seq:3}")).desired_width(240.0));
-                register(ui.ctx(), "field:settings.autoImportRename", r.rect);
-                if r.lost_focus() {
-                    let _ = app.run("library.autoImport", json!({"rename": text.trim()}));
-                }
-                ui.data_mut(|m| m.insert_temp(id, text));
-            });
-            row(ui, t, crate::i18n::tr("Develop preset"), |ui| {
-                if let Some(v) = preset_combo(app, ui, "settingsAutoPreset", o.preset.as_deref(), "None") {
-                    let _ = app.run("library.autoImport", json!({"preset": v}));
-                }
-            });
-            row(ui, t, crate::i18n::tr("Metadata preset"), |ui| {
-                let cur = o.metadata_preset.clone();
-                let mut pick = None;
-                let r = crate::widgets::combo_box("settingsAutoMetaPreset")
-                    .width(240.0)
-                    .selected_text(cur.clone().unwrap_or_else(|| crate::i18n::tr("None").into()))
-                    .show_ui(ui, |ui| {
-                        if ui.selectable_label(cur.is_none(), crate::i18n::tr("None")).clicked() {
-                            pick = Some(String::new());
-                        }
-                        for m in &app.session.metadata_presets {
-                            if ui.selectable_label(cur.as_deref() == Some(m.name.as_str()), &m.name).clicked() {
-                                pick = Some(m.name.clone());
+            // the last listing of the watched folder failed: say why (it reads "path: reason")
+            if let (Some(folder), Some((failed, e))) = (&d.auto_folder, &app.ui.auto_import_error)
+                && folder == failed
+            {
+                let reason = e.strip_prefix(folder.as_str()).and_then(|r| r.strip_prefix(": ")).unwrap_or(e);
+                row(ui, t, "", |ui| {
+                    ui.label(RichText::new(crate::i18n::tr_format!("Can't read this folder: {reason}", reason = reason)).size(11.0).color(t.caution));
+                });
+            }
+            if d.auto_folder.is_some() {
+                row(ui, t, "", |ui| {
+                    let mut copy = d.auto_copy;
+                    if ui.checkbox(&mut copy, crate::i18n::tr("Copy into the catalog (else use the files where they are)")).changed() {
+                        let _ = app.run("library.autoImport", json!({"copy": copy}));
+                    }
+                });
+                row(ui, t, crate::i18n::tr("Collection"), |ui| {
+                    let id = egui::Id::new("auto-album");
+                    let mut name = ui.data(|m| m.get_temp::<String>(id)).unwrap_or_else(|| d.auto_album.clone().unwrap_or_default());
+                    let r = ui.add(egui::TextEdit::singleline(&mut name).hint_text(crate::i18n::tr("None")).desired_width(180.0));
+                    if r.lost_focus() {
+                        let _ = app.run("library.autoImport", json!({"album": name.trim()}));
+                    }
+                    ui.data_mut(|m| m.insert_temp(id, name));
+                });
+                let o = d.auto_options.clone();
+                row(ui, t, "", |ui| {
+                    let mut sub = o.subfolders;
+                    if ui.checkbox(&mut sub, crate::i18n::tr("Include subfolders")).changed() {
+                        let _ = app.run("library.autoImport", json!({"subfolders": sub}));
+                    }
+                });
+                hint(ui, t, crate::i18n::tr("Added to every photo that arrives. The file naming applies to copies; separate keywords with commas."));
+                row(ui, t, crate::i18n::tr("File naming"), |ui| {
+                    let id = egui::Id::new("auto-rename");
+                    let mut text = ui.data(|m| m.get_temp::<String>(id)).unwrap_or_else(|| o.rename.clone());
+                    let r = ui.add(
+                        egui::TextEdit::singleline(&mut text).hint_text(crate::i18n::tr("keep names, or e.g. {date}_{seq:3}")).desired_width(240.0),
+                    );
+                    register(ui.ctx(), "field:settings.autoImportRename", r.rect);
+                    if r.lost_focus() {
+                        let _ = app.run("library.autoImport", json!({"rename": text.trim()}));
+                    }
+                    ui.data_mut(|m| m.insert_temp(id, text));
+                });
+                row(ui, t, crate::i18n::tr("Develop preset"), |ui| {
+                    if let Some(v) = preset_combo(app, ui, "settingsAutoPreset", o.preset.as_deref(), "None") {
+                        let _ = app.run("library.autoImport", json!({"preset": v}));
+                    }
+                });
+                row(ui, t, crate::i18n::tr("Metadata preset"), |ui| {
+                    let cur = o.metadata_preset.clone();
+                    let mut pick = None;
+                    let r = crate::widgets::combo_box("settingsAutoMetaPreset")
+                        .width(240.0)
+                        .selected_text(cur.clone().unwrap_or_else(|| crate::i18n::tr("None").into()))
+                        .show_ui(ui, |ui| {
+                            if ui.selectable_label(cur.is_none(), crate::i18n::tr("None")).clicked() {
+                                pick = Some(String::new());
                             }
-                        }
-                    });
-                register(ui.ctx(), "combo:settingsAutoMetaPreset", r.response.rect);
-                if let Some(n) = pick {
-                    let _ = app.run("library.autoImport", json!({"metadataPreset": n}));
-                }
-            });
-            row(ui, t, crate::i18n::tr("Keywords"), |ui| {
-                let id = egui::Id::new("auto-keywords");
-                let mut text = ui.data(|m| m.get_temp::<String>(id)).unwrap_or_else(|| o.keywords.join(", "));
-                let r = ui.add(egui::TextEdit::singleline(&mut text).hint_text(crate::i18n::tr("None")).desired_width(240.0));
-                register(ui.ctx(), "field:settings.autoImportKeywords", r.rect);
-                if r.lost_focus() {
-                    let _ = app.run("library.autoImport", json!({"keywords": text.trim()}));
-                }
-                ui.data_mut(|m| m.insert_temp(id, text));
-            });
-        }
+                            for m in &app.session.metadata_presets {
+                                if ui.selectable_label(cur.as_deref() == Some(m.name.as_str()), &m.name).clicked() {
+                                    pick = Some(m.name.clone());
+                                }
+                            }
+                        });
+                    register(ui.ctx(), "combo:settingsAutoMetaPreset", r.response.rect);
+                    if let Some(n) = pick {
+                        let _ = app.run("library.autoImport", json!({"metadataPreset": n}));
+                    }
+                });
+                row(ui, t, crate::i18n::tr("Keywords"), |ui| {
+                    let id = egui::Id::new("auto-keywords");
+                    let mut text = ui.data(|m| m.get_temp::<String>(id)).unwrap_or_else(|| o.keywords.join(", "));
+                    let r = ui.add(egui::TextEdit::singleline(&mut text).hint_text(crate::i18n::tr("None")).desired_width(240.0));
+                    register(ui.ctx(), "field:settings.autoImportKeywords", r.rect);
+                    if r.lost_focus() {
+                        let _ = app.run("library.autoImport", json!({"keywords": text.trim()}));
+                    }
+                    ui.data_mut(|m| m.insert_temp(id, text));
+                });
+            }
+        });
     }
     if app.session.library.is_none() {
-        hint(ui, t, crate::i18n::tr("In-memory session: these settings last until {app} quits."));
+        cards.card(ui, "", |ui| hint(ui, t, crate::i18n::tr("In-memory session: these settings last until {app} quits.")));
     }
-    lens_profiles(app, ui, t);
+    cards.card(ui, "", |ui| lens_profiles(app, ui, t));
+    cards.end(ui);
 }
 
 // ------------------------------------------------------------------------------ Lens profiles
@@ -1575,7 +1673,8 @@ fn exports_section(app: &mut LccApp, ui: &mut egui::Ui, t: &Tokens) {
 
 fn performance_tab(app: &mut LccApp, ui: &mut egui::Ui, t: &Tokens) {
     use lcc_engine::gpu;
-    heading(ui, t, crate::i18n::tr("Rendering"));
+    let mut cards = super::settings_cards::Cards::begin(ui);
+    cards.card(ui, "Rendering", |ui| {
     #[cfg(target_os = "windows")]
     check(ui, "settings.composeWindow", &mut app.ui.settings.compose_window, "Prevent G-SYNC/FreeSync flicker (applies at next launch)");
     check(ui, "settings.gpu", &mut app.ui.settings.gpu, "Use the GPU for rendering");
@@ -1639,73 +1738,76 @@ fn performance_tab(app: &mut LccApp, ui: &mut egui::Ui, t: &Tokens) {
             "Photos and previews kept in memory, so the photos you go back to show at once. Automatic uses a quarter of this computer's memory, up to 16 GB. Choose more for big shoots, but leave some for other apps.",
         ),
     );
-    exports_section(app, ui, t);
-    heading(ui, t, crate::i18n::tr("Thumbnail cache"));
-    let cur = (app.session.cache_bytes() >> 20) as u32;
-    // (0: Automatic, a share of the cache drive's free space)
-    let chosen = app.session.cache_mb;
-    // a size of the user's own, in whole GB: a large library outgrows 8 GB (#3252)
-    let custom_id = egui::Id::new("settings-cache-custom");
-    let mut custom = (chosen != 0 && !CACHE_SIZES.contains(&chosen)) || ui.data(|d| d.get_temp::<bool>(custom_id)).unwrap_or(false);
-    row(ui, t, crate::i18n::tr("Size limit"), |ui| {
-        let gb = app.session.automatic_cache_bytes().div_ceil(1 << 30);
-        let auto = format!("{} ({gb} GB)", crate::i18n::tr("Automatic"));
-        let opts = [(0u32, auto.as_str()), (512, "512 MB"), (1024, "1 GB"), (2048, "2 GB"), (4096, "4 GB"), (8192, "8 GB")];
-        // none of them lit while a custom size is chosen
-        let mut v = if custom { u32::MAX } else { chosen };
-        if choices(ui, "settingsCache", &opts, &mut v) {
-            custom = false;
-            // a size typed earlier does not come back with Custom…
-            ui.data_mut(|d| d.remove::<u32>(pending_gb_id()));
-            let _ = app.run("library.preferences", json!({"cacheMb": v}));
-        }
     });
-    // a size of one's own, on its own line: the field keeps its unit beside it, also while it is typed in
-    row(ui, t, "", |ui| {
-        if crate::widgets::text_button(ui, "settingsCacheCustom", crate::i18n::tr("Custom…"), custom).clicked() {
-            custom = true;
-        }
-        if custom {
-            // the size being typed or dragged is held here, and saved once the edit is over: typing 16 must not set
-            // 1 GB on the way
-            let edit_id = pending_gb_id();
-            let mut gb = ui.data(|d| d.get_temp::<u32>(edit_id)).unwrap_or_else(|| cur.div_ceil(1024).clamp(1, MAX_CACHE_GB));
-            let r = crate::widgets::named(ui.add(egui::DragValue::new(&mut gb).range(1..=MAX_CACHE_GB)), crate::i18n::tr("Custom size limit, in GB"));
-            register(ui.ctx(), "drag:settingsCacheCustom", r.rect);
-            ui.label(RichText::new("GB").color(t.text));
-            if r.changed() {
-                ui.data_mut(|d| d.insert_temp(edit_id, gb));
+    cards.card(ui, "", |ui| exports_section(app, ui, t));
+    cards.card(ui, "Thumbnail cache", |ui| {
+        let cur = (app.session.cache_bytes() >> 20) as u32;
+        // (0: Automatic, a share of the cache drive's free space)
+        let chosen = app.session.cache_mb;
+        // a size of the user's own, in whole GB: a large library outgrows 8 GB (#3252)
+        let custom_id = egui::Id::new("settings-cache-custom");
+        let mut custom = (chosen != 0 && !CACHE_SIZES.contains(&chosen)) || ui.data(|d| d.get_temp::<bool>(custom_id)).unwrap_or(false);
+        row(ui, t, crate::i18n::tr("Size limit"), |ui| {
+            let gb = app.session.automatic_cache_bytes().div_ceil(1 << 30);
+            let auto = format!("{} ({gb} GB)", crate::i18n::tr("Automatic"));
+            let opts = [(0u32, auto.as_str()), (512, "512 MB"), (1024, "1 GB"), (2048, "2 GB"), (4096, "4 GB"), (8192, "8 GB")];
+            // none of them lit while a custom size is chosen
+            let mut v = if custom { u32::MAX } else { chosen };
+            if choices(ui, "settingsCache", &opts, &mut v) {
+                custom = false;
+                // a size typed earlier does not come back with Custom…
+                ui.data_mut(|d| d.remove::<u32>(pending_gb_id()));
+                let _ = app.run("library.preferences", json!({"cacheMb": v}));
             }
-            // the focus egui keeps for the field, also while another application is in front (`r.has_focus()` is then
-            // false): switching away mid-edit must not save half a number
-            let editing = ui.memory(|m| m.has_focus(r.id)) || r.dragged();
-            if !editing && ui.data(|d| d.get_temp::<u32>(edit_id)).is_some() {
-                ui.data_mut(|d| d.remove::<u32>(edit_id));
-                let _ = app.run("library.preferences", json!({"cacheMb": gb.saturating_mul(1024)}));
+        });
+        // a size of one's own, on its own line: the field keeps its unit beside it, also while it is typed in
+        row(ui, t, "", |ui| {
+            if crate::widgets::text_button(ui, "settingsCacheCustom", crate::i18n::tr("Custom…"), custom).clicked() {
+                custom = true;
             }
+            if custom {
+                // the size being typed or dragged is held here, and saved once the edit is over: typing 16 must not set
+                // 1 GB on the way
+                let edit_id = pending_gb_id();
+                let mut gb = ui.data(|d| d.get_temp::<u32>(edit_id)).unwrap_or_else(|| cur.div_ceil(1024).clamp(1, MAX_CACHE_GB));
+                let r =
+                    crate::widgets::named(ui.add(egui::DragValue::new(&mut gb).range(1..=MAX_CACHE_GB)), crate::i18n::tr("Custom size limit, in GB"));
+                register(ui.ctx(), "drag:settingsCacheCustom", r.rect);
+                ui.label(RichText::new("GB").color(t.text));
+                if r.changed() {
+                    ui.data_mut(|d| d.insert_temp(edit_id, gb));
+                }
+                // the focus egui keeps for the field, also while another application is in front (`r.has_focus()` is then
+                // false): switching away mid-edit must not save half a number
+                let editing = ui.memory(|m| m.has_focus(r.id)) || r.dragged();
+                if !editing && ui.data(|d| d.get_temp::<u32>(edit_id)).is_some() {
+                    ui.data_mut(|d| d.remove::<u32>(edit_id));
+                    let _ = app.run("library.preferences", json!({"cacheMb": gb.saturating_mul(1024)}));
+                }
+            }
+        });
+        ui.data_mut(|d| d.insert_temp(custom_id, custom));
+        // (never counted here: the first count walks the whole folder, on a thread of its own that holds a row of the
+        // activity stack, and a write in progress holds the size; this dialog draws it every frame)
+        let rendered = &app.session.media.rendered;
+        let activity = &app.session.activity;
+        let used = rendered
+            .disk()
+            .map(|_| rendered.disk_size_now_with(|| activity.start("cache", "Counting the preview cache", lcc_engine::activity::Cancel::No)));
+        if matches!(used, Some(None)) {
+            ui.ctx().request_repaint_after(std::time::Duration::from_millis(250));
         }
+        row(ui, t, crate::i18n::tr("In use"), |ui| {
+            ui.label(RichText::new(in_use_text(used)).color(t.text));
+            let r = ui.button(crate::i18n::tr("Clear Cache"));
+            register(ui.ctx(), "button:settingsClearCache", r.rect);
+            if r.clicked() {
+                let _ = app.run("library.clearPreviews", json!({}));
+            }
+        });
     });
-    ui.data_mut(|d| d.insert_temp(custom_id, custom));
-    // (never counted here: the first count walks the whole folder, on a thread of its own that holds a row of the
-    // activity stack, and a write in progress holds the size; this dialog draws it every frame)
-    let rendered = &app.session.media.rendered;
-    let activity = &app.session.activity;
-    let used = rendered
-        .disk()
-        .map(|_| rendered.disk_size_now_with(|| activity.start("cache", "Counting the preview cache", lcc_engine::activity::Cancel::No)));
-    if matches!(used, Some(None)) {
-        ui.ctx().request_repaint_after(std::time::Duration::from_millis(250));
-    }
-    row(ui, t, crate::i18n::tr("In use"), |ui| {
-        ui.label(RichText::new(in_use_text(used)).color(t.text));
-        let r = ui.button(crate::i18n::tr("Clear Cache"));
-        register(ui.ctx(), "button:settingsClearCache", r.rect);
-        if r.clicked() {
-            let _ = app.run("library.clearPreviews", json!({}));
-        }
-    });
-    background_prep(app, ui, t);
-    heading(ui, t, crate::i18n::tr("Local folders"));
+    cards.card(ui, "", |ui| background_prep(app, ui, t));
+    cards.card(ui, "Local folders", |ui| {
     row(ui, t, crate::i18n::tr("Forget unchanged photos"), |ui| {
         let opts = [(0u32, "Never"), (7, "After 7 days"), (30, "After 30 days"), (90, "After 90 days"), (365, "After a year")];
         let mut v = app.session.forget_local_days;
@@ -1720,8 +1822,10 @@ fn performance_tab(app: &mut LccApp, ui: &mut egui::Ui, t: &Tokens) {
             "Photos seen in Local but never added or changed leave the catalog when their folder hasn't been browsed for this long (checked when the catalog opens). Files stay on disk; browsing the folder shows them again.",
         ),
     );
+    });
     #[cfg(not(target_arch = "wasm32"))]
-    smart_previews(app, ui, t);
+    cards.card(ui, "", |ui| smart_previews(app, ui, t));
+    cards.end(ui);
 }
 
 /// Settings ▸ Performance ▸ Prepare photos in the background: per mode, what is made ready before
@@ -1924,7 +2028,8 @@ fn smart_previews(app: &mut LccApp, ui: &mut egui::Ui, t: &Tokens) {
 /// The monitor profile (`app.displayProfile`): previews are shown through the display's ICC
 /// profile, so wide-gamut and calibrated displays show colours as they are.
 fn display_tab(app: &mut LccApp, ui: &mut egui::Ui, t: &Tokens) {
-    heading(ui, t, crate::i18n::tr("Monitor profile"));
+    let mut cards = super::settings_cards::Cards::begin(ui);
+    cards.card(ui, "Monitor profile", |ui| {
     let current = app.renderer.display().cloned();
     let screen = current.as_ref().is_some_and(|d| d.path == crate::SCREEN_PROFILE);
     row(ui, t, crate::i18n::tr("Profile"), |ui| {
@@ -1990,6 +2095,8 @@ fn display_tab(app: &mut LccApp, ui: &mut egui::Ui, t: &Tokens) {
     );
     #[cfg(target_os = "linux")]
     hint(ui, t, crate::i18n::tr("Profiles assigned in your desktop's colour settings are usually in ~/.local/share/icc."));
+    });
+    cards.end(ui);
 }
 
 /// LR-PREF-SHARED: presets, profiles and the user's habits are the app's, shared by every library;
@@ -2022,51 +2129,83 @@ fn shared_store(app: &mut LccApp, ui: &mut egui::Ui, t: &Tokens) {
 }
 
 fn interface_tab(app: &mut LccApp, ui: &mut egui::Ui, t: &Tokens) {
-    let system = app.system_theme(ui.ctx());
-    appearance(ui, t, &mut app.ui.settings, system);
-    heading(ui, t, crate::i18n::tr("Filmstrip"));
-    check(ui, "settings.filmNames", &mut app.ui.settings.film_names, "Show file names");
-    check(ui, "settings.filmBadges", &mut app.ui.settings.film_badges, "Show ratings, flags and edit badges");
-    heading(ui, t, crate::i18n::tr("Grid"));
-    row(ui, t, crate::i18n::tr("Ratings & flags"), |ui| {
-        choices(
+    let mut cards = super::settings_cards::Cards::begin(ui);
+    cards.card(ui, "", |ui| {
+        // Modern (Android's default), Classic or Compact (Classic drawn denser); on each, this row switches back
+        row(ui, t, crate::i18n::tr("Layout"), |ui| {
+            let now = if app.ui.modern.enabled {
+                1
+            } else if app.compact() {
+                2
+            } else {
+                0
+            };
+            let mut layout = now;
+            if choices(ui, "settingsLayout", &[(0, "Classic – Advanced"), (1, "Modern – Simple"), (2, "Compact – Dense")], &mut layout) {
+                let _ = match layout {
+                    1 => app.run("view.modernLayout", json!({"on": true})),
+                    2 => app.run("view.compactLayout", json!({"on": true})),
+                    _ => {
+                        let _ = app.run("view.modernLayout", json!({"on": false}));
+                        app.run("view.compactLayout", json!({"on": false}))
+                    }
+                };
+            }
+        });
+    });
+    cards.card(ui, "", |ui| {
+        let system = app.system_theme(ui.ctx());
+        appearance(ui, t, &mut app.ui.settings, system);
+    });
+    cards.card(ui, "Filmstrip", |ui| {
+        check(ui, "settings.filmNames", &mut app.ui.settings.film_names, "Show file names");
+        check(ui, "settings.filmBadges", &mut app.ui.settings.film_badges, "Show ratings, flags and edit badges");
+    });
+    cards.card(ui, "Grid", |ui| {
+        row(ui, t, crate::i18n::tr("Ratings & flags"), |ui| {
+            choices(
+                ui,
+                "settingsGridBadges",
+                &[(GridBadges::Auto, "When rated or hovered"), (GridBadges::Always, "Always"), (GridBadges::Never, "Never")],
+                &mut app.ui.settings.grid_badges,
+            );
+        });
+        check(ui, "settings.doubleClickDevelop", &mut app.ui.settings.double_click_develop, "Double-click opens the photo in Develop");
+        check(ui, "settings.showFilenames", &mut app.ui.show_filenames, "Square Grid: show file names and formats");
+        row(ui, t, crate::i18n::tr("Wheel scroll speed"), |ui| {
+            choices(ui, "settingsWheelSpeed", &[(1.0, "Normal"), (2.0, "Fast"), (3.0, "Fastest")], &mut app.ui.settings.wheel_scroll_speed);
+        });
+        check(ui, "settings.reduceMotion", &mut app.ui.settings.reduce_motion, "Reduce motion");
+        hint(ui, t, crate::i18n::tr("Turns off zoom and spinner animations. Fades stay."));
+        check(ui, "settings.wheelResizesBrush", &mut app.ui.settings.wheel_resizes_brush, "Wheel resizes brush instead of zooming");
+    });
+    cards.card(ui, "Keywords", |ui| {
+        row(ui, t, crate::i18n::tr("Keywords of the selection"), |ui| {
+            use crate::state::KeywordChips as K;
+            choices(ui, "settingsKeywordChips", &[(K::Paths, "Whole names"), (K::Grouped, "Grouped by parent")], &mut app.ui.settings.keyword_chips);
+        });
+        hint(
             ui,
-            "settingsGridBadges",
-            &[(GridBadges::Auto, "When rated or hovered"), (GridBadges::Always, "Always"), (GridBadges::Never, "Never")],
-            &mut app.ui.settings.grid_badges,
+            t,
+            crate::i18n::tr("Grouped: keywords inside the same keyword share a line naming it, and long lists and the suggestions are shortened."),
         );
     });
-    check(ui, "settings.doubleClickDevelop", &mut app.ui.settings.double_click_develop, "Double-click opens the photo in Develop");
-    check(ui, "settings.showFilenames", &mut app.ui.show_filenames, "Square Grid: show file names and formats");
-    row(ui, t, crate::i18n::tr("Wheel scroll speed"), |ui| {
-        choices(ui, "settingsWheelSpeed", &[(1.0, "Normal"), (2.0, "Fast"), (3.0, "Fastest")], &mut app.ui.settings.wheel_scroll_speed);
+    cards.card(ui, "Presets", |ui| {
+        check(ui, "settings.userPresetsFirst", &mut app.ui.settings.user_presets_first, "List User Presets first in the Presets panel");
+        shared_store(app, ui, t);
     });
-    check(ui, "settings.reduceMotion", &mut app.ui.settings.reduce_motion, "Reduce motion");
-    hint(ui, t, crate::i18n::tr("Turns off zoom and spinner animations. Fades stay."));
-    check(ui, "settings.wheelResizesBrush", &mut app.ui.settings.wheel_resizes_brush, "Wheel resizes brush instead of zooming");
-    heading(ui, t, crate::i18n::tr("Keywords"));
-    row(ui, t, crate::i18n::tr("Keywords of the selection"), |ui| {
-        use crate::state::KeywordChips as K;
-        choices(ui, "settingsKeywordChips", &[(K::Paths, "Whole names"), (K::Grouped, "Grouped by parent")], &mut app.ui.settings.keyword_chips);
+    cards.card(ui, "Detail View", |ui| {
+        check(ui, "settings.navigator", &mut app.ui.navigator, "Show the Navigator while zoomed in");
+        check(ui, "settings.hideFilterInDevelop", &mut app.ui.settings.hide_filter_in_develop, "Hide filter text in Develop mode");
+        row(ui, t, crate::i18n::tr("Info overlay"), |ui| {
+            use crate::state::InfoOverlay as I;
+            choices(ui, "settingsInfo", &[(I::Off, "Off"), (I::Basic, "Info 1"), (I::Exposure, "Info 2")], &mut app.ui.info_overlay);
+        });
+        hint(ui, t, crate::i18n::tr("View → View Options chooses the lines Info 1 and Info 2 show."));
+        // the overlay that reports every change (and the control surfaces' readout)
+        super::surface_osd::settings_section(app, ui, t);
     });
-    hint(
-        ui,
-        t,
-        crate::i18n::tr("Grouped: keywords inside the same keyword share a line naming it, and long lists and the suggestions are shortened."),
-    );
-    heading(ui, t, crate::i18n::tr("Presets"));
-    check(ui, "settings.userPresetsFirst", &mut app.ui.settings.user_presets_first, "List User Presets first in the Presets panel");
-    shared_store(app, ui, t);
-    heading(ui, t, crate::i18n::tr("Detail View"));
-    check(ui, "settings.navigator", &mut app.ui.navigator, "Show the Navigator while zoomed in");
-    check(ui, "settings.hideFilterInDevelop", &mut app.ui.settings.hide_filter_in_develop, "Hide filter text in Develop mode");
-    row(ui, t, crate::i18n::tr("Info overlay"), |ui| {
-        use crate::state::InfoOverlay as I;
-        choices(ui, "settingsInfo", &[(I::Off, "Off"), (I::Basic, "Info 1"), (I::Exposure, "Info 2")], &mut app.ui.info_overlay);
-    });
-    hint(ui, t, crate::i18n::tr("View → View Options chooses the lines Info 1 and Info 2 show."));
-    // the overlay that reports every change (and the control surfaces' readout)
-    super::surface_osd::settings_section(app, ui, t);
+    cards.end(ui);
 }
 
 /// View ▸ View Options (⌘J), Lightroom Classic's Loupe View tab: whether the info overlay shows and
@@ -2140,6 +2279,10 @@ fn duration_slider(app: &mut LccApp, ui: &mut egui::Ui, id: &str, key: &str, val
 const SLIDESHOW_COLUMN_W: f32 = 480.0;
 
 fn slideshow_tab(app: &mut LccApp, ui: &mut egui::Ui, t: &Tokens) {
+    if crate::look::active(ui.ctx()) {
+        slideshow_cards(app, ui, t);
+        return;
+    }
     // the settings scroll on the left, the composed slide stays in view on the right
     let top_down = egui::Layout::top_down(egui::Align::Min);
     // as tall as the window allows (the dialog's title, tabs and Close button take ~260 pt)
@@ -2197,6 +2340,42 @@ fn slideshow_tab(app: &mut LccApp, ui: &mut egui::Ui, t: &Tokens) {
             ui.set_width(super::slide_layout::PREVIEW_W);
             super::slide_layout::preview(app, ui, t, f32::INFINITY);
             crate::dialog_frame::group_end(ui);
+        });
+    });
+}
+
+/// The slideshow page in the new look: its sections as cards in a column, the composed slide in a card
+/// beside them (above them in a narrow window).
+fn slideshow_cards(app: &mut LccApp, ui: &mut egui::Ui, t: &Tokens) {
+    use super::settings_cards::{Cards, single};
+    let room = ui.available_width();
+    let side_by_side = room >= SLIDESHOW_COLUMN_W + 12.0 + super::slide_layout::PREVIEW_W;
+    let column_w = if side_by_side { SLIDESHOW_COLUMN_W } else { room };
+    let sections = |app: &mut LccApp, ui: &mut egui::Ui| {
+        let mut cards = Cards::begin(ui);
+        cards.card(ui, "", |ui| super::slide_templates::section(app, ui, t));
+        cards.card(ui, "", |ui| playback_section(app, ui, t));
+        cards.card(ui, "", |ui| super::slide_layout::sections(app, ui, t));
+        cards.card(ui, "", |ui| super::slide_overlays::sections(app, ui, t));
+        cards.card(ui, "", |ui| super::slide_titles::sections(app, ui, t));
+        cards.card(ui, "", |ui| export_section(app, ui, t));
+        cards.end(ui);
+    };
+    if !side_by_side {
+        single(ui, |ui| super::slide_layout::preview(app, ui, t, f32::INFINITY));
+        ui.add_space(8.0);
+        sections(app, ui);
+        return;
+    }
+    ui.horizontal_top(|ui| {
+        ui.vertical(|ui| {
+            ui.set_width(column_w);
+            sections(app, ui);
+        });
+        ui.add_space(12.0);
+        ui.vertical(|ui| {
+            ui.set_width(super::slide_layout::PREVIEW_W);
+            single(ui, |ui| super::slide_layout::preview(app, ui, t, f32::INFINITY));
         });
     });
 }
