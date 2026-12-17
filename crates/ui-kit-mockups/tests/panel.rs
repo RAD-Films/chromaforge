@@ -520,3 +520,59 @@ fn a_strip_keeps_its_height_and_gives_the_photo_most_of_it() {
     }
     assert!(!film::Size::of(s, film::HEIGHTS[0]).named && film::Size::of(s, film::DEFAULT).named);
 }
+
+fn words_on(file: &str) -> Log {
+    let screen = full::ALL.iter().find(|s| s.file == file).unwrap();
+    screen.picture(screen.size(), 1.0).1
+}
+
+/// Where the words `text` stand, and the room of the part they are in. One for each time they are drawn.
+fn places(log: &Log, text: &str) -> Vec<(Rect, Rect)> {
+    log.inks.iter().filter(|i| i.text == text).map(|i| (i.rect, i.inside)).collect()
+}
+
+#[test]
+fn groups_in_the_presets_manager_stay_on_one_level() {
+    let log = words_on("15-presets-manager");
+    let first = places(&log, "Portrait Clients")[0].0.left();
+    for group in ["Film Scans", "Color", "Film", "Landscape", "Portrait", "Style", "Urban"] {
+        assert!((places(&log, group)[0].0.left() - first).abs() < 1.0, "{group}");
+    }
+    // the group being dragged is still in its old place, and under the pointer
+    assert_eq!(places(&log, "B&W").len(), 2);
+}
+
+#[test]
+fn export_offers_the_update_because_the_loaded_preset_changed() {
+    let log = words_on("16-export-popup");
+    for word in ["Changed", "Update Preset", "Export 412 × 2"] {
+        assert_eq!(places(&log, word).len(), 1, "{word}");
+    }
+    // in the list, and over its settings
+    assert_eq!(places(&log, "Client full size").len(), 2);
+}
+
+#[test]
+fn the_keys_of_a_window_are_one_size_in_one_line() {
+    for (file, keys) in [
+        ("16-export-popup", &["Cancel", "Export 412 × 2"][..]),
+        ("17-rename-photos", &["Cancel", "Rename 842"]),
+        ("20-create-preset", &["Cancel", "Create"]),
+        ("20-copy-settings", &["Cancel", "Copy"]),
+        ("20-delete-photos", &["Delete from Disk", "Cancel", "Remove from Catalog"]),
+    ] {
+        let log = words_on(file);
+        let rooms: Vec<Rect> = keys.iter().map(|k| places(&log, k).last().unwrap().1).collect();
+        for r in &rooms {
+            assert!((r.width() - rooms[0].width()).abs() <= 1.0, "{file}: {rooms:?}");
+            assert_eq!((r.top(), r.bottom()), (rooms[0].top(), rooms[0].bottom()), "{file}");
+        }
+    }
+}
+
+#[test]
+fn a_chosen_profile_is_marked_wherever_it_is_listed() {
+    let log = words_on("19-profile-list");
+    // under Favorites and in its group
+    assert_eq!(places(&log, "Craft Colour").len(), 2);
+}

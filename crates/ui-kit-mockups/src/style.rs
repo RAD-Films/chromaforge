@@ -468,6 +468,8 @@ pub struct Style {
     pub histogram: [Color32; 7],
     pub zone: Color32,
 
+    /// Over the app while a window waits for an answer.
+    pub behind: Color32,
     /// Floating surfaces.
     pub window: Face,
     pub shadow: Color32,
@@ -655,6 +657,7 @@ pub const A: Style = Style {
     rejected: grey(0x0c),
     picked_ink: grey(0x14),
     reject_shade: Color32::from_black_alpha(110),
+    behind: Color32::from_black_alpha(110),
     active: Color32::WHITE,
     badge: grey(0x18),
     alarm: Color32::from_rgb(0xd2, 0x4c, 0x4c),
@@ -890,6 +893,22 @@ pub const SIDE: Style = Style { grid: Grid { label_w: 56.0, control_w: 176.0, ..
 
 /// The approved style for the right column's forms, whose names are longer: photo information and import settings.
 pub const FORM: Style = Style { grid: Grid { label_w: 114.0, control_w: 300.0, ..APPROVED.grid }, ..APPROVED };
+
+/// A column of a Settings page: long names, and controls that hold a path.
+pub const PREFS: Style = Style { grid: Grid { label_w: 132.0, control_w: 376.0, ..APPROVED.grid }, ..APPROVED };
+
+/// The Export form. What a closed section holds stands where the controls of an open one do.
+pub const EXPORT: Style = Style { grid: Grid { label_w: 136.0, control_w: 344.0, ..APPROVED.grid }, ..APPROVED };
+
+/// The presets of a group in the Presets Manager: wide enough for four keys of one width under them.
+pub const MANAGER: Style = Style { grid: Grid { label_w: 148.0, control_w: 376.0, ..APPROVED.grid }, ..APPROVED };
+
+/// The preset list in Export, in the size for lists.
+pub const EXPORT_LIST: Style = Style {
+    grid: Grid { label_w: 56.0, control_w: 176.0, list_row: 22.0, ..APPROVED.grid },
+    text: Type { body: APPROVED.text.list, ..APPROVED.text },
+    ..APPROVED
+};
 
 /// The keys that name the modules, in the size of a window's title.
 pub const MODULES: Style = Style { text: Type { body: APPROVED.text.window, ..APPROVED.text }, ..APPROVED };
