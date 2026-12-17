@@ -265,3 +265,37 @@ fn old_modules_and_ids_still_resolve() {
     assert_ne!(h.app.ui.module, crate::module::ModuleId::Export);
     assert!(crate::module::ModuleId::parse("export").is_some(), "the name still parses");
 }
+
+/// Real files: three demo photos, two presets ticked, one press. Files land in a folder under
+/// `EXPORT_POPUP_OUT` when it is set (else a temp folder) and are looked at there.
+#[test]
+fn two_ticked_presets_write_real_files() {
+    let mut h = demo();
+    let out = std::env::var_os("EXPORT_POPUP_OUT").map(std::path::PathBuf::from).unwrap_or_else(|| std::env::temp_dir().join("cf-export-popup-real"));
+    let _ = std::fs::remove_dir_all(&out);
+    let dir = out.to_string_lossy().to_string();
+    // (the test app has no writer of its own: this one puts the files on disk)
+    h.app.services.write_shared = Some(Arc::new(|path: &str, bytes: &[u8]| {
+        if let Some(parent) = std::path::Path::new(path).parent() {
+            std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        }
+        std::fs::write(path, bytes).map_err(|e| e.to_string())
+    }));
+    select(&mut h, 3);
+    save_preset(&mut h, "Full", json!({"format": "jpeg", "quality": 80, "longEdge": 600, "subfolder": "Full"}));
+    save_preset(&mut h, "Web", json!({"format": "png", "longEdge": 300, "subfolder": "Web"}));
+    h.request("engine.execute", json!({"command": "dialog.export", "params": {}}), T);
+    h.step();
+    if let Some(Dialog::Export { opts, dir: d, .. }) = &mut h.app.ui.dialog {
+        opts.destination_mode = lcc_engine::export::DestinationMode::SpecificFolder;
+        *d = dir.clone();
+    }
+    h.app.ui.settings.export_popup.ticked = vec!["Full".into(), "Web".into()];
+    let r = h.request("ui.dialog.confirm", json!({}), T);
+    assert_eq!(r["ok"], true, "{r}");
+    finish(&mut h);
+    let count = |sub: &str, ext: &str| {
+        std::fs::read_dir(out.join(sub)).map(|d| d.flatten().filter(|e| e.path().extension().is_some_and(|x| x == ext)).count()).unwrap_or(0)
+    };
+    assert_eq!((count("Full", "jpg"), count("Web", "png")), (3, 3), "three of each, in each preset's folder");
+}
