@@ -597,6 +597,12 @@ pub struct Session {
     pub last_merge: std::collections::BTreeMap<String, serde_json::Value>,
     /// The user's export presets (built-ins: [`export::builtin_presets`]), persisted in prefs.json.
     pub export_presets: Vec<export::ExportPreset>,
+    /// The user's export preset groups, in the order shown (empty ones included). A preset whose
+    /// group is not listed here still shows, after these. Persisted in prefs.json.
+    pub export_groups: Vec<String>,
+    /// What each naming box (`rename`, `export`) held when it was last used: the template, the
+    /// start number and the typed texts. Persisted in prefs.json.
+    pub naming_memory: std::collections::BTreeMap<String, cmd::manage::NamingMemory>,
     /// The Print module's current layout, image settings, page, guides and job (`print.*`). Lives
     /// with the session, so the app, CLI, control channel and MCP all see the same print.
     pub print: print::template::PrintSettings,
@@ -929,6 +935,8 @@ impl Session {
             previous_export: Vec::new(),
             last_merge: Default::default(),
             export_presets: Vec::new(),
+            export_groups: Vec::new(),
+            naming_memory: Default::default(),
             print: Default::default(),
             print_templates: Vec::new(),
             print_template_folders: Vec::new(),
@@ -2804,6 +2812,8 @@ mod tests_edit_roundtrip;
 mod tests_enhance;
 #[cfg(test)]
 mod tests_export;
+#[cfg(test)]
+mod tests_export_groups;
 #[cfg(test)]
 #[cfg(not(target_arch = "wasm32"))]
 mod tests_export_video;

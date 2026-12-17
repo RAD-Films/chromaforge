@@ -1202,6 +1202,118 @@ pub fn plan_rename_photos(photos: &[std::sync::Arc<Photo>], template: &str, star
     plan_rename_core(photos, template, start, &|p| exists(&p.to_string_lossy()), &|a, b| RealFs.same_file(a, b))
 }
 
+/// What the Rename window shows about a batch: the first new names and the last one, how many
+/// names were already taken (and so got `-1` added), and the first start number that leaves none.
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+pub struct RenameSummary {
+    pub total: usize,
+    pub first: Vec<RenamePlan>,
+    pub last: Option<RenamePlan>,
+    /// For each of `first`: its name was taken, so it got `-1` (or more) added.
+    pub first_bumped: Vec<bool>,
+    /// Whether `last` got `-1` (or more) added.
+    pub last_bumped: bool,
+    /// Photos whose wanted name is taken by another file (or by an earlier photo of the batch).
+    pub in_use: usize,
+    /// The first start number, after `start`, whose names are all free (`None` when none are taken).
+    pub first_free: Option<usize>,
+}
+
+/// How many photos of a batch get a name other than the one the template gives them.
+fn names_in_use(photos: &[std::sync::Arc<Photo>], plans: &[RenamePlan], template: &str, start: usize) -> (usize, Option<usize>, Vec<bool>) {
+    let mut count = 0;
+    let mut last = None;
+    let mut flags = Vec::with_capacity(plans.len());
+    for (i, (p, plan)) in photos.iter().zip(plans).enumerate() {
+        let taken = plan.to != expand(template, p, start.saturating_add(i));
+        flags.push(taken);
+        if taken {
+            count += 1;
+            last = Some(i);
+        }
+    }
+    (count, last, flags)
+}
+
+/// [`plan_rename_photos`] summed up for the window: the first `rows` plans, the last, how many names
+/// are in use and the first start number that leaves none in use. Plans the whole batch, so run it
+/// off the UI thread.
+pub fn summarize_rename(photos: &[std::sync::Arc<Photo>], template: &str, start: usize, rows: usize, exists: &dyn Fn(&str) -> bool) -> RenameSummary {
+    let plans = plan_rename_photos(photos, template, start, exists);
+    let (in_use, mut last_bumped, flags) = names_in_use(photos, &plans, template, start);
+    let mut first_free = None;
+    if in_use > 0 {
+        let mut s = start;
+        for _ in 0..64 {
+            let Some(i) = last_bumped else { break };
+            s = s.saturating_add(i + 1);
+            let again = plan_rename_photos(photos, template, s, exists);
+            let (n, l, _) = names_in_use(photos, &again, template, s);
+            if n == 0 {
+                first_free = Some(s);
+                break;
+            }
+            last_bumped = l;
+        }
+    }
+    RenameSummary {
+        total: plans.len(),
+        first: plans.iter().take(rows).cloned().collect(),
+        last: plans.last().cloned(),
+        first_bumped: flags.iter().take(rows).copied().collect(),
+        last_bumped: flags.last().copied().unwrap_or(false),
+        in_use,
+        first_free,
+    }
+}
+
+/// One block of a file-name template: typed text, or a `{tag}` (the text between the braces).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Block {
+    Text(String),
+    Tag(String),
+}
+
+/// Splits a template into blocks. A `{` that closes nowhere stays text, so every template, old or
+/// hand-written, shows as blocks and [`join_blocks`] gives back exactly the template.
+pub fn split_blocks(template: &str) -> Vec<Block> {
+    let mut out = Vec::new();
+    let mut rest = template;
+    while !rest.is_empty() {
+        match rest.find('{') {
+            Some(i) => match rest.get(i..).and_then(|r| r.find('}')) {
+                Some(j) => {
+                    if i > 0 {
+                        out.push(Block::Text(rest.get(..i).unwrap_or_default().to_string()));
+                    }
+                    out.push(Block::Tag(rest.get(i + 1..i + j).unwrap_or_default().to_string()));
+                    rest = rest.get(i + j + 1..).unwrap_or_default();
+                }
+                None => {
+                    out.push(Block::Text(rest.to_string()));
+                    break;
+                }
+            },
+            None => {
+                out.push(Block::Text(rest.to_string()));
+                break;
+            }
+        }
+    }
+    out
+}
+
+/// The template of `blocks`; the inverse of [`split_blocks`].
+pub fn join_blocks(blocks: &[Block]) -> String {
+    blocks
+        .iter()
+        .map(|b| match b {
+            Block::Text(t) => t.clone(),
+            Block::Tag(t) => format!("{{{t}}}"),
+        })
+        .collect()
+}
+
 /// Plan renaming `photos`: `exists` says whether something answers to a path, `same_file` whether
 /// two spellings name one file (see [`MoveFs`]).
 fn plan_rename_core(

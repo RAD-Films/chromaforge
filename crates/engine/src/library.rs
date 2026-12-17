@@ -366,6 +366,10 @@ struct PrefsFile {
     last_merge: std::collections::BTreeMap<String, serde_json::Value>,
     /// The user's export presets.
     export_presets: Vec<crate::export::ExportPreset>,
+    /// The user's export preset groups, in order.
+    export_groups: Vec<String>,
+    /// What each naming box held when last used.
+    naming_memory: std::collections::BTreeMap<String, crate::cmd::manage::NamingMemory>,
     /// Print templates.
     print_templates: Vec<crate::print::template::PrintTemplate>,
     /// Print Template Browser folders, empty ones included.
@@ -720,6 +724,8 @@ impl Session {
         self.last_export = prefs.last_export;
         self.last_merge = prefs.last_merge;
         self.export_presets = prefs.export_presets;
+        self.export_groups = prefs.export_groups;
+        self.naming_memory = prefs.naming_memory;
         self.print_templates = prefs.print_templates;
         self.print_template_folders = prefs.print_template_folders;
         crate::template_folders::tidy_folders(&mut self.print_template_folders, &mut self.print_templates);
@@ -1216,6 +1222,8 @@ impl Session {
             last_export: self.last_export.clone(),
             last_merge: self.last_merge.clone(),
             export_presets: self.export_presets.clone(),
+            export_groups: self.export_groups.clone(),
+            naming_memory: self.naming_memory.clone(),
             print_templates: self.print_templates.clone(),
             print_template_folders: self.print_template_folders.clone(),
             metadata_presets: self.metadata_presets.clone(),
