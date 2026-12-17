@@ -123,7 +123,7 @@ pub fn lookup(app: &mut LccApp, p: &Value) -> Result<Value, String> {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-fn start_download(app: &mut LccApp) {
+pub(super) fn start_download(app: &mut LccApp) {
     let dir = lcc_engine::config::config_dir().map(|d| d.join("geonames"));
     let Some(dir) = dir else { return };
     let (tx, rx) = std::sync::mpsc::channel();
@@ -185,6 +185,9 @@ pub fn poll_jobs(app: &mut LccApp, ctx: &egui::Context) {
 
 /// The bar above the map: location filter and search.
 pub fn bar(app: &mut LccApp, ui: &mut egui::Ui, r: Rect) {
+    if let Some(s) = crate::look::dense(ui) {
+        return super::side_dense::bar(app, ui, r, s);
+    }
     let t = Tokens::get(ui.ctx());
     ui.painter().rect_filled(r, 0.0, t.chrome);
     ui.painter().line_segment([r.left_bottom(), r.right_bottom()], egui::Stroke::new(1.0, t.divider));
@@ -252,6 +255,9 @@ pub fn panel(app: &mut LccApp, ui: &mut egui::Ui, r: Rect) {
     ui.painter().rect_filled(r, 0.0, t.chrome);
     ui.painter().line_segment([r.left_top(), r.left_bottom()], egui::Stroke::new(1.0, t.divider));
     register(ui.ctx(), "map:side", r);
+    if crate::look::dense(ui).is_some() {
+        return super::side_dense::panel(app, ui, r);
+    }
     let mut child = ui.new_child(egui::UiBuilder::new().max_rect(r.shrink(10.0)).layout(egui::Layout::top_down(egui::Align::Min)));
     egui::ScrollArea::vertical().id_salt("map-side-scroll").auto_shrink([false, false]).show(&mut child, |ui| {
         ui.spacing_mut().item_spacing.y = 6.0;
