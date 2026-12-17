@@ -106,17 +106,17 @@ struct Live {
     log: Log,
 }
 
-fn live() -> Harness<'static, Live> {
+fn live(s: Style) -> Harness<'static, Live> {
     Harness::builder().with_step_dt(1.0 / 60.0).with_size(vec2(develop::SIZE[0], develop::SIZE[1])).build_ui_state(
-        |ui, live: &mut Live| {
+        move |ui, live: &mut Live| {
             if !live.ready {
-                kit::install(ui.ctx(), &style::C);
+                kit::install(ui.ctx(), &s);
                 live.ready = true;
                 ui.ctx().request_repaint();
                 return;
             }
             live.log = Log::default();
-            develop::show(ui, &style::C, &mut live.model, &[], &mut live.log);
+            develop::show(ui, &s, &mut live.model, &[], &mut live.log);
         },
         Live { ready: false, model: Model::default(), log: Log::default() },
     )
@@ -131,7 +131,7 @@ fn click(h: &mut Harness<'_, Live>, at: Pos2) {
 
 #[test]
 fn a_slider_drags_and_a_double_click_resets_it() {
-    let mut h = live();
+    let mut h = live(style::C);
     h.run();
     let track = row(&h.state().log, "Whites").1;
     h.hover_at(track.center());
@@ -152,7 +152,7 @@ fn a_slider_drags_and_a_double_click_resets_it() {
 
 #[test]
 fn a_header_opens_and_closes_its_section() {
-    let mut h = live();
+    let mut h = live(style::C);
     h.run();
     let before = row(&h.state().log, "Retouch").0;
     let bar = row(&h.state().log, "Detail").1;
@@ -289,7 +289,7 @@ fn the_trial_panel_is_b_at_21_px_but_for_handle_and_trail() {
 
 #[test]
 fn round_2_has_taller_buttons_and_keeps_its_rows() {
-    for s in &style::ROUND_2 {
+    for s in style::ROUND_2.iter().chain([&style::ROUND_3]) {
         let log = drawn(s);
         let height = |name: &str| log.inks.iter().rfind(|i| i.text == name).map(|i| i.inside.height());
         for name in ["Auto", "B&W", "HDR", "Mixer", "Point Color", "HSL", "Hue", "Saturation", "Luminance", "All"] {
@@ -311,11 +311,61 @@ fn a_trail_shows_only_once_a_value_has_moved() {
         let mut model = Model { values: values.iter().copied().collect(), ..Model::default() };
         render::picture(s, develop::SIZE, 1.0, |ui| develop::show(ui, s, &mut model, &[], &mut Log::default())).pixels
     };
-    for s in &style::ROUND_2 {
+    for s in style::ROUND_2.iter().chain([&style::ROUND_3]) {
         let plain = Style { track_lit: s.track_rest, track_lit_colour: s.track_rest, ..*s };
         assert!(panel(s, &[]) == panel(&plain, &[]), "{}: a trail at the default", s.name);
         for moved in [("temp", 9000.0), ("tint", 15.0), ("contrast", 20.0), ("green", -20.0), ("sharpen", 80.0), ("masking", 30.0)] {
             assert!(panel(s, &[moved]) != panel(&plain, &[moved]), "{}: no trail on {}", s.name, moved.0);
         }
+    }
+}
+
+#[test]
+fn round_3_lines_its_tabs_up_with_the_card_and_its_switches_with_the_tracks() {
+    let s = style::ROUND_3;
+    let g = s.grid;
+    let log = drawn(&s);
+    // the part a word sits in, its padding included; the mixer's own words are the 22 px high ones
+    let part = |name: &str| {
+        let ink = log.inks.iter().find(|i| i.text == name && i.inside.height() == 22.0);
+        ink.unwrap_or_else(|| panic!("no {name}")).inside.expand2(vec2(g.pad, 0.0))
+    };
+    let (mixer, point) = (part("Mixer"), part("Point Color"));
+    assert_eq!((mixer.left(), mixer.right(), point.left(), point.right()), (4.0, 225.0, 225.0, 446.0));
+    let track = row(&log, "Red").1;
+    for (first, last, w) in [("HSL", "Color", 144.0), ("Hue", "All", 72.0)] {
+        assert_eq!((part(first).left(), part(last).right()), (track.left(), track.right()));
+        assert_eq!((part(first).width(), part(last).width()), (w, w));
+    }
+    // both tabs work, and the open one has no line between it and the card
+    let mut h = live(s);
+    h.run();
+    for (tab, i) in [(point, 1), (mixer, 0)] {
+        click(&mut h, tab.center());
+        h.run();
+        assert_eq!(h.state().model.chosen.get("mixer"), Some(&i));
+        let mut model = Model { chosen: h.state().model.chosen.clone(), ..Model::default() };
+        let image = render::picture(&s, develop::SIZE, 1.0, |ui| develop::show(ui, &s, &mut model, &[], &mut Log::default()));
+        let at = |x: f32, y: f32| image.pixels[y as usize * image.size[0] + x as usize];
+        let other = if i == 0 { point } else { mixer };
+        assert_eq!(at(tab.center().x, tab.bottom()), at(tab.center().x, tab.bottom() + 1.0));
+        assert_eq!(at(tab.center().x, tab.bottom()), at(tab.center().x, tab.bottom() - 1.0));
+        assert_ne!(at(other.center().x, other.bottom()), at(other.center().x, other.bottom() + 1.0));
+    }
+}
+
+#[test]
+fn round_3_changes_only_the_handle_and_the_head_of_the_mixer() {
+    let panel =
+        |s: &Style| render::picture(s, develop::SIZE, 1.0, |ui| develop::show(ui, s, &mut Model::default(), develop::SHOWN, &mut Log::default()));
+    let (before, after) = (panel(&style::with_handle(style::ROUND_2[1], style::ROUND_3.thumb)), panel(&style::ROUND_3));
+    let log = drawn(&style::ROUND_3);
+    let g = style::ROUND_3.grid;
+    let head = row(&log, "Color Mixer").0 + g.header_h / 2.0..=row(&log, "Red").0 - g.slider_row / 2.0;
+    for (i, (a, b)) in before.pixels.iter().zip(&after.pixels).enumerate() {
+        let (x, y) = (i % before.size[0], i / before.size[0]);
+        // squarer corners cut the card's shading into other triangles, which rounds it by one step in places
+        let step = a.r().abs_diff(b.r()).max(a.g().abs_diff(b.g())).max(a.b().abs_diff(b.b()));
+        assert!(step <= 1 || head.contains(&(y as f32)), "changed by {step} at {x}, {y}");
     }
 }

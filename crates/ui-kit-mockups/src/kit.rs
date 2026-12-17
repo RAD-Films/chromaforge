@@ -266,6 +266,49 @@ impl Kit<'_> {
         clicked
     }
 
+    /// Tabs on top of the card whose top edge is `top`, sharing its whole width. The chosen one opens
+    /// into the card: one surface, no line between them. Returns the tab that was clicked.
+    pub fn tabs(&mut self, x: f32, top: f32, id: &str, items: &[&str], chosen: usize) -> Option<usize> {
+        let g = self.s.grid;
+        let w = (g.panel_w() - 2.0 * g.step) / items.len().max(1) as f32;
+        let round = CornerRadius { sw: 0, se: 0, ..self.round() };
+        let mut clicked = None;
+        // the chosen tab last: it lies in front
+        for i in (0..items.len()).filter(|i| *i != chosen).chain([chosen]) {
+            let Some(name) = items.get(i) else { continue };
+            let cell = Rect::from_min_size(pos2(x + g.step + w * i as f32, top - g.control_h), vec2(w, g.control_h));
+            let is = Is { selected: i == chosen, enabled: true };
+            let key = format!("{id}:{i}");
+            let resp = self.touch(cell, &key, Sense::click());
+            resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, is.selected, *name));
+            let state = if is.selected { State::Selected } else { self.state(&key, &resp, is) };
+            // neighbours share one outline, and so do a tab and the card
+            let left = if i > 0 { cell.left() - g.line } else { cell.left() };
+            let body = Rect::from_min_max(pos2(left, cell.top()), pos2(cell.right(), top + g.line));
+            let face = *self.s.tab.at(state);
+            self.p().add(paint::face(self.p(), body, round, &face));
+            let ink = if is.selected {
+                let join = Rect::from_min_max(pos2(body.left() + g.line, top), pos2(body.right() - g.line, top + g.line));
+                self.p().add(paint::block(self.p(), join, face.bottom));
+                self.strong()
+            } else {
+                Text { color: if state == State::Normal { self.s.ink_dim } else { self.s.ink }, ..self.body() }
+            };
+            self.text(cell.shrink2(vec2(g.pad, 0.0)), Align::Center, cell.center().y, ink, name);
+            if resp.clicked() {
+                clicked = Some(i);
+            }
+        }
+        clicked
+    }
+
+    /// The tray under [`Self::tabs`], its top corners square where they meet the tabs.
+    pub fn tray_under_tabs(&self, place: egui::layers::ShapeIdx, x: f32, top: f32, bottom: f32) {
+        let g = self.s.grid;
+        let r = Rect::from_min_max(pos2(x + g.step, top), pos2(x + g.panel_w() - g.step, bottom));
+        self.p().set(place, paint::face(self.p(), r, CornerRadius { nw: 0, ne: 0, ..self.round() }, &self.s.tray));
+    }
+
     /// A sunken drop-down: the choice, and a chevron at its right end.
     pub fn dropdown(&mut self, rect: Rect, id: &str, text: &str, is: Is) -> Response {
         let g = self.s.grid;

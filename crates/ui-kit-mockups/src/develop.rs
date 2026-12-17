@@ -327,22 +327,36 @@ impl Screen<'_> {
         let g = self.k.s.grid;
         self.y += g.pad;
         let whole = Rect::from_min_max(pos2(self.left(), self.y), pos2(self.right(), self.y + g.control_h));
-        self.choice(whole, "mixer", &[Mark::Text("Mixer"), Mark::Text("Point Color")]);
+        let tabs = self.k.s.card_tabs;
+        if !tabs {
+            self.choice(whole, "mixer", &[Mark::Text("Mixer"), Mark::Text("Point Color")]);
+        }
         self.y += g.control_h + g.pad;
 
         let place = self.k.under();
         let top = self.y - g.step;
+        if tabs {
+            let chosen = self.m.chosen.get("mixer").copied().unwrap_or(0);
+            if let Some(i) = self.k.tabs(self.x, top, "mixer", &["Mixer", "Point Color"], chosen) {
+                self.m.chosen.insert("mixer", i);
+            }
+        }
+        let wide = if tabs { g.track_w() } else { g.control_w };
         self.k.label(self.x, self.y + g.control_h / 2.0, "Adjust", self.k.s.ink);
-        let r = self.control(0.0, g.control_w, g.control_h);
+        let r = self.control(0.0, wide, g.control_h);
         self.choice(r, "adjust", &[Mark::Text("HSL"), Mark::Text("Color")]);
         self.y += g.control_h + g.step;
 
         self.margin_key("onPhoto", Icon::Target, "Drag on the photo to adjust the colour under the pointer");
-        let r = self.control(0.0, g.control_w, g.control_h);
+        let r = self.control(0.0, wide, g.control_h);
         self.choice(r, "channel", &[Mark::Text("Hue"), Mark::Text("Saturation"), Mark::Text("Luminance"), Mark::Text("All")]);
         self.y += g.control_h + g.step;
         self.sliders(&[MIXER], &[]);
-        self.k.tray(place, self.x, top, self.y + g.step, None);
+        if tabs {
+            self.k.tray_under_tabs(place, self.x, top, self.y + g.step);
+        } else {
+            self.k.tray(place, self.x, top, self.y + g.step, None);
+        }
         self.y += g.pad;
     }
 

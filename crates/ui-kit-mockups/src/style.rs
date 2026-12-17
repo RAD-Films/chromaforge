@@ -337,6 +337,9 @@ pub struct Style {
     pub strip: Face,
     /// The bottom row runs from margin to margin.
     pub wide_footer: bool,
+    /// Mixer and Point Color are tabs on top of the slider card, and the switches in the card are as
+    /// wide as a track.
+    pub card_tabs: bool,
 
     pub ink: Color32,
     pub ink_dim: Color32,
@@ -359,6 +362,8 @@ pub struct Style {
     /// Raised: you can press it.
     pub header: Faces,
     pub key: Faces,
+    /// A tab on a card: the chosen one has the card's own surface, the others lie behind it.
+    pub tab: Faces,
     pub cap: Faces,
     pub cap_index: Color32,
     /// How bright a resting handle is while its value is the default ([`Thumb::rests`]).
@@ -452,6 +457,7 @@ pub const A: Style = Style {
     caption: Caption::Rule,
     strip: Face::flat(NONE, NONE),
     wide_footer: false,
+    card_tabs: false,
     ink: Color32::WHITE,
     ink_dim: grey(0xc8),
     ink_off: grey(0x78),
@@ -474,6 +480,14 @@ pub const A: Style = Style {
         disabled: Face::flat(grey(0x33), NONE),
     },
     key: Faces {
+        normal: Face::flat(grey(0x3d), grey(0x56)),
+        hover: Face::flat(grey(0x4a), grey(0x62)),
+        pressed: Face::flat(grey(0x34), grey(0x56)),
+        focused: Face::flat(grey(0x3d), FOCUS),
+        selected: Face::flat(grey(0x62), grey(0x62)),
+        disabled: Face::flat(grey(0x33), grey(0x40)),
+    },
+    tab: Faces {
         normal: Face::flat(grey(0x3d), grey(0x56)),
         hover: Face::flat(grey(0x4a), grey(0x62)),
         pressed: Face::flat(grey(0x34), grey(0x56)),
@@ -534,6 +548,9 @@ pub const A: Style = Style {
     labels: LABELS,
 };
 
+/// A tab that lies behind the chosen one.
+const TAB: Face = Face { top: grey(0x42), bottom: grey(0x34), edge: grey(0x18), lit: grey(0x52), shade: NONE, under: NONE };
+
 /// B: the same structure with light on it. Raised bars and keys, sunken trays, wells and grooves.
 pub const B: Style = Style {
     name: "B",
@@ -586,6 +603,14 @@ pub const B: Style = Style {
     },
     well: Face::sunken(0x06, 0x0d, 0x04, 0x4a),
     tray: Face::sunken(0x24, 0x29, 0x18, 0x40),
+    tab: Faces {
+        normal: TAB,
+        hover: Face { top: grey(0x4c), bottom: grey(0x3c), lit: grey(0x60), ..TAB },
+        pressed: Face { top: grey(0x2a), bottom: grey(0x30), lit: NONE, ..TAB },
+        focused: TAB.edged(FOCUS),
+        selected: Face::flat(grey(0x24), grey(0x18)),
+        disabled: Face { top: grey(0x36), bottom: grey(0x32), lit: NONE, ..TAB },
+    },
     groove: Face::sunken(0x0c, 0x14, 0x0c, 0x3c),
     thumb_gap: 0.0,
     window: Face::raised(0x36, 0x30, 0x10, 0x50, 0x10),
@@ -706,12 +731,15 @@ const fn round_2(name: &'static str, caption: Caption) -> Style {
     }
 }
 
-/// `style` with another handle.
+/// Round 3: version 2 of round 2 with tabs on the mixer's card, switches as wide as a track, and the bold wheel.
+pub const ROUND_3: Style = Style { thumb: FAMILIES[1].variations[0].1, card_tabs: true, ..ROUND_2[1] };
+
 /// B at 21 px rows with the trail from the default. Everything else, the resting tracks included, is B's.
 pub fn trial() -> Style {
     Style { track_lit: 1.7, track_lit_colour: 1.4, lit_grow: 1.0, lit_all: true, ..with_rows(B, 21.0) }
 }
 
+/// `style` with another handle.
 pub fn with_handle(style: Style, thumb: Thumb) -> Style {
     Style { thumb, ..style }
 }

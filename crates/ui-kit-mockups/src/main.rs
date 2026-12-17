@@ -65,6 +65,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         render::save(&round.join(format!("{}-2x.png", s.name)), &image)?;
     }
 
+    let round = out.join("round3");
+    std::fs::create_dir_all(&round)?;
+    for (name, scale) in [("2.png", 1.0), ("2-2x.png", 2.0)] {
+        let (image, log) = develop_panel(&style::ROUND_3, scale);
+        render::save(&round.join(name), &image)?;
+        density(&format!("round 3, {name}"), &style::ROUND_3, &log);
+    }
+
     let more = out.join("handles2");
     std::fs::create_dir_all(&more)?;
     let base = style::trial();
