@@ -551,7 +551,13 @@ fn row(ui: &mut egui::Ui, t: &Tokens, task: &TaskInfo, width: f32, kids: usize, 
             let dense = crate::look::dense(ui);
             // the new look: a Cancel key in place of the cross
             let key_w = dense.map_or(0.0, |_| crate::look::Draw::of(ui).key_w(tr("Cancel")).max(64.0).ceil());
-            let label_w = if cross && dense.is_some() { width - key_w - 8.0 } else if cross { width - CROSS - 6.0 } else { width };
+            let label_w = if cross && dense.is_some() {
+                width - key_w - 8.0
+            } else if cross {
+                width - CROSS - 6.0
+            } else {
+                width
+            };
             let head_h = dense.map_or(18.0, |s| s.grid.control_h + 2.0);
             ui.allocate_ui_with_layout(vec2(label_w, head_h), Layout::left_to_right(Align::Center), |ui| {
                 // the whole width, so the cross lands at the right edge however short the name
