@@ -19,6 +19,7 @@ pub mod dialogs;
 pub mod edit;
 pub mod empty_library;
 pub mod faces;
+pub mod film;
 pub mod filterbar;
 pub mod folders;
 pub mod genfill;
