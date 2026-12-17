@@ -103,7 +103,7 @@ const MAX_FOLLOWED: usize = 4096;
 pub struct GridCache {
     runs: Option<(RunsKey, Arc<Vec<DateRun>>)>,
     /// Layout by (runs key, width, thumbnail size, square).
-    layout: Option<((RunsKey, u32, u32, u32, bool), Arc<GridLayout>)>,
+    layout: Option<((RunsKey, u32, u32, u32, bool, bool), Arc<GridLayout>)>,
     /// Stack index by generation.
     stacks: Option<(u64, Arc<StackIndex>)>,
     /// How many of the photos are browsed (Local) ones, by generation.
@@ -528,7 +528,7 @@ fn show_inner(app: &mut LccApp, ui: &mut egui::Ui) {
     let ppp = ui.ctx().pixels_per_point();
     let square = app.ui.view == ViewMode::SquareGrid;
     let target = app.ui.thumb_size;
-    let avail_w = ui.available_width() - 8.0;
+    let avail_w = rows_width(ui.available_width(), app.compact());
     let by = resolve_group(app.session.sort.group, target);
     let group_key = match app.session.source {
         lcc_engine::LibrarySource::RecentlyDeleted => None,
@@ -538,13 +538,14 @@ fn show_inner(app: &mut LccApp, ui: &mut egui::Ui) {
     let runs_key = (generation, group_key, by);
     // Compact: the culling marks sit in a strip under each picture, which grows every cell
     let footer = if app.compact() { super::grid_look::foot_height(crate::look::style_ctx(ui.ctx()), target) } else { 0.0 };
+    let wide = app.compact() && app.ui.lib.cell_style != crate::libtools::CellStyle::Expanded;
     let stats = &mut app.caches.grid_stats;
     // (read even for a published collection: the cell shapes the layout uses come with the runs)
     let date_runs = app.caches.grid.runs(stats, &app.session.catalog, &ids, runs_key, square);
     let runs = app.caches.grid.publish(&app.session, &ids, generation).unwrap_or(date_runs);
     // the layout only changes with the photos (and their shapes), the grouping, the width and
     // the thumbnail size
-    let lay_key = (runs_key, avail_w.to_bits(), target.to_bits(), footer.to_bits(), square);
+    let lay_key = (runs_key, avail_w.to_bits(), target.to_bits(), footer.to_bits(), square, wide);
     let lay = match &app.caches.grid.layout {
         Some((k, l)) if *k == lay_key => l.clone(),
         _ => {
@@ -557,7 +558,7 @@ fn show_inner(app: &mut LccApp, ui: &mut egui::Ui) {
                 app.caches.grid.shapes()
             };
             let spans: Vec<(usize, usize)> = runs.iter().map(|r| (r.start, r.count)).collect();
-            let l = Arc::new(layout_with_footer(shapes, &spans, avail_w, target, square, footer));
+            let l = Arc::new(layout_shaped(shapes, &spans, avail_w, target, square, footer, wide.then_some(CELL_RATIO)));
             app.caches.grid.layout = Some((lay_key, l.clone()));
             l
         }
@@ -820,6 +821,23 @@ pub fn layout(aspects: &[f32], groups: &[(usize, usize)], avail_w: f32, target: 
 /// labels the Compact layout shows under the thumbnails rather than over them. The pictures keep
 /// their sizes; each cell grows by the footer.
 pub fn layout_with_footer(aspects: &[f32], groups: &[(usize, usize)], avail_w: f32, target: f32, square: bool, footer: f32) -> GridLayout {
+    layout_shaped(aspects, groups, avail_w, target, square, footer, None)
+}
+
+/// The kit's cell: 262 wide, 216 high (picture 9), name and foot included.
+pub const CELL_RATIO: f32 = 216.0 / 262.0;
+
+/// [`layout_with_footer`] with square cells `ratio` high for their width (the new look: [`CELL_RATIO`]); `None` keeps
+/// them square with the footer added.
+pub fn layout_shaped(
+    aspects: &[f32],
+    groups: &[(usize, usize)],
+    avail_w: f32,
+    target: f32,
+    square: bool,
+    footer: f32,
+    ratio: Option<f32>,
+) -> GridLayout {
     let footer = if footer.is_finite() { footer.max(0.0) } else { 0.0 };
     let n = aspects.len();
     let whole = [(0, n)];
@@ -840,18 +858,22 @@ pub fn layout_with_footer(aspects: &[f32], groups: &[(usize, usize)], avail_w: f
         if square {
             let cols = ((avail_w + gap) / (target + gap)).floor().max(1.0);
             let cw = (avail_w - gap * (cols - 1.0)) / cols;
+            let ch = match ratio {
+                Some(r) if r.is_finite() && r > 0.0 => (cw * r).round(),
+                _ => cw + footer,
+            };
             for i in start..end {
                 let k = (i - start) as f32;
                 let (c, r) = (k % cols, (k / cols).floor());
-                out.cells[i] = Rect::from_min_size(pos2(4.0 + c * (cw + gap), y + r * (cw + footer + gap)), vec2(cw, cw + footer));
+                out.cells[i] = Rect::from_min_size(pos2(4.0 + c * (cw + gap), y + r * (ch + gap)), vec2(cw, ch));
             }
             let per_row = (cols as usize).max(1);
             for (r, row_start) in (start..end).step_by(per_row).enumerate() {
-                let top = y + r as f32 * (cw + footer + gap);
-                out.rows.push(GridRow { top, bottom: top + cw + footer, start: row_start, end: (row_start + per_row).min(end) });
+                let top = y + r as f32 * (ch + gap);
+                out.rows.push(GridRow { top, bottom: top + ch, start: row_start, end: (row_start + per_row).min(end) });
             }
             let rows = ((end - start) as f32 / cols).ceil();
-            y += rows * (cw + footer + gap);
+            y += rows * (ch + gap);
         } else {
             // justified rows: accumulate aspect ratios until the row is full
             let mut i = start;
@@ -1080,6 +1102,13 @@ pub(crate) fn stand_in_priority(priority: u32) -> u32 {
 
 /// Thickness (points) of the grid's and the filmstrip's scroll bars.
 pub const SCROLL_BAR_W: f32 = 7.5;
+
+/// The width the rows of cells are laid out in, in a panel `panel_w` wide. The solid scroll bar takes its width from the
+/// panel the rows sit in: Classic lets the last cell of a full row run under it, the new look keeps every cell clear.
+pub(crate) fn rows_width(panel_w: f32, compact: bool) -> f32 {
+    let bar = if compact { SCROLL_BAR_W + 2.0 + egui::style::ScrollStyle::solid().bar_outer_margin } else { 0.0 };
+    panel_w - 8.0 - bar
+}
 
 /// A scroll bar that can be seen and grabbed: solid, [`SCROLL_BAR_W`] wide, its handle drawn in the
 /// theme's text colour (egui's default floats thin over the photos and fades out).
@@ -2632,5 +2661,28 @@ mod tests {
         assert!(pick_middle && reject_middle && !outline_middle, "solid banners, a hollow outline");
         assert!(pick_all > outline, "the pick's banner is filled ({pick_all} vs outline {outline})");
         assert!(reject_all > pick_all, "the reject adds its cross to the solid flag");
+    }
+}
+
+#[cfg(test)]
+mod edge_tests {
+    use super::*;
+
+    /// No cell of the new look passes the right edge of the rows' panel, scroll bar counted, in the justified grid and
+    /// in the square one, at three widths.
+    #[test]
+    fn no_cell_passes_the_grids_right_edge() {
+        let aspects: Vec<f32> = (0..90).map(|i| [1.5, 0.67, 1.0, 1.33, 0.75, 1.78][i % 6]).collect();
+        for panel in [700.0f32, 1280.0, 2100.0] {
+            let w = rows_width(panel, true);
+            for square in [false, true] {
+                let footer = 16.0;
+                let lay = layout_shaped(&aspects, &[], w, 160.0, square, footer, square.then_some(CELL_RATIO));
+                let right = lay.cells.iter().map(|c| c.right()).fold(0.0f32, f32::max);
+                let bar = SCROLL_BAR_W + 2.0 + egui::style::ScrollStyle::solid().bar_outer_margin;
+                assert!(right + bar <= panel + 0.01, "panel {panel} square {square}: cells reach {right}");
+                assert!(right > panel * 0.8, "rows fill the width: {right} of {panel}");
+            }
+        }
     }
 }

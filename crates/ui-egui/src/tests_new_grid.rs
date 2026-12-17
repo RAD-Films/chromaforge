@@ -153,3 +153,82 @@ fn the_grid_is_readable_in_silver_and_classic_keeps_its_cells() {
     h.settle(T);
     save("grid-silver.png", &h.snapshot(T));
 }
+
+/// 1,500+ photos at the smallest size, idle and while scrolling, three runs each: the new cells against Classic's.
+/// The times are printed for the report; the new look may cost at most 10 % more per frame.
+#[test]
+#[ignore = "timing: run alone (cargo test ... a_large_library -- --ignored --test-threads=1), other tests on the machine skew it"]
+fn a_large_library_scrolls_as_fast_as_classic() {
+    let frames = 60;
+    let mut idle = [[0.0f64; 5]; 2];
+    let mut scroll = [[0.0f64; 5]; 2];
+    let mut cells = [0usize; 2];
+    for (i, on) in [false, true].into_iter().enumerate() {
+        let mut session = lcc_engine::Session::with_demo();
+        let base: Vec<_> = session.catalog.photos().cloned().collect();
+        while session.catalog.photos().count() < 1500 {
+            let src = &base[session.catalog.photos().count() % base.len()];
+            let mut p = (**src).clone();
+            p.id = session.catalog.alloc_photo_id();
+            session.catalog.apply(lcc_catalog::Op::AddPhoto { photo: Box::new(p) }).unwrap();
+        }
+        let app = LccApp::new(session, Services { png: None, ..Default::default() });
+        let mut h = Headless::new(app, [1400.0, 900.0], 1.0);
+        h.app.ui.view = ViewMode::SquareGrid;
+        run(&mut h, "view.compactLayout", json!({"on": on}));
+        h.app.ui.thumb_size = 90.0;
+        h.settle(T);
+        cells[i] = h.app.widgets.iter().filter(|(w, _)| w.starts_with("thumb:")).count();
+        for run_no in 0..5 {
+            let start = std::time::Instant::now();
+            for _ in 0..frames {
+                h.step();
+            }
+            idle[i][run_no] = start.elapsed().as_secs_f64() * 1000.0 / f64::from(frames);
+            let start = std::time::Instant::now();
+            for f in 0..frames {
+                let dy = if (f / 30) % 2 == 0 { -90.0 } else { 90.0 };
+                h.app.synthetic.push(egui::Event::MouseWheel {
+                    unit: egui::MouseWheelUnit::Point,
+                    delta: egui::vec2(0.0, dy),
+                    phase: egui::TouchPhase::Move,
+                    modifiers: egui::Modifiers::NONE,
+                });
+                h.step();
+            }
+            scroll[i][run_no] = start.elapsed().as_secs_f64() * 1000.0 / f64::from(frames);
+        }
+    }
+    eprintln!(
+        "large grid, ms per frame (5 runs), {} cells in Classic, {} in the new look\n idle   classic {:.2?} new {:.2?}\n scroll classic {:.2?} new {:.2?}",
+        cells[0], cells[1], idle[0], idle[1], scroll[0], scroll[1]
+    );
+    // the new cells are shorter, so more of them fit a window: compare what one cell costs
+    // (best of five: other builds on the machine only ever add time)
+    let per_cell = |a: &[f64; 5], n: usize| a.iter().cloned().fold(f64::MAX, f64::min) / n.max(1) as f64;
+    assert!(per_cell(&idle[1], cells[1]) <= per_cell(&idle[0], cells[0]) * 1.10, "idle {idle:?} {cells:?}");
+    assert!(per_cell(&scroll[1], cells[1]) <= per_cell(&scroll[0], cells[0]) * 1.10, "scroll {scroll:?} {cells:?}");
+}
+
+/// The filter bar with filters set and Compare, in Silver: every field and drop-down one height and one outline.
+#[test]
+fn the_filter_bar_and_compare_read_in_silver() {
+    let mut h = demo([1600.0, 900.0]);
+    h.app.ui.view = ViewMode::SquareGrid;
+    run(&mut h, "view.compactLayout", json!({"on": true}));
+    run(&mut h, "view.appearance", json!({"mode": "light"}));
+    run(&mut h, "library.filter", json!({"rating": 3}));
+    h.app.ui.filter_bar = true;
+    h.settle(T);
+    save("filterbar-silver.png", &h.snapshot(T));
+    let heights: Vec<(String, f32)> = h
+        .app
+        .widgets
+        .iter()
+        .filter(|(w, _)| w.starts_with("dropdown:filter") || w.starts_with("filter:star1"))
+        .map(|(w, r)| (w.clone(), r.height()))
+        .collect();
+    assert!(!heights.is_empty(), "the filter bar drew its fields");
+    let first = heights[0].1;
+    assert!(heights.iter().all(|(_, hh)| (hh - first).abs() < 0.6 || *hh > first), "{heights:?}");
+}

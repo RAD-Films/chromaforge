@@ -3243,6 +3243,12 @@ impl LccApp {
         } else {
             t.grid_bg
         };
+        // the new look's Compare and Survey sit on the kit's dark canvas
+        let bg = if self.compact() && matches!(self.ui.view, state::ViewMode::Compare | state::ViewMode::Survey) {
+            look::style_ctx(&ctx).canvas
+        } else {
+            bg
+        };
         self.lap(&mut lap, "panel.edges");
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(bg)).show(ui, |ui| {
             if importing {
