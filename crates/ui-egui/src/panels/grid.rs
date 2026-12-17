@@ -1113,6 +1113,11 @@ pub(crate) fn rows_width(panel_w: f32, compact: bool) -> f32 {
 /// A scroll bar that can be seen and grabbed: solid, [`SCROLL_BAR_W`] wide, its handle drawn in the
 /// theme's text colour (egui's default floats thin over the photos and fades out).
 pub(crate) fn visible_scroll_bar(ui: &mut egui::Ui) {
+    if crate::look::dense(ui).is_some() {
+        // the new look: every scroll bar is the filmstrip's
+        crate::look::scroll_bars(ui);
+        return;
+    }
     let s = &mut ui.style_mut().spacing.scroll;
     *s = egui::style::ScrollStyle::solid();
     s.bar_width = SCROLL_BAR_W;
@@ -2002,11 +2007,21 @@ pub fn toggle_stack(app: &mut LccApp, ctx: &egui::Context, id: PhotoId) {
     }
 }
 
+/// One row of the photo menu: its name, and the key the keymap gives `cmd` in a column of its own.
+fn row(app: &LccApp, ui: &mut egui::Ui, label: &str, cmd: &str, enabled: bool) -> egui::Response {
+    let mut b = egui::Button::new(crate::i18n::tr(label));
+    if let Some(sc) = crate::shortcuts::shortcut_of(&app.ui.settings.keymap, cmd) {
+        b = b.shortcut_text(crate::menubar::shortcut_text(sc, ui.ctx().os() == egui::os::OperatingSystem::Mac));
+    }
+    ui.add_enabled(enabled, b)
+}
+
 pub fn context_menu(app: &mut LccApp, ui: &mut egui::Ui, id: PhotoId) {
+    crate::menubar::menu_look(ui);
     if !app.session.selection.contains(id) {
         let _ = app.run("library.select", json!({"ids": [id.0]}));
     }
-    if ui.button(crate::i18n::tr("Open in Detail")).clicked() {
+    if row(app, ui, "Open in Detail", "view.detail", true).clicked() {
         let _ = app.run("view.detail", json!({}));
     }
     // a photo that doesn't work: the frames around it in its folder, imported or not
@@ -2021,10 +2036,10 @@ pub fn context_menu(app: &mut LccApp, ui: &mut egui::Ui, id: PhotoId) {
     // (desktop only: the web can't start programs)
     ui.add_enabled_ui(crate::menus::ui_enabled(app, "photo.editInPhotoCraft"), |ui| {
         crate::widgets::menu_button(ui, crate::i18n::tr("Edit In"), |ui| {
-            if ui.button(crate::i18n::tr("Edit in PhotoCraft")).clicked() {
+            if row(app, ui, "Edit in PhotoCraft", "photo.editInPhotoCraft", true).clicked() {
                 let _ = app.run("photo.editInPhotoCraft", json!({}));
             }
-            if ui.button(crate::i18n::tr("Edit in Other Editor")).clicked() {
+            if row(app, ui, "Edit in Other Editor", "photo.editInExternal", true).clicked() {
                 let _ = app.run("photo.editInExternal", json!({}));
             }
             // the raw itself, unrendered: for a raw developer set as the other editor
@@ -2100,10 +2115,10 @@ pub fn context_menu(app: &mut LccApp, ui: &mut egui::Ui, id: PhotoId) {
             if let lcc_engine::LibrarySource::Album(aid) = app.session.source
                 && app.session.catalog.album(aid).is_some_and(|a| !a.folder && !a.is_smart())
             {
-                if ui.button(crate::i18n::tr("Remove from Collection")).clicked() {
+                if row(app, ui, "Remove from Collection", "album.removePhotos", true).clicked() {
                     let _ = app.run("album.removePhotos", json!({"id": aid.0}));
                 }
-                if ui.button(crate::i18n::tr("Set as Collection Cover")).clicked() {
+                if row(app, ui, "Set as Collection Cover", "album.setCover", true).clicked() {
                     let _ = app.run("album.setCover", json!({"id": aid.0, "photo": id.0}));
                 }
             }
@@ -2111,10 +2126,10 @@ pub fn context_menu(app: &mut LccApp, ui: &mut egui::Ui, id: PhotoId) {
         register(ui.ctx(), "button:contextAddToAlbum", add.response.rect);
     }
     crate::widgets::menu_button(ui, crate::i18n::tr("Virtual Copy & Version"), |ui| {
-        if ui.button(crate::i18n::tr("Create Virtual Copy")).clicked() {
+        if row(app, ui, "Create Virtual Copy", "photo.virtualCopy", true).clicked() {
             let _ = app.run("photo.virtualCopy", json!({}));
         }
-        if ui.button(crate::i18n::tr("Create Version")).clicked() {
+        if row(app, ui, "Create Version", "version.create", true).clicked() {
             let _ = app.run("version.create", json!({}));
         }
     });
@@ -2131,27 +2146,27 @@ pub fn context_menu(app: &mut LccApp, ui: &mut egui::Ui, id: PhotoId) {
             ("Split Stack", "stack.split", stacked),
             ("Expand/Collapse Stack", "stack.toggle", stacked),
         ] {
-            if ui.add_enabled(on, egui::Button::new(crate::i18n::tr(label))).clicked() {
+            if row(app, ui, label, cmd, on).clicked() {
                 let _ = app.run(cmd, json!({}));
             }
         }
         ui.separator();
-        if ui.button(crate::i18n::tr("Auto-Stack by Capture Time…")).clicked() {
+        if row(app, ui, "Auto-Stack by Capture Time…", "dialog.autoStack", true).clicked() {
             let _ = app.run("dialog.autoStack", json!({}));
         }
     });
     ui.separator();
-    if ui.button(crate::i18n::tr("Copy Edit Settings")).clicked() {
+    if row(app, ui, "Copy Edit Settings", "develop.copy", true).clicked() {
         let _ = app.run("develop.copy", json!({}));
     }
-    if ui.add_enabled(app.session.clipboard.is_some(), egui::Button::new(crate::i18n::tr("Paste Edit Settings"))).clicked() {
+    if row(app, ui, "Paste Edit Settings", "develop.paste", app.session.clipboard.is_some()).clicked() {
         let _ = app.run("develop.paste", json!({}));
     }
     crate::widgets::menu_button(ui, crate::i18n::tr("Develop Settings"), |ui| {
-        if ui.add_enabled(app.session.clipboard.is_some(), egui::Button::new(crate::i18n::tr("Paste Selected Settings…"))).clicked() {
+        if row(app, ui, "Paste Selected Settings…", "dialog.pasteSettings", app.session.clipboard.is_some()).clicked() {
             let _ = app.run("dialog.pasteSettings", json!({}));
         }
-        if ui.button(crate::i18n::tr("Reset Edits")).clicked() {
+        if row(app, ui, "Reset Edits", "develop.reset", true).clicked() {
             let _ = app.run("develop.reset", json!({}));
         }
         let live = super::compare::live(app, id);
@@ -2179,10 +2194,10 @@ pub fn context_menu(app: &mut LccApp, ui: &mut egui::Ui, id: PhotoId) {
     });
     ui.separator();
     crate::widgets::menu_button(ui, crate::i18n::tr("Rotate"), |ui| {
-        if ui.button(crate::i18n::tr("Rotate Left")).clicked() {
+        if row(app, ui, "Rotate Left", "photo.rotateLeft", true).clicked() {
             let _ = app.run("photo.rotateLeft", json!({}));
         }
-        if ui.button(crate::i18n::tr("Rotate Right")).clicked() {
+        if row(app, ui, "Rotate Right", "photo.rotateRight", true).clicked() {
             let _ = app.run("photo.rotateRight", json!({}));
         }
     });
@@ -2195,14 +2210,14 @@ pub fn context_menu(app: &mut LccApp, ui: &mut egui::Ui, id: PhotoId) {
     {
         app.toast_error(ui.ctx(), e);
     }
-    if missing && ui.button(crate::i18n::tr("Locate Missing File…")).clicked() {
+    if missing && row(app, ui, "Locate Missing File…", "photo.locate", true).clicked() {
         let _ = app.run("photo.locate", json!({}));
     }
-    if missing && ui.button(crate::i18n::tr("Find Missing Photos…")).clicked() {
+    if missing && row(app, ui, "Find Missing Photos…", "file.findMissing", true).clicked() {
         let _ = app.run("file.findMissing", json!({}));
     }
     crate::widgets::menu_button(ui, crate::i18n::tr("File"), |ui| {
-        if ui.button(crate::i18n::tr("Rename…")).clicked() {
+        if row(app, ui, "Rename…", "dialog.rename", true).clicked() {
             let _ = app.run("dialog.rename", json!({}));
         }
         let can_pick = app.services.pick_folder.is_some() || app.services.picker.is_some();
@@ -2235,11 +2250,11 @@ pub fn context_menu(app: &mut LccApp, ui: &mut egui::Ui, id: PhotoId) {
         }
         // the photo's folder in the sidebar's Folders section, as Lightroom's Go to Folder in Library
         // (the photo right-clicked, which a multi-selection may leave other than the active one)
-        if ui.add_enabled(crate::menus::show_in_folders_enabled(app, Some(id)), egui::Button::new(crate::i18n::tr("Show in Folders"))).clicked() {
+        if row(app, ui, "Show in Folders", "app.showInFolders", crate::menus::show_in_folders_enabled(app, Some(id))).clicked() {
             let _ = app.run("app.showInFolders", json!({"id": id.0}));
         }
     });
-    if ui.button(crate::i18n::tr("Find Similar Photos")).clicked() {
+    if row(app, ui, "Find Similar Photos", "library.findSimilar", true).clicked() {
         match app.run("library.findSimilar", json!({"id": id.0})) {
             Ok(r) => {
                 let n = r["photos"].as_array().map_or(0, Vec::len);
@@ -2253,7 +2268,7 @@ pub fn context_menu(app: &mut LccApp, ui: &mut egui::Ui, id: PhotoId) {
         }
     }
     ui.separator();
-    if ui.button(crate::i18n::tr("Export…")).clicked() {
+    if row(app, ui, "Export…", "file.export", true).clicked() {
         let _ = app.run("file.export", json!({}));
     }
     crate::widgets::menu_button(ui, crate::i18n::tr("Export with Preset"), |ui| {
@@ -2272,7 +2287,7 @@ pub fn context_menu(app: &mut LccApp, ui: &mut egui::Ui, id: PhotoId) {
     });
     ui.separator();
     if crate::menubar::selection_deleted(app) {
-        if ui.button(crate::i18n::tr("Restore")).clicked() {
+        if row(app, ui, "Restore", "photo.restore", true).clicked() {
             let _ = app.run("photo.restore", json!({}));
         }
         if ui.button(crate::i18n::tr("Delete Permanently")).clicked() {

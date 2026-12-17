@@ -53,6 +53,18 @@ Columns for a panel of width `w`: `style.cols(w)` gives margin 12, label 70, gut
 | Window frame | `rows::window_frame` / `menu_frame` | `&Style` -> `egui::Frame` | Dialog / popup frame | `rows::window_frame(look::style_of(ui)).show(ui, ...)` |
 | Window with title bar and keys | `Draw::window` | `rect, title, &[(name, State)], (go, State)` -> body | Painted dialog (the gallery) | `d.window(r, "New Collection", &[("Cancel", State::Normal)], ("Create", State::Normal))` |
 | On-photo pick | `Icon::PhotoTarget` | with `parts::key(.., Mark::Icon(Icon::PhotoTarget, name), ..)` | Pick a point or area on the photo; white balance keeps `Icon::Picker` | `Mark::Icon(Icon::PhotoTarget, "Pick on photo")` |
+| Window tabs (as wide as their names) | `forms::named_tabs` / `Draw::named_tab_cells` | `ui, [from, to], top, id, names, chosen` | Pages of a window (Settings) | `forms::named_tabs(ui, [x, x + w], y, "pages", &["Display", "Sync"], 0)` |
+| Two-line device keys | `Draw::state_keys` | `rect, &[(name, now)], chosen, later, state_of` | A device and what it does now | `d.state_keys(r, &[("Keypad", "Offline")], 0, "Coming later", \|_\| State::Normal)` |
+| Table head and row | `Draw::table_head` / `forms::table_row` | `at, &[Column]` / `ui, [x, w, from], [top, h], id, &[Column], cells, Is` | Controls, shortcuts, lists with columns | `forms::table_row(ui, list, [y, 20.0], "r1", &cols, &["a", "b"], PLAIN)` |
+| Dragged row and drop line | `Draw::lifted` / `Draw::drop_line` | `at, w, &Row` / `x0, x1, y` | Reordering rows | `d.lifted(pos, 240.0, &Row { name: "B&W", ..Row::default() })` |
+| Job row | `forms::job` / `Draw::job` | `ui, at, w, id, name, share, now` -> (bottom, Cancel response) | Export and other running jobs | `forms::job(ui, pos, 450.0, "job", "Exporting", 0.43, "177 of 412")` |
+| Name blocks in a field | `Draw::blocks` | `rect, &[Part::Block / Part::Word], State` | File name templates | `d.blocks(r, &[Part::Block("Couple"), Part::Word("-")], State::Normal)` |
+| Closed section with summary | `Draw::header` + `Draw::summary` | `bar, control_x, says` | Closed sections that say what is in them | `d.summary(bar, 245.0, "Off")` |
+| Changed mark | `Draw::dot` | `centre, colour` | Setting changed since it was saved | `d.dot(pos, d.s.ink)` |
+| More options row | `Draw::more` | `x, row, says` | A small row that opens more controls | `d.more(x, row, "File size limit")` |
+| Menu with named groups | `Draw::menu` with `Item::Head(name)` | `at, width, &[Item]` | Menus grouped by a name | `d.menu(pos, 176.0, &[Item::Head("Favorites"), Item::Line])` |
+| Window with keys as wide as the longest | `Draw::window_keys` | `rect, title, &Foot { apart, keys, go }` -> body | Dialogs with a key apart at the left | `d.window_keys(r, "Delete Photos", &foot)` |
+| On the photo: guide, handle, pin | `Draw::guide` / `handle` / `pin`, `forms::pin` | `points, dashed` / `at` / `at, Icon, State` | Mask overlays on the photo (masks builder) | `d.guide(&pts, false); d.handle(p); forms::pin(ui, p, "m1", Icon::Linear, CHOSEN)` |
 
 Existing app widgets keep their names, signatures and registered ids and call the look when it is on:
 `widgets::{text_button, segments, segmented, icon_segmented, icon_button, section_header, divider, slider}`,
@@ -64,6 +76,20 @@ Other themes: Midnight, Silver and Paper derive their faces from their tokens wi
 raised parts light on top with a shadow under, sunken parts dark on top with a light lip). Ask `style.dark` when a
 colour must differ.
 
+## Windows, tool windows and messages (package nui-dialogs)
+
+- **Dialog shell** (`dialog_look.rs`): `panels::dialogs::show` draws a header bar (15 pt title, close key `dialog:close`), a body inset
+  by one gutter, and at the foot keys of one size (`footer_key` high, as wide as the longest name, never under two number
+  boxes), the default one blue. `dialog_frame::card_frame` / `card_header` give every tool window (Edit In, Plug-in
+  Manager, Find Duplicates, quit prompts...) the same bar; keep calling them as before.
+- **Settings tree** (Create Preset, Copy / Paste / Sync Settings): `group_checklist` puts the tree in a sunken card
+  with Check All / Check None keys under it.
+- **Delete Photos**: with a trash and files on disk the foot has three keys of one size, and "Remove from Catalog" is the blue one.
+- **Menus**: `menubar::menu_look` sets rows one control tall; the photo menu (`grid::context_menu`) shows the keymap's shortcut in
+  its own column.
+- **Messages**: toasts and the Undo toast are drawn as notices; the Activity list has a head ("Activity", Stop all) and a Cancel key per job.
+- **Side panels** of Map, Book and Slideshow: `widgets::folding_section` draws the panels' section bar when the look is on.
+- Screenshots of every small dialog: `NUI_SHOTS=<folder> cargo test -p lcc-ui-egui --lib tests_nui_dialogs` (`NUI_SIZE=1366x768`, `NUI_CLASSIC=1`).
 ## Library grid and faces (`panels/grid_look.rs`)
 
 The grid's cell in the new look is `grid_look::cell_look` (Classic keeps `grid::cell_classic`; `grid::cell` reads the photo,

@@ -3973,7 +3973,7 @@
   "Set Up a Service…": "Configurer un service…",
   "Sharper result for a large area": "Résultat plus net pour une grande zone",
   "Too many requests: ask for fewer variations or paint a smaller area.": "Trop de requêtes : demandez moins de variantes ou peignez une zone plus petite.",
-  "Not generated yet: the area is only marked. Nothing is sent until you click Generate.": "Pas encore généré : la zone est seulement marquée. Rien n’est envoyé tant que vous ne cliquez pas sur Générer.",
+  "Not generated yet: the area is only marked. Your picture is sent when you click Generate.": "Pas encore généré : la zone est seulement marquée. Rien n’est envoyé tant que vous ne cliquez pas sur Générer.",
   "The spot was moved or resized since it was generated: the photo shows through until you generate it again.": "Le point a été déplacé ou redimensionné depuis sa génération : la photo apparaît tant que vous ne le générez pas à nouveau.",
   "The generated pixels are missing from this catalog (moved or deleted): the photo shows through. Generate it again to restore it.": "Les pixels générés manquent dans ce catalogue (déplacés ou supprimés) : la photo apparaît. Générez à nouveau pour les rétablir.",
   "Retry": "Réessayer",

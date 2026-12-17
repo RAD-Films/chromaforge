@@ -2052,6 +2052,7 @@ impl Renderer {
     /// Keep the pictures on screen through a clear of the render cache (which otherwise drops them all at the next
     /// [`Self::poll`]): a test that wants a thumbnail up with nothing cached behind it.
     #[cfg(test)]
+    #[allow(dead_code)]
     pub(crate) fn keep_through_cache_clear(&mut self) {
         self.preview_generation = None;
     }

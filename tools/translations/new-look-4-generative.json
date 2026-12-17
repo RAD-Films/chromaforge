@@ -1,0 +1,43 @@
+{
+  "messages": {
+    "Not generated yet: the area is only marked. Your picture is sent when you click Generate.": {
+      "cs": "Zatím nevygenerováno: oblast je jen označena. Obrázek se odešle po kliknutí na Generovat.",
+      "de": "Noch nicht generiert: Der Bereich ist nur markiert. Dein Bild wird gesendet, wenn du auf „Generieren“ klickst.",
+      "es": "Aún no generado: el área solo está marcada. Tu imagen se envía al hacer clic en Generar.",
+      "fi": "Ei vielä luotu: alue on vain merkitty. Kuvasi lähetetään, kun napsautat Luo.",
+      "fr": "Pas encore généré : la zone est seulement marquée. Votre image est envoyée lorsque vous cliquez sur Générer.",
+      "id": "Belum dibuat: area baru ditandai. Gambar Anda dikirim saat Anda mengeklik Hasilkan.",
+      "it": "Non ancora generato: l’area è solo contrassegnata. La tua immagine viene inviata quando fai clic su Genera.",
+      "ja": "未生成：範囲はマークされているだけです。「生成」をクリックすると画像が送信されます。",
+      "ka": "ჯერ არ არის გენერირებული: არე მხოლოდ მონიშნულია. თქვენი სურათი იგზავნება, როცა დააწკაპუნებთ გენერირებაზე.",
+      "pl": "Jeszcze nie wygenerowano: obszar jest tylko zaznaczony. Obraz zostanie wysłany po kliknięciu Generuj.",
+      "pt-br": "Ainda não gerado: a área está apenas marcada. Sua imagem é enviada quando você clica em Gerar.",
+      "ru": "Ещё не сгенерировано: область только отмечена. Ваше изображение отправляется при нажатии «Создать».",
+      "sv": "Inte genererat än: området är bara markerat. Din bild skickas när du klickar på Generera.",
+      "uk": "Ще не згенеровано: область лише позначено. Ваше зображення надсилається після натискання «Згенерувати».",
+      "vi": "Chưa tạo: vùng mới chỉ được đánh dấu. Ảnh của bạn được gửi khi bạn bấm Tạo.",
+      "zh-hans": "尚未生成：区域仅作了标记。点击“生成”时才会发送您的图片。",
+      "zh-hant": "尚未生成：區域僅作了標記。按一下「生成」時才會傳送您的圖片。"
+    },
+    "Replaces the painted area using an online image service, with your own account. Your picture is sent when you click Generate.": {
+      "cs": "Nahradí vymalovanou oblast pomocí online služby pro obrázky s vaším vlastním účtem. Obrázek se odešle po kliknutí na Generovat.",
+      "de": "Ersetzt den bemalten Bereich mit einem Online-Bilddienst und deinem eigenen Konto. Dein Bild wird gesendet, wenn du auf „Generieren“ klickst.",
+      "es": "Reemplaza el área pintada con un servicio de imágenes en línea y tu propia cuenta. Tu imagen se envía al hacer clic en Generar.",
+      "fi": "Korvaa maalatun alueen verkkokuvapalvelulla omalla tililläsi. Kuvasi lähetetään, kun napsautat Luo.",
+      "fr": "Remplace la zone peinte à l’aide d’un service d’images en ligne, avec votre propre compte. Votre image est envoyée lorsque vous cliquez sur Générer.",
+      "id": "Mengganti area yang dilukis menggunakan layanan gambar daring dengan akun Anda sendiri. Gambar Anda dikirim saat Anda mengeklik Hasilkan.",
+      "it": "Sostituisce l’area dipinta usando un servizio di immagini online, con il tuo account. La tua immagine viene inviata quando fai clic su Genera.",
+      "ja": "オンラインの画像サービスと自分のアカウントを使って、ペイントした範囲を置き換えます。「生成」をクリックすると画像が送信されます。",
+      "ka": "ცვლის მოხატულ არეს ონლაინ გამოსახულების სერვისით, თქვენი ანგარიშით. თქვენი სურათი იგზავნება, როცა დააწკაპუნებთ გენერირებაზე.",
+      "pl": "Zastępuje zamalowany obszar za pomocą internetowej usługi obrazów z użyciem Twojego konta. Obraz zostanie wysłany po kliknięciu Generuj.",
+      "pt-br": "Substitui a área pintada usando um serviço de imagens online, com a sua própria conta. Sua imagem é enviada quando você clica em Gerar.",
+      "ru": "Заменяет закрашенную область с помощью онлайн-сервиса изображений с вашей учётной записью. Ваше изображение отправляется при нажатии «Создать».",
+      "sv": "Ersätter det målade området med en bildtjänst online, med ditt eget konto. Din bild skickas när du klickar på Generera.",
+      "uk": "Замінює зафарбовану область за допомогою онлайн-сервісу зображень з вашим власним обліковим записом. Ваше зображення надсилається після натискання «Згенерувати».",
+      "vi": "Thay vùng đã tô bằng dịch vụ ảnh trực tuyến, dùng tài khoản của riêng bạn. Ảnh của bạn được gửi khi bạn bấm Tạo.",
+      "zh-hans": "使用在线图像服务和您自己的账号替换所绘区域。点击“生成”时才会发送您的图片。",
+      "zh-hant": "使用線上影像服務和您自己的帳號取代所繪區域。按一下「生成」時才會傳送您的圖片。"
+    }
+  },
+  "formats": {}
+}

@@ -874,7 +874,8 @@ fn issue_694_masking_panel_ergonomics_and_overlay_menu() {
     assert_eq!(h.app.ui.mask_unselected_pins, !unsel_before);
 
     // Centered title above amount slider
-    assert!(has(&mut h, "maskAmountName"));
+    // (the new look has no centred name over the slider)
+    assert!(has(&mut h, "maskAmountName") || h.app.compact());
     assert!(has(&mut h, "slider:amount"));
 
     // Core action buttons are present

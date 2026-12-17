@@ -2641,7 +2641,7 @@
   "Set Up a Service…": "Configurar um serviço…",
   "Sharper result for a large area": "Resultado mais nítido em áreas grandes",
   "Too many requests: ask for fewer variations or paint a smaller area.": "Solicitações demais: peça menos variações ou pinte uma área menor.",
-  "Not generated yet: the area is only marked. Nothing is sent until you click Generate.": "Ainda não gerado: a área só está marcada. Nada é enviado até você clicar em Gerar.",
+  "Not generated yet: the area is only marked. Your picture is sent when you click Generate.": "Ainda não gerado: a área só está marcada. Nada é enviado até você clicar em Gerar.",
   "The spot was moved or resized since it was generated: the photo shows through until you generate it again.": "O ponto foi movido ou redimensionado depois de gerado: a foto aparece até você gerá-lo de novo.",
   "The generated pixels are missing from this catalog (moved or deleted): the photo shows through. Generate it again to restore it.": "Os pixels gerados estão faltando neste catálogo (movidos ou excluídos): a foto aparece. Gere de novo para restaurá-los.",
   "Retry": "Tentar de novo",

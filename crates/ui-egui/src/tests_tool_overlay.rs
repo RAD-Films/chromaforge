@@ -447,7 +447,7 @@ fn a_spot_pins_menu_stays_open_until_an_item_is_picked() {
     // hidden pins (the default), and shown pins by the right edge, where the menu hangs off the photo
     for (x, shown) in [(0.5, false), (0.99, true)] {
         let (mut h, pin) = spot_menu(x, shown);
-        let item = text_at(&h, "Delete (⌫)").expect("the menu's Delete");
+        let item = text_at(&h, "Delete (⌫)").or_else(|| text_at(&h, "Delete")).expect("the menu's Delete");
         let panel = h.app.right_panel_rect.expect("the Remove panel").center();
         for at in [pin + egui::vec2(40.0, 30.0), panel, item] {
             pointer_at(&mut h, at);

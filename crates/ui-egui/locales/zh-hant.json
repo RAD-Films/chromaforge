@@ -2602,7 +2602,7 @@
   "Set Up a Service…": "設定服務…",
   "Sharper result for a large area": "大區域結果更清晰",
   "Too many requests: ask for fewer variations or paint a smaller area.": "請求過多：請減少變體數量或塗抹更小的區域。",
-  "Not generated yet: the area is only marked. Nothing is sent until you click Generate.": "尚未生成：該區域僅被標記。點擊「生成」之前不會傳送任何內容。",
+  "Not generated yet: the area is only marked. Your picture is sent when you click Generate.": "尚未生成：該區域僅被標記。點擊「生成」之前不會傳送任何內容。",
   "The spot was moved or resized since it was generated: the photo shows through until you generate it again.": "生成後該點被移動或調整了大小：重新生成之前會顯示原相片。",
   "The generated pixels are missing from this catalog (moved or deleted): the photo shows through. Generate it again to restore it.": "此目錄中缺少生成的像素（已移動或刪除）：將顯示原相片。重新生成即可復原。",
   "Retry": "重試",

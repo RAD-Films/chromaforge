@@ -3,7 +3,7 @@
 
 use serde_json::{Value, json};
 
-use super::settings::{heading, hint, row};
+use super::settings::{hint, row};
 use crate::LccApp;
 use crate::theme::Tokens;
 use crate::widgets::{register, text_button};
@@ -11,7 +11,9 @@ use crate::widgets::{register, text_button};
 pub fn settings_tab(app: &mut LccApp, ui: &mut egui::Ui, t: &Tokens) {
     let m = app.session.execute("profiles.manager", &json!({})).unwrap_or_default();
     // first: a long list of bodies or camera profiles below never pushes it out of view
-    heading(ui, t, "Profiles");
+    let camera: Vec<Value> = m["camera"].as_array().cloned().unwrap_or_default();
+    let mut cards = super::settings_cards::Cards::begin(ui);
+    cards.card(ui, "Profiles", |ui| {
     hint(
         ui,
         t,
@@ -20,7 +22,8 @@ pub fn settings_tab(app: &mut LccApp, ui: &mut egui::Ui, t: &Tokens) {
     if crate::dialog_frame::control_row(ui, |ui| text_button(ui, "profilesOpenManager", crate::i18n::tr("Profile Manager…"), false).clicked()) {
         let _ = app.run("dialog.profileManager", json!({}));
     }
-    heading(ui, t, "Camera bodies");
+    });
+    cards.card(ui, "Camera bodies", |ui| {
     hint(
         ui,
         t,
@@ -40,7 +43,7 @@ pub fn settings_tab(app: &mut LccApp, ui: &mut egui::Ui, t: &Tokens) {
         row(ui, t, &label, |ui| {
             let shown = options.iter().find(|(id, _)| *id == current).map(|(_, n)| n.clone()).unwrap_or_else(|| current.clone());
             let mut chosen = current.clone();
-            let combo = crate::widgets::combo_box(format!("bodyProfile{i}")).width(240.0).selected_text(shown).show_ui(ui, |ui| {
+            let combo = crate::widgets::combo_box(format!("bodyProfile{i}")).width(super::settings::combo_w(ui, 240.0)).selected_text(shown).show_ui(ui, |ui| {
                 for (id, name) in &options {
                     ui.selectable_value(&mut chosen, id.clone(), name);
                 }
@@ -58,9 +61,9 @@ pub fn settings_tab(app: &mut LccApp, ui: &mut egui::Ui, t: &Tokens) {
     }
     // the imported camera profiles (.dcp): deleted here, with their copy as the camera's default (OneSlips,
     // LR-PROF-IMPORT `profile.deleteCamera`)
-    let camera: Vec<Value> = m["camera"].as_array().cloned().unwrap_or_default();
+    });
     if !camera.is_empty() {
-        heading(ui, t, "Camera profiles");
+        cards.card(ui, "Camera profiles", |ui| {
         hint(
             ui,
             t,
@@ -83,7 +86,9 @@ pub fn settings_tab(app: &mut LccApp, ui: &mut egui::Ui, t: &Tokens) {
                 }
             });
         }
+        });
     }
+    cards.end(ui);
 }
 
 /// The camera profiles a body of `camera` can start with: the camera's default, the built-in colour,

@@ -53,6 +53,7 @@ pub mod credits;
 pub mod cull_toast;
 pub mod date_picker;
 pub mod dialog_frame;
+pub mod dialog_look;
 pub mod dng_update_task;
 pub mod docking;
 mod drop_overlay;
@@ -198,6 +199,8 @@ mod tests_chart_profile;
 #[cfg(test)]
 mod tests_classic;
 #[cfg(test)]
+mod tests_windows;
+#[cfg(test)]
 mod tests_clipping;
 #[cfg(test)]
 mod tests_color_readout;
@@ -229,6 +232,8 @@ mod tests_crop_tool;
 mod tests_cull_stand_ins;
 #[cfg(test)]
 mod tests_culling_cells;
+#[cfg(test)]
+mod tests_film_strip;
 #[cfg(test)]
 mod tests_curve;
 #[cfg(test)]
@@ -374,6 +379,8 @@ mod tests_masking;
 #[cfg(test)]
 mod tests_masking_layout;
 #[cfg(test)]
+mod tests_masks_look;
+#[cfg(test)]
 mod tests_menu_toggles;
 #[cfg(test)]
 mod tests_menubar;
@@ -391,6 +398,8 @@ mod tests_modules;
 mod tests_mouse_nav;
 #[cfg(test)]
 mod tests_new_grid;
+#[cfg(test)]
+mod tests_nui_dialogs;
 #[cfg(test)]
 mod tests_offline;
 #[cfg(test)]
@@ -453,6 +462,8 @@ mod tests_sam_setup;
 mod tests_scroll;
 #[cfg(test)]
 mod tests_settings_back;
+#[cfg(test)]
+mod tests_settings_look;
 #[cfg(test)]
 mod tests_settings_profiles;
 #[cfg(test)]

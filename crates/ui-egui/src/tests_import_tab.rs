@@ -543,16 +543,28 @@ fn the_import_bar_keeps_the_folder_name_whole_and_stays_inside_its_row() {
             .widgets
             .iter()
             .filter(|(w, r)| {
-                (w.starts_with("button:browse")
-                    || w.starts_with("button:importTake-")
+                ((w.starts_with("button:browse") && !w.starts_with("button:browseShow"))
                     || w.starts_with("importCrumb:")
-                    || w.contains("importGo")
                     || w.contains("importDevelop"))
                     && r.width() > 0.0
             })
             .cloned()
             .collect();
-        assert!(items.iter().any(|(w, _)| w.contains("importGo")), "{size:?}: the Import button is on the bar");
+        // (the new look's Import key is in the bar under the photos)
+        let go = widget_rect(&h, "importGo").expect("the Import button");
+        let bottom = widget_rect(&h, "importBottomBar").expect("the bottom bar");
+        assert!(bottom.expand(0.5).contains_rect(go), "{size:?}: the Import button {go:?} is in the bottom bar {bottom:?}");
+        // what the Import key takes is chosen in the same bar, its keys clear of the folder bar above
+        for i in 0..3 {
+            let take = widget_rect(&h, &format!("button:importTake-{i}"));
+            if let Some(take) = take {
+                assert!(bottom.expand(0.5).contains_rect(take), "{size:?}: Take key {i} {take:?} is in the bottom bar {bottom:?}");
+                assert!(take.right() <= go.left() + 0.5, "{size:?}: Take key {i} {take:?} clears the Import button {go:?}");
+            } else {
+                // no room in the bar: the settings card has it
+                assert!(widget_rect(&h, &format!("button:importTakeSettings-{i}")).is_some() || size[0] < 1200.0, "{size:?}: Take is somewhere");
+            }
+        }
         for (w, r) in &items {
             assert!(bar.expand(0.5).contains_rect(*r), "{size:?}: {w} {r:?} stays inside the bar {bar:?}");
             if !w.starts_with("importCrumb:") {
@@ -714,4 +726,63 @@ fn import_from_checks_its_recent_folders_off_the_ui_thread() {
     assert_eq!(rows(&h), 2, "the frame didn't look at the disk: the deleted folder stays until the background check");
     assert!(h.step_until(SETTLE, |h| rows(h) == 1), "the background check drops it: {}", rows(&h));
     let _ = std::fs::remove_dir_all(&b);
+}
+
+/// The Import settings in Compact with a folder service: Copy and Move draw the whole How card (Into, Folders, Rename
+/// with Tags, Example, Raws as DNG) and the Apply card holds two presets, every row inside the settings column. With
+/// `LCC_SNAP_DIR` set the pictures are written there.
+#[test]
+fn the_how_and_apply_cards_draw_for_copy_and_move_in_compact() {
+    let dir = folder("cards", 2);
+    for (name, mv) in [("copy", false), ("move", true)] {
+        let services =
+            crate::Services { png: None, pick_folder: Some(Box::new(|| Some("E:/Photos/2026/Weddings".to_string()))), ..Default::default() };
+        let mut app = LccApp::new(lcc_engine::Session::new(), services);
+        app.ui.view = ViewMode::PhotoGrid;
+        app.ui.settings.compact_layout = true;
+        let mut h = Headless::new(app, [1920.0, 1080.0], 1.0);
+        exec(&mut h, "library.browse", json!({"path": dir.to_string_lossy()}));
+        exec(&mut h, "library.selectAll", json!({}));
+        let ids: Vec<String> = h.app.session.presets.iter().take(2).map(|p| p.id.clone()).collect();
+        let o = &mut h.app.ui.settings.import_tab.opts;
+        o.copy = true;
+        o.move_files = mv;
+        o.destination = "E:/Photos/2026/Weddings".into();
+        o.organize = "date".into();
+        o.rename = "HW_{seq:4}".into();
+        o.presets = ids;
+        h.settle(SETTLE);
+        for id in [
+            "field:importRename",
+            "button:importRenameTags",
+            "combo:importOrganize",
+            "button:importDest",
+            "label:importExample",
+            "button:importPresetsManage",
+        ] {
+            assert!(has_widget(&mut h, id), "{name}: {id} is drawn");
+        }
+        assert_eq!(has_widget(&mut h, "check:importDng"), !mv, "{name}: Raws as DNG is a copy's choice");
+        let column = widget_rect(&h, "importSettings").or_else(|| widget_rect(&h, "panel:importTab")).expect("the settings column");
+        for (w, r) in h
+            .app
+            .widgets
+            .iter()
+            .filter(|(w, _)| w.starts_with("field:import") || w.starts_with("button:importPreset") || w.starts_with("check:import"))
+        {
+            assert!(column.expand(1.0).contains_rect(*r), "{name}: {w} {r:?} stays inside {column:?}");
+        }
+        if let Ok(out) = std::env::var("LCC_SNAP_DIR") {
+            let img = h.snapshot(SETTLE);
+            let rgba = lcc_raster::Rgba8::from_fn(img.size[0], img.size[1], |x, y| {
+                img.pixels.get(y * img.size[0] + x).map_or([0, 0, 0, 255], |c| c.to_array())
+            });
+            let o = lcc_engine::export::ExportOptions { format: lcc_engine::export::ExportFormat::Png, ..Default::default() };
+            let _ = std::fs::write(
+                std::path::Path::new(&out).join(format!("import-{name}.png")),
+                lcc_engine::export::encode_image(&rgba, &o).unwrap_or_default(),
+            );
+        }
+    }
+    let _ = std::fs::remove_dir_all(&dir);
 }

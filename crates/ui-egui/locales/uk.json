@@ -2795,7 +2795,7 @@
   "Set Up a Service…": "Налаштувати сервіс…",
   "Sharper result for a large area": "Різкіший результат для великої ділянки",
   "Too many requests: ask for fewer variations or paint a smaller area.": "Забагато запитів: виберіть менше варіантів або зафарбуйте меншу ділянку.",
-  "Not generated yet: the area is only marked. Nothing is sent until you click Generate.": "Ще не створено: ділянку лише позначено. Нічого не надсилається, доки ви не натиснете «Створити».",
+  "Not generated yet: the area is only marked. Your picture is sent when you click Generate.": "Ще не створено: ділянку лише позначено. Нічого не надсилається, доки ви не натиснете «Створити».",
   "The spot was moved or resized since it was generated: the photo shows through until you generate it again.": "Точку перемістили або змінили її розмір після створення: доки ви не створите її знову, видно вихідне фото.",
   "The generated pixels are missing from this catalog (moved or deleted): the photo shows through. Generate it again to restore it.": "Створені пікселі відсутні в цьому каталозі (переміщені або видалені): видно вихідне фото. Створіть знову, щоб відновити.",
   "Retry": "Повторити",
