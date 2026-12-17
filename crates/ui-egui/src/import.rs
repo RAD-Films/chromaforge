@@ -2497,7 +2497,7 @@ fn stack_row_dense(ui: &mut egui::Ui, i: usize, n: usize, name: &str, action: &m
     use crate::look::{Draw, Is, Mark, parts};
     let rect = ui.max_rect();
     let g = crate::look::style_of(ui).grid;
-    let keys_w = 3.0 * g.number_w;
+    let keys_w = 3.0 * g.control_h;
     let keys = Rect::from_min_size(pos2(rect.right() - keys_w, rect.top()), vec2(keys_w, rect.height()));
     let joints = Draw::of(ui).joined(keys, &[3]);
     let items = [
@@ -2516,7 +2516,13 @@ fn stack_row_dense(ui: &mut egui::Ui, i: usize, n: usize, name: &str, action: &m
     }
     let text = Rect::from_min_max(rect.min, pos2(keys.left() - g.step, rect.bottom()));
     let d = Draw::of(ui);
-    d.text(text, egui::Align::Min, rect.center().y, d.body(), &format!("{}. {name}", i + 1));
+    let full = format!("{}. {name}", i + 1);
+    let shown = crate::panels::lib_form::cut_end(&full, text.width(), |t| d.wide(t));
+    d.text(text, egui::Align::Min, rect.center().y, d.body(), &shown);
+    let r = ui.interact(text, ui.id().with(("importPresetName", i)), egui::Sense::hover());
+    if shown != full {
+        r.on_hover_text(full);
+    }
     register(ui.ctx(), format!("label:importPreset-{i}"), text);
 }
 
