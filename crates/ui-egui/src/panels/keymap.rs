@@ -224,6 +224,7 @@ fn module_keys(app: &LccApp, ui: &mut egui::Ui, t: &Tokens, mac: bool, needle: &
         for (sc, label) in keys {
             if name_w > 0.0 {
                 ui.allocate_ui_with_layout(egui::vec2(name_w, 20.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                    ui.set_min_size(egui::vec2(name_w, 20.0));
                     ui.add(egui::Label::new(RichText::new(crate::i18n::tr(label)).color(t.text_label)).truncate())
                 });
             } else {
@@ -232,6 +233,7 @@ fn module_keys(app: &LccApp, ui: &mut egui::Ui, t: &Tokens, mac: bool, needle: &
             if name_w > 0.0 {
                 // one row height and the same columns as the list below
                 ui.allocate_ui_with_layout(egui::vec2(150.0, 20.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                    ui.set_min_size(egui::vec2(150.0, 20.0));
                     ui.add_space(6.0);
                     ui.label(RichText::new(menu_text(sc, mac)).color(t.text))
                 });
@@ -265,6 +267,7 @@ fn row(app: &mut LccApp, ui: &mut egui::Ui, t: &Tokens, b: &Bindable, sc: Option
     let dense = name_w > 0.0;
     if dense {
         ui.allocate_ui_with_layout(egui::vec2(name_w, 20.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+            ui.set_min_size(egui::vec2(name_w, 20.0));
             ui.add(egui::Label::new(name).truncate())
         })
         .inner
