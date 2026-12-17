@@ -192,7 +192,8 @@ fn panel_state_is_per_module_and_persists() {
 #[test]
 fn every_module_draws_and_the_picker_hides_modules() {
     let mut h = demo();
-    for m in ModuleId::ALL {
+    // (Export is a popup now: its command opens that and the module stays)
+    for m in ModuleId::ALL.into_iter().filter(|m| *m != ModuleId::Export) {
         run(&mut h, m.command(), json!({}));
         h.settle(SETTLE);
         let img = h.snapshot(T);
@@ -499,28 +500,6 @@ fn identity_plate_setup_edits_the_plate_and_cancel_restores_it() {
     assert_eq!(r["ok"], false, "{r}");
 }
 
-/// The Export module previews what is exported and starts the export from its column; the
-/// settings column can be dragged narrower.
-#[test]
-fn export_module_previews_and_resizes() {
-    let mut h = demo();
-    run(&mut h, "library.selectAll", json!({}));
-    run(&mut h, "module.export", json!({}));
-    h.settle(SETTLE);
-    assert_eq!(h.app.ui.module, ModuleId::Export);
-    assert!(h.app.ui.dialog.is_none(), "the desktop layout shows the module, not the dialog");
-    for id in ["module:export", "view:export:preview", "panel:export:settings", "button:export:start"] {
-        assert!(has_widget(&h, id), "{id}");
-    }
-    let width = |h: &Headless| h.app.widgets.iter().find(|(w, _)| w == "panel:export:settings").map(|(_, r)| r.width()).unwrap();
-    let before = width(&h);
-    let handle = h.app.widgets.iter().find(|(w, _)| w == "handle:export:column").map(|(_, r)| r.center()).unwrap();
-    let r = h.request("ui.drag", json!({"x": handle.x, "y": handle.y, "toX": handle.x + 80.0, "toY": handle.y, "steps": 8}), T);
-    assert_eq!(r["ok"], true, "{r}");
-    h.settle(SETTLE);
-    assert!(width(&h) < before, "dragging the edge right narrows the column");
-}
-
 /// Export leaves you where you were. From Develop with four photos selected, Ctrl+Shift+E opens the
 /// Export dialog over Develop, and cancelling or exporting keeps the module, all four photos and the
 /// same one on screen. The Export and Print modules keep the selection too.
@@ -671,19 +650,4 @@ fn test_square_grid_view_state_persists_across_restart() {
     ui_square.view = ViewMode::Detail;
     let sanitized_square = ui_square.sanitized();
     assert_eq!(sanitized_square.view, ViewMode::SquareGrid, "StartupView::SquareGrid opens in SquareGrid");
-}
-
-/// The Export module's preview of a single photo draws the loupe's own render (the thumbnail
-/// ladder stops at 512 px; the preview area is larger), with the thumbnail standing in first.
-#[test]
-fn export_module_single_photo_preview_renders_full_quality() {
-    let mut h = demo();
-    let id = h.app.session.visible_cloned()[0];
-    run(&mut h, "library.select", json!({"ids": [id.0]}));
-    run(&mut h, "module.export", json!({}));
-    assert!(h.settle(SETTLE));
-    let main = h.app.renderer.textures.get(&crate::render::Slot::Main);
-    assert!(main.is_some_and(|t| t.photo == id && t.quick.is_none()), "the preview has the loupe's render of the photo");
-    let long = main.map(|t| t.size[0].max(t.size[1])).unwrap_or(0);
-    assert!(long > 512, "the render is bigger than the thumbnail ladder's 512 px cap (got {long})");
 }

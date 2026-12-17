@@ -149,8 +149,9 @@ pub(crate) fn show(app: &mut LccApp, ctx: &egui::Context) -> bool {
         crate::settings_screen::show(app, ctx);
         return true;
     }
-    // Export: a full-window screen in every layout
-    if matches!(app.ui.dialog, Some(Dialog::Export { .. })) {
+    // Export: the new look has its popup (drawn with the dialogs); the other layouts keep the
+    // full-window screen
+    if matches!(app.ui.dialog, Some(Dialog::Export { .. })) && !crate::look::active(ctx) {
         crate::panels::dialogs::export_screen(app, ctx);
         return true;
     }

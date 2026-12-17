@@ -1378,7 +1378,7 @@ mod tests {
                 let rect = |id: &str| app.widgets.iter().find(|entry| entry.0 == id).unwrap_or_else(|| panic!("no widget {id}")).1;
                 if export {
                     let dialog = rect("dialog:window");
-                    for id in ["button:exportNamingTags", "button:exportChooseFolder", "button:exportSavePreset"] {
+                    for id in ["button:exportNamingAdd", "button:exportChooseFolder", "button:exportSavePreset"] {
                         // (sideways: the options below the fold scroll into view)
                         let r = rect(id);
                         assert!(dialog.left() <= r.left() && r.right() <= dialog.right(), "{id} spills outside {dialog:?}: {r:?}");
