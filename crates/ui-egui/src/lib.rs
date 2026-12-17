@@ -199,6 +199,8 @@ mod tests_chart_profile;
 #[cfg(test)]
 mod tests_classic;
 #[cfg(test)]
+mod tests_windows;
+#[cfg(test)]
 mod tests_clipping;
 #[cfg(test)]
 mod tests_color_readout;
