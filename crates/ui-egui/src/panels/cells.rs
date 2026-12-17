@@ -120,18 +120,35 @@ pub fn extras(app: &mut LccApp, ui: &egui::Ui, id: PhotoId, r: Rect, square: boo
     if badges.is_empty() {
         return;
     }
-    // a row of small badges at the image's top right (below the virtual-copy tag)
+    // the new look: the badges stand in the cell's foot beside the edit mark, quiet, and go before it when room is short;
+    // the photo stays clean
+    let foot = super::grid_look::foot_free(ui.ctx(), id.0).filter(|_| drawn.is_some());
+    // otherwise a row of small badges at the image's top right (below the virtual-copy tag)
     let size = 18.0;
     let copy_on_photo = drawn.is_none_or(|(_, on_photo)| on_photo);
     let top = img.top() + if p.virtual_copy_name().is_some() && copy_on_photo { 30.0 } else { 6.0 };
     let mut x = img.right() - 6.0;
+    let mut foot_x = foot.map_or(0.0, |(free, _, _)| free.right());
     for (key, icon, tip, color) in badges {
-        let br = Rect::from_min_size(pos2(x - size, top), vec2(size, size));
-        if !img.contains_rect(br) {
-            break;
-        }
-        ui.painter().rect_filled(br, 4.0, Color32::from_black_alpha(150));
-        paint(ui.painter(), br.shrink(3.0), icon, color);
+        let br = if let Some((free, tick, foot_ink)) = foot {
+            let br = Rect::from_center_size(pos2(foot_x - tick / 2.0, free.center().y), vec2(tick, tick));
+            if br.left() < free.left() {
+                break;
+            }
+            let s = crate::look::style_of(ui);
+            let ink = if color == Color32::WHITE { foot_ink.gamma_multiply(0.75) } else { color };
+            paint(ui.painter(), br, icon, ink);
+            foot_x -= tick + s.grid.step;
+            br
+        } else {
+            let br = Rect::from_min_size(pos2(x - size, top), vec2(size, size));
+            if !img.contains_rect(br) {
+                break;
+            }
+            ui.painter().rect_filled(br, 4.0, Color32::from_black_alpha(150));
+            paint(ui.painter(), br.shrink(3.0), icon, color);
+            br
+        };
         register(ui.ctx(), format!("badge:{key}:{}", id.0), br);
         let resp = ui.interact(br, egui::Id::new(("cell-badge", key, id.0)), Sense::click());
         crate::access::named(&resp, egui::WidgetType::Button, &tip);

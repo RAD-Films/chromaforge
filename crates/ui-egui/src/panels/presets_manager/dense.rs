@@ -23,7 +23,7 @@ const AT_IMPORT_AT: f32 = 0.52;
 const KEY_W: f32 = 20.0;
 
 /// A plain icon in a row (no key face): lit while the pointer is over it. Addressable as `icon:{id}`.
-fn plain_icon(ui: &mut Ui, rect: Rect, id: &str, icon: Icon, lit: bool, enabled: bool, tip: &str) -> egui::Response {
+pub(crate) fn plain_icon(ui: &mut Ui, rect: Rect, id: &str, icon: Icon, lit: bool, enabled: bool, tip: &str) -> egui::Response {
     let resp = ui.interact(rect, ui.id().with(id), if enabled { Sense::click() } else { Sense::hover() });
     register(ui.ctx(), format!("icon:{id}"), rect);
     let s = look::style_of(ui);
@@ -95,7 +95,16 @@ pub(super) fn body(app: &mut LccApp, ui: &mut Ui, query: &mut String, confirm: &
     let height = (ui.max_rect().bottom() - ui.cursor().top() - footer - keys_h - 2.0 * spacing - 12.0).max(120.0);
     let (area, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
     let gap = 8.0;
-    let left_w = (area.width() * 0.3).clamp(190.0, 270.0).min(area.width() * 0.5);
+    // the keys under the lists are all of one size: as wide as the longest name
+    let key_w = {
+        let d = Draw::of(ui);
+        ["New Group…", "Restore Built-ins", "Import…", "Import Folder…", "Export User Presets…", "Export for Lightroom…"]
+            .iter()
+            .map(|n| d.key_w(tr(n)))
+            .fold(0.0_f32, f32::max)
+            .ceil()
+    };
+    let left_w = (area.width() * 0.3).clamp(2.0 * key_w + ui.spacing().item_spacing.x + 4.0, 330.0).min(area.width() * 0.5);
     let left_rect = Rect::from_min_size(area.min, vec2(left_w, area.height()));
     let right_rect = Rect::from_min_max(pos2(left_rect.right() + gap, area.top()), area.max);
     let d = Draw::of(ui);
@@ -114,7 +123,6 @@ pub(super) fn body(app: &mut LccApp, ui: &mut Ui, query: &mut String, confirm: &
         let room = Rect::from_center_size(pos2(at_x, right_rect.top() + 2.0 + (head_h - 2.0) / 2.0), vec2(70.0, head_h));
         d.text(room, Align::Center, room.center().y, d.strong(), tr("At Import"));
     }
-    drop(d);
     // the groups
     let row_h = s.grid.list_row;
     let confirm_h = table::confirm_h(ui.ctx());
@@ -211,8 +219,11 @@ pub(super) fn body(app: &mut LccApp, ui: &mut Ui, query: &mut String, confirm: &
         d.text(room, Align::Min, room.top() + s.grid.list_row / 2.0, d.dim(), text);
     }
     // the keys under the lists: groups at the left, files at the right
-    let t2 = t.clone();
+    let t2 = t;
+    let keys = vec2(key_w, s.grid.footer_key);
     ui.horizontal(|ui| {
+        ui.spacing_mut().interact_size = keys;
+        ui.spacing_mut().button_padding.x = 4.0;
         let w = left_w;
         ui.allocate_ui_with_layout(vec2(w, s.grid.footer_key), egui::Layout::left_to_right(Align::Center), |ui| {
             toolbar_groups(app, ui, &t2, confirm, rename, &mut actions);
@@ -222,9 +233,14 @@ pub(super) fn body(app: &mut LccApp, ui: &mut Ui, query: &mut String, confirm: &
             toolbar_files(app, ui, &mut actions);
         });
     });
-    let n = crate::panels::grid::group_digits(app.session.presets.len());
-    let h = crate::panels::grid::group_digits(app.session.preset_hidden.len());
-    ui.label(RichText::new(tr_format!("{n} presets, {h} hidden", n = n, h = h)).font(t.font(s.text.body)).color(s.ink_dim));
+    let group_drag = matches!(table::dragged(ui.ctx(), KEY), Some(Dragged::Group(_)));
+    ui.ctx().data_mut(|d| {
+        if group_drag {
+            d.insert_temp(egui::Id::new("managerDragMaxX"), left_rect.right());
+        } else {
+            d.remove::<f32>(egui::Id::new("managerDragMaxX"));
+        }
+    });
     ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new("presetsManagerDrawn"), (0usize, right.len())));
     let presets = &app.session.presets;
     table::drag_tick(ui.ctx(), &t, KEY, |dr| match dr {
@@ -524,7 +540,7 @@ fn preset_row(
 
 /// Asking before a preset is deleted, in its row: the question, then Delete and Cancel. `Some(true)`:
 /// delete; `Some(false)`: cancelled.
-fn confirm_row(ui: &mut Ui, s: &Style, t: &Tokens, key: &str, question: &str) -> Option<bool> {
+pub(crate) fn confirm_row(ui: &mut Ui, s: &Style, t: &Tokens, key: &str, question: &str) -> Option<bool> {
     let (rect, _, _) = table::row(ui, s.grid.list_row, (key, "confirm"));
     let mut out = None;
     let w = 56.0;

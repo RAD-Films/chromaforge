@@ -10,7 +10,7 @@ use super::look_rows;
 use crate::LccApp;
 use crate::icons::{Icon, paint};
 use crate::theme::Tokens;
-use crate::widgets::{divider, flyout_row, icon_button, one_line, register, slider, text_button};
+use crate::widgets::{divider, icon_button, one_line, register, slider, text_button};
 
 const fn spec(id: &'static str, label: &'static str, min: f64, max: f64, step: f64, decimals: u8, track: Track) -> ControlSpec {
     ControlSpec { id, label, section: Section::Light, min, max, default: 0.0, step, decimals, track, shade: lcc_develop::Shade::Plain }
@@ -86,6 +86,29 @@ fn group_changed(a: &LocalAdjustments, ids: &[&str]) -> bool {
 /// in [`crate::state::UiState::folded_sections`], so open unless folded). A dot after the title
 /// marks a section whose sliders are not all at 0, so a folded one still shows it does something.
 /// Says whether the section is open.
+/// A sub-tool of a mask's section (Curve, Color Mixer, Point Color): in the new look a section bar of its own with the
+/// chevron at the left, as the sections around it; otherwise the usual flyout row. Addressable as `flyout:{id}`.
+fn mask_flyout(ui: &mut egui::Ui, id: &str, title: &str, icon: Icon, open: bool) -> egui::Response {
+    if look_rows::Lay::of(ui).is_none() {
+        return crate::widgets::flyout_row(ui, id, title, icon, open);
+    }
+    let title = crate::i18n::tr(title);
+    let h = crate::theme::COMPACT_SECTION_H;
+    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), h), Sense::hover());
+    let resp = ui.interact(r, ui.id().with(("flyout", id)), Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::CollapsingHeader, true, open, title));
+    register(ui.ctx(), format!("flyout:{id}"), r);
+    let state = if resp.has_focus() {
+        crate::look::State::Focused
+    } else if resp.hovered() {
+        crate::look::State::Hover
+    } else {
+        crate::look::State::Normal
+    };
+    crate::look::Draw::of(ui).header(r, title, open, state);
+    resp
+}
+
 fn section_header(app: &mut LccApp, ui: &mut egui::Ui, key: &str, title: &str, changed: bool) -> bool {
     let t = Tokens::get(ui.ctx());
     let id = format!("mask:{key}");
@@ -335,9 +358,13 @@ pub fn show(app: &mut LccApp, ui: &mut egui::Ui, id: PhotoId) {
         };
         // one line kept for the status whether or not there is one: the AI masks' background work must not move the
         // controls under it (one line, cut short when narrow, so it never grows either)
-        ui.add_space(4.0);
-        let line = ui.text_style_height(&egui::TextStyle::Body);
-        let (rect, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), line), egui::Sense::hover());
+        // (the new look closes the strip up while there is nothing to say)
+        let strip = lay.is_none() || status.is_some();
+        if strip {
+            ui.add_space(4.0);
+        }
+        let line = if strip { ui.text_style_height(&egui::TextStyle::Body) } else { 0.0 };
+        let rect = if strip { ui.allocate_exact_size(egui::vec2(ui.available_width(), line), egui::Sense::hover()).0 } else { egui::Rect::NOTHING };
         if let Some(status) = status {
             let label = egui::Label::new(egui::RichText::new(crate::i18n::tr(status)).color(t.text_dim)).truncate();
             ui.put(rect, |ui: &mut egui::Ui| {
@@ -1001,7 +1028,7 @@ pub fn show(app: &mut LccApp, ui: &mut egui::Ui, id: PhotoId) {
         if *key == "light" {
             // the mask's own point curves, after the tone sliders (the Tone Curve's editor)
             let open = app.ui.flyout_open("maskCurve");
-            if flyout_row(ui, "maskCurve", "Curve", Icon::Curve, open).clicked() {
+            if mask_flyout(ui, "maskCurve", "Curve", Icon::Curve, open).clicked() {
                 app.ui.toggle_flyout("maskCurve");
             }
             if open {
@@ -1016,7 +1043,7 @@ pub fn show(app: &mut LccApp, ui: &mut egui::Ui, id: PhotoId) {
             // the mask's own Color Mixer and Point Color (a colour photo's tools, as globally)
             if !crate::is_bw(&d) {
                 let open = app.ui.flyout_open("maskMixer");
-                if flyout_row(ui, "maskMixer", "Color Mixer", Icon::Target, open).clicked() {
+                if mask_flyout(ui, "maskMixer", "Color Mixer", Icon::Target, open).clicked() {
                     app.ui.toggle_flyout("maskMixer");
                 }
                 if open {
@@ -1025,7 +1052,7 @@ pub fn show(app: &mut LccApp, ui: &mut egui::Ui, id: PhotoId) {
             }
             if !crate::is_bw(&d) {
                 let open = app.ui.flyout_open("maskPointColor");
-                if flyout_row(ui, "maskPointColor", "Point Color", Icon::Picker, open).clicked() {
+                if mask_flyout(ui, "maskPointColor", "Point Color", Icon::Picker, open).clicked() {
                     app.ui.toggle_flyout("maskPointColor");
                 }
                 if open {
@@ -1043,20 +1070,36 @@ pub fn show(app: &mut LccApp, ui: &mut egui::Ui, id: PhotoId) {
 /// Mask.
 fn next_mask_settings(app: &mut LccApp, ui: &mut egui::Ui) {
     let t = Tokens::get(ui.ctx());
-    divider(ui);
-    egui::Frame::NONE.inner_margin(egui::Margin { left: 12, right: 16, top: 4, bottom: 0 }).show(ui, |ui| {
-        let r = ui.add(egui::Label::new(egui::RichText::new(crate::i18n::tr("Settings for the next mask")).color(t.text_dim)).wrap());
-        register(ui.ctx(), "maskNextSettings", r.rect);
-        let mut on = app.session.mask_reset_new;
-        let r = ui.checkbox(&mut on, crate::i18n::tr("Reset settings on new mask"));
-        register(ui.ctx(), "maskResetNew", r.rect);
-        if r.changed() {
-            let _ = app.run("mask.next", json!({"resetNew": on}));
-        }
-    });
     // (id 0: no mask; the effect menu then sets the next mask's settings)
     let shown = lcc_develop::Mask { id: 0, adjust: app.session.mask_next, ..Default::default() };
-    super::mask_effects::effect_row(app, ui, &shown);
+    if let Some(lay) = look_rows::Lay::of(ui) {
+        // the new look: one card on the panel's columns, its name on the margin
+        look_rows::card(ui, Some((crate::i18n::tr("Settings for the next mask"), lay.cols.margin)), |ui| {
+            let line = lay.line(ui);
+            register(ui.ctx(), "maskNextSettings", line);
+            let mut on = app.session.mask_reset_new;
+            let r = lay.tick(ui, line, lay.control(line).left(), "maskResetNew", crate::i18n::tr("Reset settings on new mask"), &mut on);
+            register(ui.ctx(), "maskResetNew", r.rect);
+            if r.clicked() {
+                let _ = app.run("mask.next", json!({"resetNew": on}));
+            }
+            super::mask_effects::effect_row(app, ui, &shown);
+        });
+        look_rows::between(ui);
+    } else {
+        divider(ui);
+        egui::Frame::NONE.inner_margin(egui::Margin { left: 12, right: 16, top: 4, bottom: 0 }).show(ui, |ui| {
+            let r = ui.add(egui::Label::new(egui::RichText::new(crate::i18n::tr("Settings for the next mask")).color(t.text_dim)).wrap());
+            register(ui.ctx(), "maskNextSettings", r.rect);
+            let mut on = app.session.mask_reset_new;
+            let r = ui.checkbox(&mut on, crate::i18n::tr("Reset settings on new mask"));
+            register(ui.ctx(), "maskResetNew", r.rect);
+            if r.changed() {
+                let _ = app.run("mask.next", json!({"resetNew": on}));
+            }
+        });
+        super::mask_effects::effect_row(app, ui, &shown);
+    }
     for (key, title, ids) in GROUPS {
         if !section_header(app, ui, key, title, group_changed(&shown.adjust, ids)) {
             continue;

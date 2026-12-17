@@ -1,0 +1,43 @@
+{
+  "messages": {
+    "Service": {
+      "cs": "Služba",
+      "de": "Dienst",
+      "es": "Servicio",
+      "fi": "Palvelu",
+      "fr": "Service",
+      "id": "Layanan",
+      "it": "Servizio",
+      "ja": "サービス",
+      "ka": "სერვისი",
+      "pl": "Usługa",
+      "pt-br": "Serviço",
+      "ru": "Сервис",
+      "sv": "Tjänst",
+      "uk": "Сервіс",
+      "vi": "Dịch vụ",
+      "zh-hans": "服务",
+      "zh-hant": "服務"
+    },
+    "Nothing in this set yet": {
+      "cs": "V této sadě zatím nic není",
+      "de": "In diesem Set ist noch nichts",
+      "es": "Este conjunto aún está vacío",
+      "fi": "Tässä sarjassa ei ole vielä mitään",
+      "fr": "Rien dans cet ensemble pour le moment",
+      "id": "Belum ada isi di set ini",
+      "it": "Ancora niente in questo set",
+      "ja": "このセットにはまだ何もありません",
+      "ka": "ამ ნაკრებში ჯერ არაფერია",
+      "pl": "W tym zestawie jeszcze nic nie ma",
+      "pt-br": "Ainda não há nada neste conjunto",
+      "ru": "В этом наборе пока ничего нет",
+      "sv": "Inget i den här uppsättningen ännu",
+      "uk": "У цьому наборі поки нічого немає",
+      "vi": "Chưa có gì trong bộ này",
+      "zh-hans": "此集合中还没有内容",
+      "zh-hant": "此集合中還沒有內容"
+    }
+  },
+  "formats": {}
+}

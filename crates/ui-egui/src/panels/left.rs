@@ -20,6 +20,12 @@ pub(crate) mod classic;
 /// How wide the sidebar's content needs to be, from the widest row of the last frame: rows are
 /// drawn at this width (or the panel's, if wider), and the sidebar scrolls sideways when it
 /// exceeds the panel. One frame behind, which needs no second layout pass.
+/// The icon of a place's top row: a disk in the Import tab is a drive in the new look; Classic and Modern keep the
+/// folder icon.
+pub(crate) fn place_icon(place: &str, indent: f32, look_on: bool) -> Icon {
+    if look_on && place == "drives" && indent == 0.0 { Icon::Drive } else { Icon::Folder }
+}
+
 pub(crate) fn content_width(ctx: &egui::Context) -> f32 {
     ctx.data(|d| d.get_temp::<f32>(egui::Id::new("left-content-width"))).unwrap_or(0.0)
 }
@@ -1437,7 +1443,7 @@ pub(crate) fn folder_tree(
     let badged = lcc_engine::folder_watch::new_in(&app.session, path).map(|k| format!("{name} · {k} {}", crate::i18n::tr("new")));
     let shown = badged.as_deref().unwrap_or(name);
     // a disk in the Import tab is a drive, not a folder
-    let icon = if place == "drives" && indent == 0.0 { Icon::Drive } else { Icon::Folder };
+    let icon = place_icon(place, indent, crate::look::active(ui.ctx()));
     let resp = row(app, ui, &format!("local:{path}"), icon, shown, None, sel, indent).on_hover_text(path);
     let tr = tree_toggle(app, ui, &resp, indent, &key, open_id, &mut open, format!("folderToggle:{path}"));
     if !tr.clicked()
@@ -3152,5 +3158,19 @@ mod tests {
         let listed = super::list_subfolders(&dir.to_string_lossy());
         let _ = std::fs::remove_dir_all(&dir);
         assert_eq!(listed.iter().map(|(n, _)| n.as_str()).collect::<Vec<_>>(), expected);
+    }
+}
+
+#[cfg(test)]
+mod tests_place_icon {
+    use super::place_icon;
+    use crate::icons::Icon;
+
+    #[test]
+    fn a_disk_is_a_drive_only_in_the_new_look() {
+        assert_eq!(place_icon("drives", 0.0, true), Icon::Drive);
+        assert_eq!(place_icon("drives", 0.0, false), Icon::Folder, "Classic and Modern keep the folder icon");
+        assert_eq!(place_icon("drives", 16.0, true), Icon::Folder, "only the top row is a disk");
+        assert_eq!(place_icon("folders", 0.0, true), Icon::Folder);
     }
 }

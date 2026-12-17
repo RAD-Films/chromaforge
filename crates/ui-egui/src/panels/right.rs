@@ -203,7 +203,8 @@ fn look_sync_bar(app: &mut LccApp, ui: &mut egui::Ui, r: Rect, s: &'static crate
     register(ui.ctx(), "button:autoSyncSwitch", sw);
     let mut lit = auto;
     let tip = crate::i18n::tr(if auto { "Auto Sync is on: edits apply to every selected photo" } else { "Turn on Auto Sync" });
-    let resp = parts::switch(ui, sw, "autoSyncSwitch", crate::i18n::tr("Auto Sync"), &mut lit, Is { selected: auto, enabled: ui.is_enabled() }).on_hover_text(tip);
+    let resp = parts::switch(ui, sw, "autoSyncSwitch", crate::i18n::tr("Auto Sync"), &mut lit, Is { selected: auto, enabled: ui.is_enabled() })
+        .on_hover_text(tip);
     if resp.clicked() {
         let _ = app.run("develop.autoSync", json!({"on": !auto}));
     }
@@ -739,7 +740,7 @@ pub(crate) const REMOVE_MODES: [(Icon, &str, &str, &str); 5] = [
         Icon::Cloud,
         "Generative",
         "generate",
-        "Replaces the painted area using an online image service, with your own account. Nothing is sent until you click Generate.",
+        "Replaces the painted area using an online image service, with your own account. Your picture is sent when you click Generate.",
     ),
     (
         Icon::Bandage,
@@ -779,6 +780,8 @@ fn fill_model_section(app: &mut LccApp, ui: &mut egui::Ui) {
 /// The Remove tools in the new look: Remove, Heal and Clone over Content-Aware and Generative, as joined keys.
 fn dense_mode_bar(ui: &mut egui::Ui, lay: super::look_rows::Lay, id: &str, active_key: &str) -> Option<&'static str> {
     let g = lay.s.grid;
+    // a step of air under the tool strip
+    ui.add_space(g.step * 2.0);
     let row = lay.row(ui, 2.0 * g.form_row + g.step);
     let area = lay.whole(row);
     let area = Rect::from_min_size(area.min, vec2(area.width(), 2.0 * g.form_row));
@@ -941,12 +944,24 @@ fn special_card(app: &mut LccApp, ui: &mut egui::Ui, lay: super::look_rows::Lay,
         let several = app.session.selection.ids.len() > 1;
         let busy = app.session.sensor_job.as_ref().is_some_and(|j| !j.finished.load(std::sync::atomic::Ordering::Relaxed));
         let label = if several { crate::i18n::tr("Remove Dust from Selected") } else { crate::i18n::tr("Remove Dust") };
-        let a = Rect::from_min_size(ctl.min, vec2(half, g.control_h));
+        let a = if lay.text_fits(ui, half, &[label]) {
+            Rect::from_min_size(ctl.min, vec2(half, g.control_h))
+        } else {
+            // the name needs more than half the track: a line across the panel
+            let second = lay.line(ui);
+            Rect::from_min_size(
+                lay.whole(second).min,
+                vec2(lay.whole(second).width().min(lay.cols.track_w.max(lay.whole(second).width())), g.control_h),
+            )
+        };
         if lay.key(ui, a, "findDust", Mark::Text(label), PLAIN).on_hover_text(crate::i18n::tr(FIND_DUST_TIP)).clicked() && !busy {
             find_dust(app, ui.ctx());
         }
         let mut v = app.ui.visualize_spots;
-        let r = lay.tick(ui, line, ctl.left() + half + g.step + g.pad, "visualizeSpots", crate::i18n::tr("Visualize Spots (A)"), &mut v);
+        let text = crate::i18n::tr("Visualize Spots (A)");
+        let beside = crate::look::Draw::of(ui).wide(text) + g.tick + g.pad <= ctl.width() - half - g.step - g.pad;
+        let (tick_row, tick_x) = if beside { (line, ctl.left() + half + g.step + g.pad) } else { (lay.line(ui), ctl.left()) };
+        let r = lay.tick(ui, tick_row, tick_x, "visualizeSpots", text, &mut v);
         register(ui.ctx(), "checkbox:visualizeSpots", r.rect);
         if r.clicked() {
             app.ui.visualize_spots = v;
@@ -1158,11 +1173,8 @@ fn remove(app: &mut LccApp, ui: &mut egui::Ui, id: PhotoId) {
         });
     }
 
-    if let Some(lay) = lay {
-        dense_note(ui, lay, &crate::i18n::tr_format!("{} spot(s) on this photo", d.spots.len()));
-        if d.spots.is_empty() {
-            dense_note(ui, lay, crate::i18n::tr("Paint over a distraction on the photo to remove it."));
-        }
+    if lay.is_some() {
+        // (the new look counts the spots in the footer card)
     } else {
         padded(ui, |ui| {
             let count_str = crate::i18n::tr_format!("{} spot(s) on this photo", d.spots.len());
@@ -1172,9 +1184,6 @@ fn remove(app: &mut LccApp, ui: &mut egui::Ui, id: PhotoId) {
                 ui.label(egui::RichText::new(crate::i18n::tr("Paint over a distraction on the photo to remove it.")).size(11.0).color(t.text_dim));
             }
         });
-    }
-    if lay.is_some() {
-        super::look_rows::between(ui);
     }
 
     // with a spot selected the brush sliders edit that spot too, except a spot that shows a generated fill: it
@@ -1358,6 +1367,10 @@ fn remove(app: &mut LccApp, ui: &mut egui::Ui, id: PhotoId) {
     }
     rule(ui);
     special_removers(app, ui, id, &d);
+    if let Some(lay) = lay {
+        remove_footer_card(app, ui, lay, d.spots.len());
+        return;
+    }
     rule(ui);
     padded(ui, |ui| {
         let mut pins = app.ui.spot_pins;
@@ -1812,51 +1825,59 @@ fn keywording_dense(app: &mut LccApp, ui: &mut egui::Ui, selection: &[PhotoId], 
         // the set's drop-down
         form::row(ui, "Keyword Set", g.control_h, |ui, rect| {
             let shown = crate::i18n::builtin_label(&current, current == lcc_engine::cmd::keywords::RECENT);
-            let r = parts::dropdown(ui, rect, "kw-set", &shown, PLAIN);
+            let r = parts::dropdown(ui, rect, "kw-set", shown, PLAIN);
             register(ui.ctx(), "keywordSetCombo", r.rect);
             egui::Popup::menu(&r).show(|ui| keyword_set_menu(app, ui, &sets, &current));
         });
         // its nine keys, three to a row (⌥1–⌥9; Alt+1–Alt+9 off macOS)
         let mut kws: Vec<String> = sets["keywords"].as_array().into_iter().flatten().filter_map(|k| k.as_str().map(str::to_string)).collect();
-        if kws.is_empty() {
-            kws = vec![String::new(); 9];
-        }
+        let none_in_set = kws.is_empty();
         kws.resize(9, String::new());
         let mac = ui.ctx().os() == egui::os::OperatingSystem::Mac;
         let key = |i: usize| crate::menubar::shortcut_text(&format!("Alt+{}", i + 1), mac);
-        let toggled = form::row(ui, "", 3.0 * g.control_h, |ui, rect| {
-            let d = Draw::of(ui);
-            let joints = d.joined(rect, &[3, 3, 3]);
-            let mut toggled = None;
-            for (i, (k, j)) in kws.iter().zip(joints.iter()).enumerate() {
-                if k.is_empty() {
-                    let resp = ui.interact(j.content, ui.id().with(("kw-set-slot", i)), Sense::hover());
-                    d.joint(j, Mark::Text(""), State::Disabled);
-                    let said = format!("{} {}", crate::i18n::tr("Keyword Set"), key(i));
-                    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, false, &said));
-                    register(ui.ctx(), format!("kwSetEmpty:{}", i + 1), j.content);
-                    resp.on_hover_text(key(i));
-                    continue;
+        // a set with nothing in it is one quiet line, not nine empty keys
+        let toggled = if none_in_set {
+            form::row(ui, "", g.number_h, |ui, rect| {
+                let d = Draw::of(ui);
+                d.text(rect, egui::Align::Min, rect.center().y, d.dim(), crate::i18n::tr("Nothing in this set yet"));
+                None
+            })
+        } else {
+            form::row(ui, "", 3.0 * g.control_h, |ui, rect| {
+                let d = Draw::of(ui);
+                let joints = d.joined(rect, &[3, 3, 3]);
+                let mut toggled = None;
+                for (i, (k, j)) in kws.iter().zip(joints.iter()).enumerate() {
+                    if k.is_empty() {
+                        let resp = ui.interact(j.content, ui.id().with(("kw-set-slot", i)), Sense::hover());
+                        d.joint(j, Mark::Text(""), State::Disabled);
+                        let said = format!("{} {}", crate::i18n::tr("Keyword Set"), key(i));
+                        resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, false, &said));
+                        register(ui.ctx(), format!("kwSetEmpty:{}", i + 1), j.content);
+                        resp.on_hover_text(key(i));
+                        continue;
+                    }
+                    let chip = chips.iter().find(|c| lcc_catalog::keywords::same(&c.path, &lcc_catalog::keywords::clean(k)));
+                    let on = chip.is_some_and(|c| c.on_all());
+                    let some = chip.is_some() && !on;
+                    let short = format!("{}{}", k.rsplit('|').next().unwrap_or(k), if some { " *" } else { "" });
+                    let resp = ui.interact(j.content, ui.id().with(("kw-set-slot", i)), Sense::click());
+                    resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, on, &short));
+                    register(ui.ctx(), format!("kwSet:{}", i + 1), j.content);
+                    if on {
+                        register(ui.ctx(), format!("kwSetOn:{}", i + 1), j.content);
+                    } else if some {
+                        register(ui.ctx(), format!("kwSetSome:{}", i + 1), j.content);
+                    }
+                    let fitted = form::cut_end(&short, j.content.width() - 2.0 * g.pad, |s| d.wide(s));
+                    d.joint(j, Mark::Text(&fitted), parts::state_of(&resp, Is { selected: on, enabled: true }));
+                    if resp.on_hover_text(format!("{}: {}", k.replace('|', " › "), key(i))).clicked() {
+                        toggled = Some(i + 1);
+                    }
                 }
-                let chip = chips.iter().find(|c| lcc_catalog::keywords::same(&c.path, &lcc_catalog::keywords::clean(k)));
-                let on = chip.is_some_and(|c| c.on_all());
-                let some = chip.is_some() && !on;
-                let short = format!("{}{}", k.rsplit('|').next().unwrap_or(k), if some { " *" } else { "" });
-                let resp = ui.interact(j.content, ui.id().with(("kw-set-slot", i)), Sense::click());
-                resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, on, &short));
-                register(ui.ctx(), format!("kwSet:{}", i + 1), j.content);
-                if on {
-                    register(ui.ctx(), format!("kwSetOn:{}", i + 1), j.content);
-                } else if some {
-                    register(ui.ctx(), format!("kwSetSome:{}", i + 1), j.content);
-                }
-                d.joint(j, Mark::Text(&short), parts::state_of(&resp, Is { selected: on, enabled: true }));
-                if resp.on_hover_text(format!("{}: {}", k.replace('|', " › "), key(i))).clicked() {
-                    toggled = Some(i + 1);
-                }
-            }
-            toggled
-        });
+                toggled
+            })
+        };
         if let Some(n) = toggled {
             let _ = app.run("keyword.toggleFromSet", json!({"index": n}));
         }
@@ -1899,7 +1920,7 @@ fn keywording_dense(app: &mut LccApp, ui: &mut egui::Ui, selection: &[PhotoId], 
                     };
                     let whole = k.replace('|', " › ");
                     let shown = names.get(i).filter(|n| !n.contains(" › ")).map_or(k.as_str(), String::as_str);
-                    let name = super::keywording::chip_label(shown, false, j.content.width() - 2.0 * g.pad, |s| d.wide(s));
+                    let name = form::cut_end(&shown.replace('|', " › "), j.content.width() - 2.0 * g.pad, |s| d.wide(s));
                     let resp = ui.interact(j.content, ui.id().with(("kw-suggest", i)), Sense::click());
                     resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &whole));
                     register(ui.ctx(), format!("kwSuggest:{k}"), j.content);
@@ -2187,32 +2208,32 @@ pub(crate) fn versions_body(app: &mut LccApp, ui: &mut egui::Ui, id: PhotoId) {
                 let d = crate::look::Draw::new(ui.painter(), s);
                 d.row(r, &row, crate::look::parts::state_of(&resp, crate::look::Is { selected: current, enabled: true }));
             } else {
-            if resp.hovered() {
-                ui.painter().rect_filled(r, 4.0, t.hover.gamma_multiply(0.7));
-            }
-            // thumbnail of the version's look
-            let tr = Rect::from_min_size(r.min + vec2(4.0, 5.0), vec2(72.0, 48.0));
-            ui.painter().rect_filled(tr, 2.0, t.canvas);
-            // (only the versions in view: a photo can have many)
-            if ui.is_rect_visible(tr)
-                && let Some(job) = app.session.variant_job(id, &v.settings, 160)
-                && let Some(tex) = app.renderer.variant(job)
-            {
-                ui.painter().image(tex.id(), tr, crate::panels::presets::cover_uv(tr, tex.size), egui::Color32::WHITE);
-            }
-            let x = tr.right() + 10.0;
-            ui.painter().with_clip_rect(r.with_max_x(r.right() - 24.0)).text(
-                pos2(x, r.top() + 18.0),
-                Align2::LEFT_CENTER,
-                &v.name,
-                t.semibold(13.0),
-                t.text,
-            );
-            let painter = ui.painter().with_clip_rect(r);
-            painter.text(pos2(x, r.top() + 38.0), Align2::LEFT_CENTER, short_time(&v.created), t.font(11.0), t.text_dim);
-            if current {
-                paint(ui.painter(), Rect::from_center_size(pos2(r.right() - 14.0, r.center().y), vec2(14.0, 14.0)), Icon::Check, t.accent);
-            }
+                if resp.hovered() {
+                    ui.painter().rect_filled(r, 4.0, t.hover.gamma_multiply(0.7));
+                }
+                // thumbnail of the version's look
+                let tr = Rect::from_min_size(r.min + vec2(4.0, 5.0), vec2(72.0, 48.0));
+                ui.painter().rect_filled(tr, 2.0, t.canvas);
+                // (only the versions in view: a photo can have many)
+                if ui.is_rect_visible(tr)
+                    && let Some(job) = app.session.variant_job(id, &v.settings, 160)
+                    && let Some(tex) = app.renderer.variant(job)
+                {
+                    ui.painter().image(tex.id(), tr, crate::panels::presets::cover_uv(tr, tex.size), egui::Color32::WHITE);
+                }
+                let x = tr.right() + 10.0;
+                ui.painter().with_clip_rect(r.with_max_x(r.right() - 24.0)).text(
+                    pos2(x, r.top() + 18.0),
+                    Align2::LEFT_CENTER,
+                    &v.name,
+                    t.semibold(13.0),
+                    t.text,
+                );
+                let painter = ui.painter().with_clip_rect(r);
+                painter.text(pos2(x, r.top() + 38.0), Align2::LEFT_CENTER, short_time(&v.created), t.font(11.0), t.text_dim);
+                if current {
+                    paint(ui.painter(), Rect::from_center_size(pos2(r.right() - 14.0, r.center().y), vec2(14.0, 14.0)), Icon::Check, t.accent);
+                }
             }
             // resting on a version shows it in the loupe (nothing is changed)
             if resp.hovered() && !current {
@@ -2376,7 +2397,9 @@ pub(crate) fn history_body(app: &mut LccApp, ui: &mut egui::Ui, id: PhotoId) {
             }
             if resp.clicked() {
                 // the chevron expands; the rest of the row goes to the group's newest step
-                if several && resp.interact_pointer_pos().is_some_and(|pos| pos.x < r.left() + if crate::look::dense(ui).is_some() { 44.0 } else { 20.0 }) {
+                if several
+                    && resp.interact_pointer_pos().is_some_and(|pos| pos.x < r.left() + if crate::look::dense(ui).is_some() { 44.0 } else { 20.0 })
+                {
                     ui.ctx().data_mut(|d| d.insert_temp(open_id, !open));
                 } else {
                     let _ = app.run("history.restore", json!({"index": g.end}));
@@ -2484,6 +2507,72 @@ fn one_click_selection(app: &mut LccApp, ctx: &egui::Context, kind: &str, sel: O
     }
 }
 
+/// "2 spots on this photo", with the plural of the count.
+fn spots_on_photo(n: usize) -> String {
+    match n {
+        0 => crate::i18n::tr("No spots on this photo").to_string(),
+        1 => crate::i18n::tr("1 spot on this photo").to_string(),
+        n => crate::i18n::tr_format!("{n} spots on this photo", n = n),
+    }
+}
+
+/// The new look's last Remove card: how many spots the photo has, Show Spot Pins, Tool Overlay and Delete all spots.
+fn remove_footer_card(app: &mut LccApp, ui: &mut egui::Ui, lay: super::look_rows::Lay, spots: usize) {
+    use crate::look::{Mark, PLAIN};
+    let g = lay.s.grid;
+    super::look_rows::card(ui, None, |ui| {
+        let line = lay.line(ui);
+        let d = crate::look::Draw::of(ui);
+        d.text(lay.whole(line), egui::Align::Min, line.center().y, d.dim(), &spots_on_photo(spots));
+        if spots == 0 {
+            let line = lay.line(ui);
+            let d = crate::look::Draw::of(ui);
+            d.text(
+                lay.whole(line),
+                egui::Align::Min,
+                line.center().y,
+                d.dim(),
+                crate::i18n::tr("Paint over a distraction on the photo to remove it."),
+            );
+        }
+        let line = lay.line(ui);
+        let mut pins = app.ui.spot_pins;
+        let r = lay.tick(ui, line, lay.control(line).left(), "spotPins", crate::i18n::tr("Show Spot Pins (H)"), &mut pins);
+        register(ui.ctx(), "checkbox:spotPins", r.rect);
+        if r.clicked() {
+            let _ = app.run("view.spotPins", json!({"show": pins}));
+        }
+        // Tool Overlay: when the pins show on the photo
+        let line = lay.line(ui);
+        lay.label(ui, line, crate::i18n::tr("Tool Overlay"));
+        let current = app.ui.tool_overlay;
+        let rect = lay.track(line);
+        register(ui.ctx(), "dropdown:toolOverlay", rect);
+        let r = crate::look::parts::dropdown(ui, rect, "toolOverlay", crate::i18n::tr(current.label()), PLAIN)
+            .on_hover_text(crate::i18n::tr("When pins show on the photo (Shift+H cycles)"));
+        egui::Popup::menu(&r).show(|ui| {
+            for m in crate::state::ToolOverlay::ALL {
+                let item = ui.selectable_label(m == current, crate::i18n::tr(m.label()));
+                register(ui.ctx(), format!("toolOverlay:{}", m.name()), item.rect);
+                if item.clicked() {
+                    let _ = app.run("view.toolOverlay", json!({"mode": m.name()}));
+                }
+            }
+        });
+        if spots > 0 {
+            let line = lay.line(ui);
+            let ctl = lay.control(line);
+            let a = Rect::from_min_size(ctl.min, vec2(lay.cols.track_w.min(ctl.width()), g.control_h));
+            if lay.key(ui, a, "removeClear", Mark::Text(crate::i18n::tr("Delete all spots")), PLAIN).clicked() {
+                for i in (0..spots).rev() {
+                    let _ = app.run("spot.delete", json!({"index": i}));
+                }
+            }
+        }
+    });
+    super::look_rows::between(ui);
+}
+
 /// A line in the second ink at the margin, between cards.
 fn dense_note(ui: &mut egui::Ui, lay: super::look_rows::Lay, text: &str) {
     let g = lay.s.grid;
@@ -2508,7 +2597,16 @@ fn selection_card(
         let line = lay.line(ui);
         lay.label(ui, line, crate::i18n::tr("Selection"));
         let ctl = lay.control(line);
-        let keys = Rect::from_min_size(ctl.min, vec2(ctl.width() * 3.0 / 4.0, g.control_h));
+        // three quarters of the column, all of it, or a line of its own across the panel: whichever holds the names
+        let fits = |w: f32| lay.text_fits(ui, w / 3.0, &[crate::i18n::tr("Subtract")]) && lay.both_fits(ui, w / 3.0, crate::i18n::tr("New"));
+        let keys = if fits(ctl.width() * 0.75) {
+            Rect::from_min_size(ctl.min, vec2(ctl.width() * 0.75, g.control_h))
+        } else if fits(ctl.width()) {
+            Rect::from_min_size(ctl.min, vec2(ctl.width(), g.control_h))
+        } else {
+            let second = lay.line(ui);
+            Rect::from_min_size(lay.whole(second).min, vec2(lay.whole(second).width(), g.control_h))
+        };
         let (refine, subtract) = (app.ui.remove_sel_refine, app.ui.remove_sel_subtract);
         // latched like Add: while it is, every click or stroke starts a Remove of its own (Heal and Clone always do)
         let latched = !refine || !selectable;
@@ -2548,12 +2646,16 @@ fn selection_card(
         let line = lay.line(ui);
         lay.label(ui, line, crate::i18n::tr("Select with"));
         let ctl = lay.control(line);
-        let area = Rect::from_min_size(ctl.min, vec2(ctl.width(), 2.0 * g.control_h));
-        ui.add_space(g.control_h);
+        // two rows of four; more rows of fewer when the names would not fit
+        let longest = [crate::i18n::tr("Background"), crate::i18n::tr("Clothing"), crate::i18n::tr("Color")];
+        let per = [4_usize, 3, 2].into_iter().find(|n| lay.text_fits(ui, ctl.width() / *n as f32, &longest)).unwrap_or(2);
+        let rows_n = 8_usize.div_ceil(per);
+        let area = Rect::from_min_size(ctl.min, vec2(ctl.width(), rows_n as f32 * g.control_h));
+        ui.add_space((rows_n as f32 - 1.0) * g.control_h);
         let ways: [(&str, &str); 8] = [
             ("removeSelBrush", "Brush"),
             ("removeSelObject", "Object"),
-            ("removeSelColour", "Colour key"),
+            ("removeSelColour", "Color"),
             ("removeSelSubject", "Subject"),
             ("removeSelSky", "Sky"),
             ("removeSelClothing", "Clothing"),
@@ -2567,7 +2669,8 @@ fn selection_card(
             Some("colour") => 2,
             _ => 0,
         };
-        let resps = lay.keys(ui, area, &[&marks[..4], &marks[4..]], &ids, Some(chosen), &|_| true);
+        let rows: Vec<&[Mark<'_>]> = marks.chunks(per).collect();
+        let resps = lay.keys(ui, area, &rows, &ids, Some(chosen), &|_| true);
         for (i, r) in resps.into_iter().enumerate() {
             if !r.clicked() {
                 continue;
@@ -2681,43 +2784,6 @@ fn selected_spot_card(app: &mut LccApp, ui: &mut egui::Ui, lay: super::look_rows
     super::look_rows::between(ui);
 }
 
-#[cfg(test)]
-#[allow(clippy::items_after_test_module)]
-mod tests {
-    // Feature: the History panel greys out the steps after the cursor
-    #[test]
-    fn history_rows_after_the_cursor_are_greyed() {
-        use super::{HistoryRow, history_row};
-        let rows: Vec<_> = (0..4).map(|i| history_row(i, Some(1))).collect();
-        assert_eq!(rows, [HistoryRow::Done, HistoryRow::Current, HistoryRow::Undone, HistoryRow::Undone]);
-        assert_eq!(history_row(3, Some(3)), HistoryRow::Current, "at the latest step nothing is greyed");
-        assert_eq!(history_row(0, None), HistoryRow::Done);
-    }
-
-    // Feature: the aspect button tells what is locked
-    #[test]
-    fn aspect_label_names_presets_in_either_orientation() {
-        assert_eq!(super::aspect_label(None, Some(1.5), &[]), "Free");
-        assert_eq!(super::aspect_label(Some((1600, 900)), None, &[]), "16 × 9");
-        assert_eq!(super::aspect_label(Some((900, 1600)), None, &[]), "16 × 9", "portrait 16:9");
-        assert_eq!(super::aspect_label(Some((400, 500)), None, &[]), "4 × 5 / 8 × 10");
-    }
-
-    #[test]
-    fn aspect_label_prefers_original_over_a_coinciding_preset_and_never_shows_pixel_sizes() {
-        assert_eq!(super::aspect_label(Some((300, 200)), Some(1.5), &[]), "Original");
-        assert_eq!(super::aspect_label(Some((600_000, 400_000)), Some(1.5), &[]), "Original");
-        assert_eq!(super::aspect_label(Some((137, 100)), Some(1.5), &[]), "1.37 : 1");
-        assert_eq!(super::aspect_label(Some((0, 5)), None, &[]), "Free");
-    }
-
-    #[test]
-    fn short_times() {
-        assert_eq!(super::short_time("2026-09-30T12:00:05"), "Sep 30, 2026, 12:00 PM");
-        assert_eq!(super::short_time("2026-01-02"), "Jan 2, 2026");
-    }
-}
-
 /// The selection tools of the Remove panel. With Add or Subtract they write into the selected spot's own selection;
 /// with + New (and when no spot is selected) each makes a new spot. They never touch the mask list.
 fn remove_selection_section(app: &mut LccApp, ui: &mut egui::Ui, sel: Option<(usize, &lcc_develop::Spot)>) {
@@ -2772,5 +2838,41 @@ fn remove_selection_section(app: &mut LccApp, ui: &mut egui::Ui, sel: Option<(us
                 let _ = app.run("spot.selection.clear", json!({"index": i}));
             }
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    // Feature: the History panel greys out the steps after the cursor
+    #[test]
+    fn history_rows_after_the_cursor_are_greyed() {
+        use super::{HistoryRow, history_row};
+        let rows: Vec<_> = (0..4).map(|i| history_row(i, Some(1))).collect();
+        assert_eq!(rows, [HistoryRow::Done, HistoryRow::Current, HistoryRow::Undone, HistoryRow::Undone]);
+        assert_eq!(history_row(3, Some(3)), HistoryRow::Current, "at the latest step nothing is greyed");
+        assert_eq!(history_row(0, None), HistoryRow::Done);
+    }
+
+    // Feature: the aspect button tells what is locked
+    #[test]
+    fn aspect_label_names_presets_in_either_orientation() {
+        assert_eq!(super::aspect_label(None, Some(1.5), &[]), "Free");
+        assert_eq!(super::aspect_label(Some((1600, 900)), None, &[]), "16 × 9");
+        assert_eq!(super::aspect_label(Some((900, 1600)), None, &[]), "16 × 9", "portrait 16:9");
+        assert_eq!(super::aspect_label(Some((400, 500)), None, &[]), "4 × 5 / 8 × 10");
+    }
+
+    #[test]
+    fn aspect_label_prefers_original_over_a_coinciding_preset_and_never_shows_pixel_sizes() {
+        assert_eq!(super::aspect_label(Some((300, 200)), Some(1.5), &[]), "Original");
+        assert_eq!(super::aspect_label(Some((600_000, 400_000)), Some(1.5), &[]), "Original");
+        assert_eq!(super::aspect_label(Some((137, 100)), Some(1.5), &[]), "1.37 : 1");
+        assert_eq!(super::aspect_label(Some((0, 5)), None, &[]), "Free");
+    }
+
+    #[test]
+    fn short_times() {
+        assert_eq!(super::short_time("2026-09-30T12:00:05"), "Sep 30, 2026, 12:00 PM");
+        assert_eq!(super::short_time("2026-01-02"), "Jan 2, 2026");
     }
 }

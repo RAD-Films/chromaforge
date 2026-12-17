@@ -404,6 +404,8 @@ mod tests_mouse_nav;
 #[cfg(test)]
 mod tests_new_grid;
 #[cfg(test)]
+mod tests_nui_dialogs;
+#[cfg(test)]
 mod tests_offline;
 #[cfg(test)]
 mod tests_open_lightroom;
@@ -3256,6 +3258,12 @@ impl LccApp {
             t.canvas
         } else {
             t.grid_bg
+        };
+        // the new look's Compare and Survey sit on the kit's dark canvas
+        let bg = if self.compact() && matches!(self.ui.view, state::ViewMode::Compare | state::ViewMode::Survey) {
+            look::style_ctx(&ctx).canvas
+        } else {
+            bg
         };
         self.lap(&mut lap, "panel.edges");
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(bg)).show(ui, |ui| {

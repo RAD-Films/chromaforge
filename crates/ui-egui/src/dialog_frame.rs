@@ -186,7 +186,8 @@ fn remember(ctx: &egui::Context, key: Id, value: f32) {
 // there, and checkboxes and help text start at the left edge, the help wrapping at a readable
 // [`HELP_MAX_W`].
 
-use egui::{Align, Layout, RichText, Shape, StrokeKind, layers::ShapeIdx, vec2};
+use crate::icons::Icon;
+use egui::{Align, Layout, RichText, Sense, Shape, StrokeKind, layers::ShapeIdx, vec2};
 
 use crate::theme::Tokens;
 
@@ -351,7 +352,12 @@ pub fn form_row<R>(ui: &mut Ui, label: &str, add: impl FnOnce(&mut Ui) -> R) -> 
         });
         ui.add_space((LABEL_GAP - gap).max(0.0));
         // a row of many choices wraps inside the control column instead of widening the dialog
-        let room = vec2(ui.available_width().max(40.0), row_h(ui));
+        // (a card's right edge bounds the column: nothing in a row passes it)
+        let mut room_w = ui.available_width().max(40.0);
+        if let Some(right) = ui.ctx().data(|d| d.get_temp::<f32>(Id::new("settings-card-right"))) {
+            room_w = room_w.min((right - ui.cursor().left()).max(40.0));
+        }
+        let room = vec2(room_w, row_h(ui));
         ui.allocate_ui_with_layout(room, Layout::left_to_right(Align::Center).with_main_wrap(true), add).inner
     })
     .inner
@@ -398,11 +404,39 @@ pub fn help(ui: &mut Ui, text: &str) {
     });
 }
 
+/// The new look's tick box with its name; a name too long for the room wraps under itself (the row
+/// grows, the form does not).
+fn dense_check(ui: &mut Ui, value: &mut bool, text: &str) -> egui::Response {
+    use crate::look::{Draw, Is, parts::state_of};
+    let s = crate::look::style_of(ui);
+    let t = Tokens::get(ui.ctx());
+    let w = ui.available_width().max(40.0);
+    let (side, gap) = (s.grid.tick, s.grid.pad);
+    let galley = ui.painter().layout(text.to_string(), t.font(s.text.body), s.ink, (w - side - gap).max(20.0));
+    if galley.rows.len() <= 1 {
+        return crate::look::parts::check(ui, value, text);
+    }
+    let h = galley.size().y.max(s.grid.tick_row);
+    let (row, mut resp) = ui.allocate_exact_size(vec2(w, h), Sense::click());
+    let enabled = ui.is_enabled();
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Checkbox, enabled, *value, text));
+    if resp.clicked() {
+        *value = !*value;
+        resp.mark_changed();
+    }
+    let d = Draw::of(ui);
+    let first = galley.rows.first().map_or(s.grid.tick_row, |r| r.height());
+    let square = Rect::from_min_size(egui::pos2(row.left(), row.top() + (first - side) / 2.0), vec2(side, side));
+    d.tick_box(square, (*value).then_some(Icon::Check), state_of(&resp, Is { selected: *value, enabled }));
+    ui.painter().galley(egui::pos2(row.left() + side + gap, row.top()), galley, s.ink);
+    resp
+}
+
 /// A checkbox in the control column, addressable as `check:{id}`; true when toggled.
 pub fn form_check(ui: &mut Ui, id: &str, value: &mut bool, label: &str) -> bool {
     let label = crate::i18n::tr(label).to_string();
     in_control_column(ui, |ui| {
-        let r = if crate::look::active(ui.ctx()) { crate::look::parts::check(ui, value, &label) } else { ui.checkbox(value, label) };
+        let r = if crate::look::active(ui.ctx()) { dense_check(ui, value, &label) } else { ui.checkbox(value, label) };
         crate::widgets::register(ui.ctx(), format!("check:{id}"), r.rect);
         r.changed()
     })
@@ -413,12 +447,19 @@ pub fn checkbox(ui: &mut Ui, value: &mut bool, text: impl Into<egui::WidgetText>
     let text = text.into();
     if lib_form(ui) {
         let h = crate::look::style_of(ui).grid.control_h;
-        return crate::panels::lib_form::row(ui, "", h, |ui, _| crate::look::parts::check(ui, value, text.text()));
+        return crate::panels::lib_form::row(ui, "", h, |ui, rect| {
+            // a long name is cut at its end to fit the column (its whole text is the tooltip)
+            let s = crate::look::style_of(ui);
+            let full = text.text().to_string();
+            let font = egui::FontId::proportional(s.text.body);
+            let painter = ui.painter().clone();
+            let room = rect.width() - s.grid.tick - 2.0 * s.grid.step;
+            let shown = crate::panels::lib_form::cut_end(&full, room, |t| painter.layout_no_wrap(t.to_string(), font.clone(), s.ink).size().x);
+            let r = crate::look::parts::check(ui, value, &shown);
+            if shown != full { r.on_hover_text(full) } else { r }
+        });
     }
-    in_control_column(
-        ui,
-        |ui| if crate::look::active(ui.ctx()) { crate::look::parts::check(ui, value, text.text()) } else { ui.checkbox(value, text) },
-    )
+    in_control_column(ui, |ui| if crate::look::active(ui.ctx()) { dense_check(ui, value, text.text()) } else { ui.checkbox(value, text) })
 }
 
 /// A note (`ui.label`), in the control column in a form.

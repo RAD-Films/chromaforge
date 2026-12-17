@@ -2796,7 +2796,7 @@
   "Set Up a Service…": "サービスを設定…",
   "Sharper result for a large area": "広い範囲をよりシャープに",
   "Too many requests: ask for fewer variations or paint a smaller area.": "リクエストが多すぎます。バリエーションを減らすか、範囲を小さく塗ってください。",
-  "Not generated yet: the area is only marked. Nothing is sent until you click Generate.": "まだ生成されていません。範囲に印が付いているだけです。「生成」をクリックするまで何も送信されません。",
+  "Not generated yet: the area is only marked. Your picture is sent when you click Generate.": "まだ生成されていません。範囲に印が付いているだけです。「生成」をクリックするまで何も送信されません。",
   "The spot was moved or resized since it was generated: the photo shows through until you generate it again.": "生成後にスポットが移動またはサイズ変更されました。再生成するまで元の写真が表示されます。",
   "The generated pixels are missing from this catalog (moved or deleted): the photo shows through. Generate it again to restore it.": "生成したピクセルがこのカタログにありません（移動または削除）。元の写真が表示されます。復元するには再生成してください。",
   "Retry": "再試行",

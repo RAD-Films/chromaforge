@@ -111,7 +111,7 @@ fn zoom_keys(app: &mut LccApp, ui: &mut egui::Ui, s: &'static crate::look::Style
     d.header(hr, "", open, state);
     // the kit's width, narrower when the column is: the title keeps its room
     let title_w = g.margin + g.tick + g.pad + d.wide(crate::i18n::tr("Navigator")) + g.pad;
-    let strip_w = (4.0 * (g.number_w - g.step - 2.0 * g.line)).min(hr.width() - g.margin - title_w).max(4.0 * 30.0);
+    let strip_w = (4.0 * (g.number_w - g.step - 2.0 * g.line)).min(hr.width() - g.margin - title_w).max(4.0 * 22.0);
     let y = hr.top() + g.seam + (g.header_h - g.seam - g.control_h) / 2.0;
     let strip = Rect::from_min_size(pos2(hr.right() - g.margin - strip_w, y), vec2(strip_w, g.control_h));
     let cells = d.joined(strip, &[4]);
@@ -151,7 +151,15 @@ fn zoom_keys(app: &mut LccApp, ui: &mut egui::Ui, s: &'static crate::look::Style
     let room = Rect::from_min_max(pos2(hr.left() + g.margin + g.tick + g.pad, hr.top()), pos2((strip.left() - g.pad).max(hr.left() + g.margin + g.tick + g.pad), hr.bottom()));
     d.text(room, egui::Align::Min, bar_y, crate::look::parts::Text { size: s.text.title, strong: false, color: d.ink(state) }, crate::i18n::tr("Navigator"));
     let marks: Vec<Mark<'_>> = keys.iter().map(|(_, label, _)| Mark::Text(crate::i18n::tr(label))).collect();
-    d.segments(strip, &marks, chosen, |i| states.get(i).copied().unwrap_or(State::Normal));
+    // the keys draw their words a little wider than their cells, so in a narrow column the strip can shrink
+    // (down to 22 px a key) before the title is cut
+    let order = (0..cells.len()).filter(|i| Some(*i) != chosen).chain(chosen);
+    for i in order {
+        if let (Some(c), Some(m)) = (cells.get(i), marks.get(i)) {
+            let room = if c.outer.width() < 30.0 { c.outer.expand2(vec2(6.0, 0.0)) } else { c.content };
+            d.key_in(&s.key, [c.outer, room], c.radius, *m, states.get(i).copied().unwrap_or(State::Normal), true);
+        }
+    }
 }
 
 pub fn show(app: &mut LccApp, ui: &mut egui::Ui) {

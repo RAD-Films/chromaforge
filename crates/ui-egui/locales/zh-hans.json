@@ -2645,7 +2645,7 @@
   "Set Up a Service…": "设置服务…",
   "Sharper result for a large area": "大区域结果更清晰",
   "Too many requests: ask for fewer variations or paint a smaller area.": "请求过多：请减少变体数量或涂抹更小的区域。",
-  "Not generated yet: the area is only marked. Nothing is sent until you click Generate.": "尚未生成：该区域仅被标记。点击“生成”之前不会发送任何内容。",
+  "Not generated yet: the area is only marked. Your picture is sent when you click Generate.": "尚未生成：该区域仅被标记。点击“生成”之前不会发送任何内容。",
   "The spot was moved or resized since it was generated: the photo shows through until you generate it again.": "生成后该点被移动或调整了大小：重新生成之前会显示原照片。",
   "The generated pixels are missing from this catalog (moved or deleted): the photo shows through. Generate it again to restore it.": "此目录中缺少生成的像素（已移动或删除）：将显示原照片。重新生成即可恢复。",
   "Retry": "重试",

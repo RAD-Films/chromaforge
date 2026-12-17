@@ -81,7 +81,7 @@ fn star_lit(i: u8, rating: u8, hover: Option<u8>) -> bool {
 }
 
 /// The rating a click on star `n` (1 to 5) sets: clicking the current rating clears it.
-fn clicked_rating(current: u8, n: u8) -> u8 {
+pub(crate) fn clicked_rating(current: u8, n: u8) -> u8 {
     if current == n { 0 } else { n }
 }
 

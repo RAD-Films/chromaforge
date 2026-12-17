@@ -9,13 +9,22 @@ use crate::tests_classic::{T, run};
 use crate::{LccApp, Services};
 
 fn compact(right: &str) -> Headless {
+    layout(right, true)
+}
+
+/// The demo library with `right` open, in the new look (`dense`) or Classic.
+fn layout(right: &str, dense: bool) -> Headless {
     let app = LccApp::new(lcc_engine::Session::with_demo(), Services { png: None, ..Default::default() });
     let mut h = Headless::new(app, [1500.0, 1000.0], 1.0);
     h.settle(std::time::Duration::from_secs(120));
     assert_eq!(h.request("ui.set", json!({"view": "detail", "right": right, "rightWidth": 450.0}), T)["ok"], true);
-    run(&mut h, "view.compactLayout", json!({"on": true}));
+    run(&mut h, "view.compactLayout", json!({"on": dense}));
     redraw(&mut h);
     h
+}
+
+fn masks_of(h: &Headless) -> Vec<lcc_develop::Mask> {
+    h.app.session.develop_of(h.app.session.active().expect("a photo")).map(|d| d.masks.clone()).unwrap_or_default()
 }
 
 fn redraw(h: &mut Headless) {
@@ -138,4 +147,150 @@ fn classic_masks_keep_their_tiles() {
     h.request("ui.set", json!({"view": "detail", "right": "masking", "rightWidth": 450.0}), T);
     redraw(&mut h);
     assert!(has(&h, "maskNew:object") && !has(&h, "button:maskNew"));
+}
+
+/// What arming a tool leaves behind: the tool, whether a new mask waits for the photo, and how many masks exist.
+fn armed(h: &Headless) -> (String, bool, usize) {
+    (h.app.ui.tool.clone(), h.app.ui.mask_new.is_some(), masks_of(h).len())
+}
+
+#[test]
+fn the_new_popup_arms_a_kind_as_its_tile_does_and_creates_nothing() {
+    for kind in ["linear", "radial", "brush"] {
+        let mut classic = layout("masking", false);
+        click(&mut classic, &format!("maskNew:{kind}"));
+        let tile = armed(&classic);
+        assert_eq!((tile.0.as_str(), tile.1, tile.2), (kind, true, 0), "{kind}: the tile arms it");
+
+        let mut h = compact("masking");
+        click(&mut h, "button:maskNew");
+        assert_eq!(armed(&h).2, 0, "{kind}: opening the list makes no mask");
+        click(&mut h, &format!("maskNewMenu:{kind}"));
+        assert_eq!(armed(&h), tile, "{kind}: the list arms what the tile arms, and makes nothing");
+    }
+}
+
+#[test]
+fn the_tool_keys_arm_a_new_mask_and_left_and_right_still_change_photo() {
+    let mut h = compact("masking");
+    run(&mut h, "mask.add", json!({"kind": "radial"}));
+    redraw(&mut h);
+    let before = masks_of(&h).len();
+    let r = h.request("ui.key", json!({"key": "K"}), T);
+    assert_eq!(r["ok"], true, "{r}");
+    redraw(&mut h);
+    assert_eq!((h.app.ui.tool.as_str(), h.app.ui.mask_new.is_some()), ("brush", true), "K arms a new brush mask");
+    assert_eq!(h.app.session.active_mask, None, "arming selects nothing");
+    assert_eq!(masks_of(&h).len(), before, "arming makes nothing");
+    // the keys that move between photos work with the tool armed
+    let photo = h.app.session.active();
+    let r = h.request("ui.key", json!({"key": "ArrowRight"}), T);
+    assert_eq!(r["ok"], true, "{r}");
+    redraw(&mut h);
+    assert_ne!(h.app.session.active(), photo, "Right moved to the next photo");
+    let r = h.request("ui.key", json!({"key": "ArrowLeft"}), T);
+    assert_eq!(r["ok"], true, "{r}");
+    redraw(&mut h);
+    assert_eq!(h.app.session.active(), photo, "Left moved back");
+    // a press beside the photo makes nothing
+    let masks = masks_of(&h).len();
+    let r = h.request("ui.pointer", json!({"events": [{"kind": "down", "x": -0.04, "y": 0.5}, {"kind": "up", "x": -0.04, "y": 0.5}]}), T);
+    assert_eq!(r["ok"], true, "{r}");
+    redraw(&mut h);
+    assert_eq!(masks_of(&h).len(), masks, "no mask outside the image");
+}
+
+#[test]
+fn the_overlay_tick_does_what_the_old_check_box_did_and_the_overlay_waits_to_be_asked() {
+    let shown = |h: &Headless| (h.app.ui.mask_overlay, h.app.ui.mask_overlay_all);
+    let mut seen = Vec::new();
+    for dense in [false, true] {
+        let mut h = layout("masking", dense);
+        let fresh = shown(&h);
+        run(&mut h, "mask.add", json!({"kind": "linear"}));
+        redraw(&mut h);
+        let made = shown(&h);
+        click(&mut h, "check:maskOverlay");
+        let on = shown(&h);
+        click(&mut h, "check:maskOverlay");
+        seen.push((fresh, made, on, shown(&h)));
+    }
+    assert_eq!(seen[0], seen[1], "Classic {:?} and the new look {:?} agree", seen[0], seen[1]);
+    // the base's own default: the overlay switch starts on (state.rs `mask_overlay: true`), in both looks; what the photo
+    // shows follows from that and the mask, as it did, and the tick only flips the switch the old box flipped
+    assert!(seen[1].0.0 && !seen[1].2.0 && seen[1].3.0, "the tick flips the switch off and on again: {:?}", seen[1]);
+}
+
+#[test]
+fn paint_and_erase_and_a_and_b_keep_their_own_values_when_the_panel_closes_and_opens() {
+    let mut h = compact("masking");
+    click(&mut h, "maskNew:brush");
+    let set = |h: &mut Headless, erase: bool, size: f32, flow: f32| {
+        let mut p = h.app.ui.brush_set(erase);
+        p.size = size;
+        p.flow = flow;
+        p.auto_mask = erase;
+        h.app.ui.set_brush_set(erase, p);
+    };
+    set(&mut h, false, 61.0, 40.0);
+    set(&mut h, true, 23.0, 90.0);
+    // slot B has values of its own
+    click(&mut h, "button:brushB");
+    assert_eq!(h.app.ui.brush_slot, 1);
+    set(&mut h, false, 33.0, 70.0);
+    click(&mut h, "button:brushA");
+    assert_eq!(h.app.ui.brush_slot, 0);
+    assert_eq!((h.app.ui.brush_set(false).size, h.app.ui.brush_set(false).flow), (61.0, 40.0), "A kept its values");
+    click(&mut h, "button:brushB");
+    assert_eq!((h.app.ui.brush_set(false).size, h.app.ui.brush_set(false).flow), (33.0, 70.0), "B kept its values");
+    click(&mut h, "button:brushA");
+    // close and open the panel
+    run(&mut h, "panel.edit", json!({}));
+    redraw(&mut h);
+    run(&mut h, "panel.masking", json!({}));
+    click(&mut h, "maskNew:brush");
+    let (p, e) = (h.app.ui.brush_set(false), h.app.ui.brush_set(true));
+    assert_eq!((p.size, p.flow, p.auto_mask), (61.0, 40.0, false), "Paint after reopening");
+    assert_eq!((e.size, e.flow, e.auto_mask), (23.0, 90.0, true), "Erase after reopening");
+    click(&mut h, "button:brushErase");
+    click(&mut h, "button:brushAdd");
+    let (p, e) = (h.app.ui.brush_set(false), h.app.ui.brush_set(true));
+    assert_eq!((p.size, e.size), (61.0, 23.0), "switching sides changes no value");
+}
+
+/// Every key's text fits its key in Masks and Remove at the panel widths of the app: 300, 318 and 450 px.
+#[test]
+fn no_key_in_masks_or_remove_cuts_its_text_at_300_318_and_450() {
+    let mut cut = Vec::new();
+    for width in [300.0, 318.0, 450.0] {
+        for right in ["masking", "remove"] {
+            let mut h = layout(right, true);
+            assert_eq!(h.request("ui.set", json!({"rightWidth": width}), T)["ok"], true);
+            if right == "masking" {
+                run(&mut h, "mask.add", json!({"kind": "linear"}));
+                run(&mut h, "mask.addComponent", json!({"kind": "brush", "op": "add"}));
+                click(&mut h, "maskNew:brush");
+                h.app.ui.people_pick = Some((0, Vec::new()));
+            } else {
+                run(&mut h, "spot.add", json!({"mode": "clone", "points": [[0.4, 0.4]], "source": [0.1, 0.0]}));
+                redraw(&mut h);
+                click(&mut h, "button:removeMode-remove");
+            }
+            for state in 0..2 {
+                // (the second pass has the spot or the mask selected)
+                if state == 1 && right == "remove" {
+                    run(&mut h, "spot.select", json!({"index": 0}));
+                }
+                h.view.ctx.data_mut(|d| d.remove::<Vec<String>>(egui::Id::new("lookCutKeys")));
+                redraw(&mut h);
+                let found: Vec<String> = h.view.ctx.data(|d| d.get_temp(egui::Id::new("lookCutKeys"))).unwrap_or_default();
+                for f in found {
+                    cut.push(format!("{right} at {width}: {f}"));
+                }
+            }
+        }
+    }
+    cut.sort();
+    cut.dedup();
+    assert!(cut.is_empty(), "keys whose text does not fit:\n{}", cut.join("\n"));
 }

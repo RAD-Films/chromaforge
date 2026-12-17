@@ -201,7 +201,7 @@ fn count(ui: &mut egui::Ui, id: &str, n: usize) {
     let t = Tokens::get(ui.ctx());
     let r = ui.add(egui::Label::new(egui::RichText::new(super::grid::group_digits(n)).font(t.font(10.5)).color(t.text_dim)).selectable(false));
     register(ui.ctx(), id, r.rect);
-    ui.add_space(4.0);
+    ui.add_space(if crate::look::active(ui.ctx()) { 8.0 } else { 4.0 });
 }
 
 pub fn show(app: &mut LccApp, outer: &mut egui::Ui) {
@@ -269,7 +269,36 @@ pub fn show(app: &mut LccApp, outer: &mut egui::Ui) {
             .map(|(l, k, op)| (l.to_string(), json!({"ratingOp": k}), f.rating_op == op))
             .collect()
     });
-    if let Some(r) = crate::rating::Rating::new("filter", f.rating).automation_ids("filter:star").show(ui) {
+    if let Some(s) = look {
+        // the kit: five stars in a sunken field; a click on the star the rating is on clears it
+        let sw = crate::look::Draw::of(ui).stars_w();
+        let (field, _) = ui.allocate_exact_size(vec2(sw, s.grid.control_h), Sense::hover());
+        let g = &s.grid;
+        let mut hover = 0usize;
+        let mut clicked = None;
+        for i in 0..5u8 {
+            let cx = field.left() + g.pad + g.icon / 2.0 + f32::from(i) * (g.icon + g.step);
+            let hit = Rect::from_center_size(egui::pos2(cx, field.center().y), vec2(g.icon + g.step, field.height()));
+            let resp = ui.interact(hit, ui.id().with(("filter-star", i)), Sense::click());
+            register(ui.ctx(), format!("filter:star{}", i + 1), hit);
+            crate::widgets::announce_selected(&resp, format!("{} ★", i + 1), i < f.rating);
+            if resp.hovered() {
+                hover = usize::from(i) + 1;
+            }
+            if resp.clicked() {
+                clicked = Some(crate::rating::clicked_rating(f.rating, i + 1));
+            }
+        }
+        crate::look::Draw::of(ui).stars(
+            field,
+            usize::from(f.rating),
+            hover,
+            if hover > 0 { crate::look::State::Hover } else { crate::look::State::Normal },
+        );
+        if let Some(r) = clicked {
+            filter(app, json!({"rating": r}));
+        }
+    } else if let Some(r) = crate::rating::Rating::new("filter", f.rating).automation_ids("filter:star").show(ui) {
         filter(app, json!({"rating": r}));
     }
     ui.add_space(gap);
@@ -494,7 +523,15 @@ pub fn show(app: &mut LccApp, outer: &mut egui::Ui) {
         let key = |ui: &mut egui::Ui, id: &str, label: &str, on: bool| {
             let (r, _) = ui.allocate_exact_size(vec2(KEY_W, row_h), Sense::hover());
             register(ui.ctx(), format!("button:{id}"), r);
-            crate::look::parts::key(ui, r, ("filter-key", id), crate::look::Mark::Text(crate::i18n::tr(label)), crate::look::Is::when(on))
+            // the same face as the drop-downs beside it, so the row reads as one set of fields
+            let is = crate::look::Is::when(on);
+            let resp = ui.interact(r, ui.id().with(("filter-key", id)), crate::look::parts::sense(is));
+            let state = crate::look::parts::state_of(&resp, is);
+            let d = crate::look::Draw::of(ui);
+            d.face(r, d.round(), &d.s.field.at(state).clone());
+            let t = crate::look::parts::Text { color: d.ink(state), ..d.body() };
+            d.text(r.shrink2(vec2(d.s.grid.pad, 0.0)), egui::Align::Center, r.center().y, t, &crate::i18n::tr(label));
+            resp
         };
         if key(ui, "filterSave", "Save as Smart Collection…", filtering).clicked() {
             let _ = app.run("dialog.newSmartAlbum", json!({}));

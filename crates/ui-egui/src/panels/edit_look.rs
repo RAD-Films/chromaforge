@@ -377,7 +377,7 @@ pub(crate) fn hsl_pick_row(app: &mut LccApp, ui: &mut Ui) {
     let key = Rect::from_min_size(pos2(row.left() + g.margin, row.top()), vec2(g.control_h, g.control_h));
     register(ui.ctx(), "icon:hslPick", key);
     let tip = crate::i18n::tr("Pick a colour from the photo to add its hue to the curve");
-    let hint = crate::i18n::tr("Pick a colour from the photo");
+    let hint = crate::i18n::tr("Pick a colour on the photo");
     if parts::key(ui, key, "hslPick", Mark::Icon(Icon::Picker, tip), Is { selected: pick, enabled: ui.is_enabled() }).clicked() {
         app.ui.tool = if pick { String::new() } else { "hslPick".into() };
     }

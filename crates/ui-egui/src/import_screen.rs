@@ -577,6 +577,28 @@ fn into_dense(app: &mut LccApp, ui: &mut egui::Ui, d: &mut ImportDialog) {
     parts::field(ui, rect, "importInto", &shown, false, PLAIN);
 }
 
+/// `d` with the first browsed photo of the Import tab as its one file, for the example line; `None` outside the tab.
+fn tab_example_dialog(app: &mut LccApp, d: &ImportDialog) -> Option<ImportDialog> {
+    if !crate::import_tab::showing(app) {
+        return None;
+    }
+    let (_, selected, all) = app.session.import_targets();
+    let id = selected.first().or(all.first()).copied()?;
+    let p = app.session.catalog.photo(id)?;
+    let lcc_catalog::Source::File { path } = &p.source else { return None };
+    let candidate = lcc_engine::import::ImportCandidate {
+        path: path.clone(),
+        name: p.file_name.clone(),
+        format: p.format.clone(),
+        captured: p.captured.clone(),
+        ..Default::default()
+    };
+    let mut probe = d.clone();
+    probe.candidates = vec![candidate];
+    probe.checked = vec![true];
+    Some(probe)
+}
+
 /// The How card's rows: Transfer and, for a copy, where to, the folders, the new names and Raws as DNG.
 pub(crate) fn how_rows(app: &mut LccApp, ui: &mut egui::Ui, d: &mut ImportDialog) {
     let t = Tokens::get(ui.ctx());
@@ -688,7 +710,9 @@ pub(crate) fn how_rows(app: &mut LccApp, ui: &mut egui::Ui, d: &mut ImportDialog
             crate::import::tag_help(ui, "importRename", &mut d.rename, template_id(rename_id, "field:importRename", ui));
         }
         crate::import::unknown_tags_warning(ui, &d.rename);
-        if let Some(example) = crate::import::example_destination(app, d) {
+        // (the Import tab has no scanned files: its example is the first browsed photo it would take)
+        let probe = if d.candidates.is_empty() { tab_example_dialog(app, d) } else { None };
+        if let Some(example) = crate::import::example_destination(app, probe.as_ref().unwrap_or(d)) {
             let r = note(ui, egui::RichText::new(crate::i18n::tr_format!("Example: {example}", example = example)).color(t.text_dim).small());
             register(ui.ctx(), "label:importExample", r.rect);
         }

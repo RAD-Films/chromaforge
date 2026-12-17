@@ -2568,7 +2568,7 @@
   "Set Up a Service…": "Nastavit službu…",
   "Sharper result for a large area": "Ostřejší výsledek u velké oblasti",
   "Too many requests: ask for fewer variations or paint a smaller area.": "Příliš mnoho požadavků: zvolte méně variant nebo namalujte menší oblast.",
-  "Not generated yet: the area is only marked. Nothing is sent until you click Generate.": "Zatím nevygenerováno: oblast je jen označená. Nic se neodešle, dokud neklepnete na Generovat.",
+  "Not generated yet: the area is only marked. Your picture is sent when you click Generate.": "Zatím nevygenerováno: oblast je jen označená. Nic se neodešle, dokud neklepnete na Generovat.",
   "The spot was moved or resized since it was generated: the photo shows through until you generate it again.": "Bod byl od vygenerování přesunut nebo změněn: dokud ho znovu nevygenerujete, je vidět původní fotografie.",
   "The generated pixels are missing from this catalog (moved or deleted): the photo shows through. Generate it again to restore it.": "Vygenerované pixely v tomto katalogu chybí (přesunuté nebo smazané): je vidět původní fotografie. Obnovíte je novým vygenerováním.",
   "Retry": "Zkusit znovu",

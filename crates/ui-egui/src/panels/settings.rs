@@ -213,15 +213,22 @@ pub fn body(app: &mut LccApp, ui: &mut egui::Ui, tab: &mut String, footer: f32) 
     if before == "performance" && *tab != before {
         save_pending_cache_size(app, frame.ctx());
     }
-    frame.add_space(8.0);
+    if crate::look::dense(&frame).is_none() {
+        frame.add_space(8.0);
+    }
     // (the page's room: where a pointer scrolls it)
     register(frame.ctx(), "settings:rows", frame.available_rect_before_wrap());
     // a page that goes on below shows its scroll handle all the time: without it, a page a line or
     // two too long looks cut off, not scrollable
     frame.spacing_mut().scroll.dormant_handle_opacity = 0.6;
-    if crate::look::dense(&frame).is_some() {
-        // the new look: cards, vertical scroll only
-        egui::ScrollArea::vertical().id_salt(("settingsTab", tab.as_str())).auto_shrink([false, false]).show(&mut frame, |ui| {
+    if let Some(style) = crate::look::dense(&frame) {
+        // the new look: cards on the page that stands on the tabs, vertical scroll only
+        let pad = style.grid.pad;
+        let inner = egui::Rect::from_min_max(frame.cursor().min + egui::vec2(pad, pad), frame.max_rect().max - egui::vec2(pad, pad));
+        let mut page =
+            frame.new_child(egui::UiBuilder::new().id_salt("settingsPage").max_rect(inner).layout(egui::Layout::top_down(egui::Align::Min)));
+        page.set_clip_rect(inner.expand(1.0).intersect(frame.clip_rect()));
+        egui::ScrollArea::vertical().id_salt(("settingsTab", tab.as_str())).auto_shrink([false, false]).show(&mut page, |ui| {
             ui.set_max_width((ui.available_width() - 10.0).max(120.0));
             tab_body(app, ui, &t, tab);
             register(ui.ctx(), "settings:page", ui.min_rect());
@@ -293,7 +300,7 @@ fn tab_strip(ui: &mut egui::Ui, t: &Tokens, tab: &mut String) {
     let tabs: Vec<&(&str, &str)> = shown_tabs().collect();
     let dense = crate::look::dense(ui);
     let font = t.font(dense.map_or(12.5, |s| s.text.body));
-    let tab_h = dense.map_or(TAB_H, |s| s.grid.control_h + 2.0);
+    let tab_h = dense.map_or(TAB_H, |s| s.grid.control_h);
     let pads = if dense.is_some() { DENSE_TAB_PADS } else { TAB_PADS };
     let galleys: Vec<_> =
         tabs.iter().map(|(_, label)| ui.painter().layout_no_wrap(crate::i18n::tr(label).to_string(), font.clone(), t.text)).collect();
@@ -311,8 +318,33 @@ fn tab_strip(ui: &mut egui::Ui, t: &Tokens, tab: &mut String) {
     if dense.is_none() {
         painter.hline(strip.x_range(), strip.bottom() - 0.5, egui::Stroke::new(1.0, t.divider));
     }
+    if let Some(s) = dense {
+        // the new look: a joined row of tabs across the width, the page standing on it
+        let d = crate::look::Draw::of(ui);
+        let top = strip.bottom();
+        let avail = (room - if hidden.is_empty() { 0.0 } else { more_w }).max(1.0);
+        let sum: f32 = shown.iter().map(|i| widths.get(*i).copied().unwrap_or(0.0)).sum::<f32>().max(1.0);
+        let k = avail / sum;
+        d.tray_under_tabs(egui::Rect::from_min_max(egui::pos2(strip.left(), top), egui::pos2(strip.right(), ui.max_rect().bottom().max(top))));
+        let mut x = strip.left();
+        for (n, i) in shown.iter().enumerate() {
+            let (Some((id, label)), Some(w)) = (tabs.get(*i), widths.get(*i)) else { continue };
+            let w = (w * k).floor();
+            let cell = egui::Rect::from_min_size(egui::pos2(x, strip.top()), egui::vec2(w, s.grid.control_h));
+            x += w;
+            let resp = ui.interact(cell, tab_focus_id(id), egui::Sense::click());
+            let active = *i == selected;
+            resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::SelectableLabel, true, active, crate::i18n::tr(label)));
+            register(ui.ctx(), format!("button:settingsTab-{id}"), cell);
+            let state = crate::look::parts::state_of(&resp, crate::look::Is { selected: false, enabled: true });
+            d.tab(cell, n, top, crate::i18n::tr(label), active, state);
+            if resp.clicked() {
+                *tab = id.to_string();
+            }
+        }
+    }
     let mut x = strip.left();
-    for i in shown {
+    for i in shown.iter().copied().filter(|_| dense.is_none()) {
         let (Some((id, label)), Some(galley), Some(w)) = (tabs.get(i), galleys.get(i), widths.get(i)) else { continue };
         let r = egui::Rect::from_min_size(egui::pos2(x, strip.top()), egui::vec2(*w, tab_h));
         x += w;
@@ -320,16 +352,6 @@ fn tab_strip(ui: &mut egui::Ui, t: &Tokens, tab: &mut String) {
         let active = i == selected;
         resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::SelectableLabel, true, active, crate::i18n::tr(label)));
         register(ui.ctx(), format!("button:settingsTab-{id}"), r);
-        if dense.is_some() {
-            // the new look: each tab a key, the chosen one lit
-            let is = crate::look::Is { selected: active, enabled: true };
-            let d = crate::look::Draw::of(ui);
-            d.key(r.shrink2(egui::vec2(1.0, 0.0)), crate::look::Mark::Text(crate::i18n::tr(label)), crate::look::parts::state_of(&resp, is));
-            if resp.clicked() {
-                *tab = id.to_string();
-            }
-            continue;
-        }
         if resp.hovered() && !active {
             painter.rect_filled(r.shrink2(egui::vec2(2.0, 3.0)), 4.0, t.hover);
         }
@@ -380,7 +402,7 @@ fn tab_strip(ui: &mut egui::Ui, t: &Tokens, tab: &mut String) {
 
 /// The tabs that lay out their own cards ([`super::settings_cards::Cards`]); the others are one stream
 /// of rows, which the new look puts in a single card.
-const CARD_TABS: &[&str] = &["general", "import", "performance", "display", "interface", "profiles", "slideshow"];
+const CARD_TABS: &[&str] = &["general", "import", "performance", "display", "interface", "profiles", "slideshow", "genfill"];
 
 pub(crate) fn tab_body(app: &mut LccApp, ui: &mut egui::Ui, t: &Tokens, tab: &str) {
     if crate::look::active(ui.ctx()) && !CARD_TABS.contains(&tab) {
@@ -463,16 +485,26 @@ fn button_width(ui: &egui::Ui, text: &str) -> f32 {
 }
 
 /// A section heading; in a dialog form it starts a titled group (an inset panel).
+/// The width of a drop-down: the new look gives it the whole control column, the others their own.
+pub(super) fn combo_w(ui: &egui::Ui, own: f32) -> f32 {
+    if crate::look::active(ui.ctx()) && crate::dialog_frame::in_form(ui) { ui.available_width().max(60.0) } else { own }
+}
+
 pub(super) fn heading(ui: &mut egui::Ui, t: &Tokens, text: &str) {
     if let Some(look) = crate::look::dense(ui) {
-        // inside a card: its name, centred, when it comes first; else a small name over the rows after it
+        // inside a card: its name in bold, at the control column
         let name = RichText::new(crate::i18n::tr(text)).font(t.semibold(look.text.body)).color(look.ink);
-        if ui.cursor().top() - ui.max_rect().top() < 1.0 {
-            ui.vertical_centered(|ui| ui.label(name));
-            ui.add_space(look.grid.step);
-        } else {
+        let first = if super::settings_cards::next_card(ui) { true } else { ui.cursor().top() - ui.max_rect().top() < 1.0 };
+        if !first {
             ui.add_space(look.grid.step * 2.0);
+        }
+        let indent = crate::dialog_frame::label_width(ui) + 8.0;
+        ui.horizontal(|ui| {
+            ui.add_space(indent.min(ui.available_width() * 0.5));
             ui.label(name);
+        });
+        if first {
+            ui.add_space(look.grid.step);
         }
         return;
     }
@@ -491,6 +523,7 @@ pub(super) fn row<R>(ui: &mut egui::Ui, t: &Tokens, label: &str, add: impl FnOnc
         let h = crate::look::style_of(ui).grid.control_h;
         ui.spacing_mut().item_spacing.y = 4.0;
         return crate::dialog_frame::form_row(ui, label, |ui| {
+            ui.spacing_mut().interact_size.y = h;
             ui.set_min_height(h);
             add(ui)
         });
@@ -569,12 +602,56 @@ pub(super) fn hint(ui: &mut egui::Ui, t: &Tokens, text: &str) {
 /// A checkbox addressable as `check:{id}`; true when toggled. In a dialog form it sits in the
 /// control column.
 pub(super) fn check(ui: &mut egui::Ui, id: &str, value: &mut bool, label: &str) -> bool {
+    if let Some(style) = crate::look::dense(ui).filter(|_| ui.layout().main_dir().is_horizontal()) {
+        // in a line of controls the tick box takes its own width, so what follows it stays in view
+        let font = Tokens::get(ui.ctx()).font(style.text.body);
+        let w = ui.painter().layout_no_wrap(crate::i18n::tr(label).to_string(), font, style.ink).size().x + style.grid.tick + style.grid.pad + 8.0;
+        return ui.allocate_ui(egui::vec2(w, style.grid.tick_row), |ui| crate::dialog_frame::form_check(ui, id, value, label)).inner;
+    }
     crate::dialog_frame::form_check(ui, id, value, label)
 }
 
 /// Mutually exclusive buttons (`button:{id}-{index}`).
 pub(super) fn choices<V: PartialEq + Copy>(ui: &mut egui::Ui, id: &str, options: &[(V, &str)], value: &mut V) -> bool {
+    if crate::look::active(ui.ctx()) && crate::dialog_frame::in_form(ui) && ui.layout().main_dir().is_vertical() {
+        // a row of choices on its own starts at the control column, like the rows above it
+        return crate::dialog_frame::in_control_column(ui, |ui| choices_in(ui, id, options, value));
+    }
+    choices_in(ui, id, options, value)
+}
+
+fn choices_in<V: PartialEq + Copy>(ui: &mut egui::Ui, id: &str, options: &[(V, &str)], value: &mut V) -> bool {
     if crate::look::active(ui.ctx()) && crate::dialog_frame::in_form(ui) && !crate::dialog_frame::finger_sized(ui) {
+        // choices that fit one row stay joined keys; the others are a drop-down
+        // (`dropdown:{id}`, then `button:{id}-{i}` each)
+        // (keys that fit in one row, each cell as wide as the widest label; else a drop-down)
+        let tokens = Tokens::get(ui.ctx());
+        let widest = options
+            .iter()
+            .map(|(_, l)| ui.painter().layout_no_wrap(crate::i18n::tr(l).to_string(), tokens.font(11.0), tokens.text).size().x)
+            .fold(0.0_f32, f32::max);
+        let fits = widest + 8.0 <= ui.available_width() / options.len().max(1) as f32;
+        if options.len() > 4 || !fits {
+            let shown = options.iter().find(|(v, _)| *v == *value).map_or("", |(_, l)| crate::i18n::tr(l)).to_string();
+            let mut picked = None;
+            let r = crate::widgets::combo_box(id).width(combo_w(ui, 240.0)).selected_text(shown).show_ui(ui, |ui| {
+                for (i, (v, l)) in options.iter().enumerate() {
+                    let r = ui.selectable_label(*v == *value, crate::i18n::tr(l));
+                    register(ui.ctx(), format!("button:{id}-{i}"), r.rect);
+                    if r.clicked() {
+                        picked = Some(*v);
+                    }
+                }
+            });
+            register(ui.ctx(), format!("dropdown:{id}"), r.response.rect);
+            return match picked {
+                Some(v) if v != *value => {
+                    *value = v;
+                    true
+                }
+                _ => false,
+            };
+        }
         // the new look: joined keys across the field's width, `button:{id}-{i}` each
         let keys: Vec<String> = (0..options.len()).map(|i| i.to_string()).collect();
         let items: Vec<(&str, &str)> = options.iter().zip(&keys).map(|((_, l), k)| (*l, k.as_str())).collect();
@@ -657,13 +734,14 @@ fn general_tab(app: &mut LccApp, ui: &mut egui::Ui, t: &Tokens) {
         row(ui, t, crate::i18n::tr("Language"), |ui| {
             // a list, not a row of buttons: there are too many languages for one line
             let current = language_label(ui.ctx(), app.ui.language);
-            let combo = egui::ComboBox::from_id_salt("settingsLanguage").selected_text(current).width(220.0).height(420.0).show_ui(ui, |ui| {
-                // English first, then by each language's own name (as Edit ▸ Language lists them)
-                for (i, language) in crate::i18n::Locale::for_picker().into_iter().enumerate() {
-                    let r = ui.selectable_value(&mut app.ui.language, language, language_label(ui.ctx(), language));
-                    register(ui.ctx(), format!("button:settingsLanguage-{i}"), r.rect);
-                }
-            });
+            let combo =
+                egui::ComboBox::from_id_salt("settingsLanguage").selected_text(current).width(combo_w(ui, 220.0)).height(420.0).show_ui(ui, |ui| {
+                    // English first, then by each language's own name (as Edit ▸ Language lists them)
+                    for (i, language) in crate::i18n::Locale::for_picker().into_iter().enumerate() {
+                        let r = ui.selectable_value(&mut app.ui.language, language, language_label(ui.ctx(), language));
+                        register(ui.ctx(), format!("button:settingsLanguage-{i}"), r.rect);
+                    }
+                });
             register(ui.ctx(), "combo:settingsLanguage", combo.response.rect);
             crate::i18n::set_language(app.ui.language);
         });
@@ -775,7 +853,7 @@ fn general_tab(app: &mut LccApp, ui: &mut egui::Ui, t: &Tokens) {
     row(ui, t, crate::i18n::tr("PhotoCraft"), |ui| {
         crate::text_field::TextField::singleline("field:photocraftPath", &mut app.ui.settings.photocraft_path)
             .hint(crate::i18n::tr("Found automatically"))
-            .width(220.0)
+            .width(combo_w(ui, 220.0))
             .show(ui);
     });
     edit_file_rows(ui, t, "photocraftFile", &mut app.ui.settings.photocraft_file);
@@ -789,7 +867,7 @@ fn general_tab(app: &mut LccApp, ui: &mut egui::Ui, t: &Tokens) {
     row(ui, t, crate::i18n::tr("Other editor"), |ui| {
         crate::text_field::TextField::singleline("field:externalEditor", &mut app.ui.settings.external_editor)
             .hint(crate::i18n::tr("System default"))
-            .width(220.0)
+            .width(combo_w(ui, 220.0))
             .show(ui);
     });
     edit_file_rows(ui, t, "externalFile", &mut app.ui.settings.external_file);
@@ -836,11 +914,21 @@ fn language_label(ctx: &egui::Context, language: crate::i18n::Locale) -> String 
 /// The file Edit In hands an editor: format, colour space and bit depth (`button:{id}Format-…`).
 fn edit_file_rows(ui: &mut egui::Ui, t: &Tokens, id: &str, file: &mut crate::state::EditFile) {
     use crate::state::{EditFormat, EditSpace};
-    row(ui, t, "", |ui| {
-        choices(ui, &format!("{id}Format"), &[(EditFormat::Psd, "PSD"), (EditFormat::Tiff, "TIFF")], &mut file.format);
-        ui.separator();
-        choices(ui, &format!("{id}Depth"), &[(16u8, "16-bit"), (8, "8-bit")], &mut file.bit_depth);
-    });
+    if crate::look::active(ui.ctx()) {
+        // the new look: each choice on a row of its own, across the control column
+        row(ui, t, "", |ui| {
+            choices(ui, &format!("{id}Format"), &[(EditFormat::Psd, "PSD"), (EditFormat::Tiff, "TIFF")], &mut file.format);
+        });
+        row(ui, t, "", |ui| {
+            choices(ui, &format!("{id}Depth"), &[(16u8, "16-bit"), (8, "8-bit")], &mut file.bit_depth);
+        });
+    } else {
+        row(ui, t, "", |ui| {
+            choices(ui, &format!("{id}Format"), &[(EditFormat::Psd, "PSD"), (EditFormat::Tiff, "TIFF")], &mut file.format);
+            ui.separator();
+            choices(ui, &format!("{id}Depth"), &[(16u8, "16-bit"), (8, "8-bit")], &mut file.bit_depth);
+        });
+    }
     row(ui, t, "", |ui| {
         choices(
             ui,
@@ -865,9 +953,11 @@ fn preset_combo(app: &LccApp, ui: &mut egui::Ui, id: &str, current: Option<&str>
     };
     let text = current.map(name).unwrap_or_else(|| crate::i18n::tr(none_label).to_string());
     let mut out = None;
-    let r = crate::widgets::combo_box(id).width(240.0).selected_text(text).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show_ui(
-        ui,
-        |ui| {
+    let r = crate::widgets::combo_box(id)
+        .width(combo_w(ui, 240.0))
+        .selected_text(text)
+        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+        .show_ui(ui, |ui| {
             if ui.selectable_label(current.is_none(), crate::i18n::tr(none_label)).clicked() {
                 out = Some(None);
                 ui.close();
@@ -875,8 +965,7 @@ fn preset_combo(app: &LccApp, ui: &mut egui::Ui, id: &str, current: Option<&str>
             if let Some(pid) = crate::panels::presets::picker_rows(ui, id, &app.session, current) {
                 out = Some(Some(pid));
             }
-        },
-    );
+        });
     register(ui.ctx(), format!("combo:{id}"), r.response.rect);
     out.filter(|v| v.as_deref() != current)
 }
@@ -996,7 +1085,7 @@ fn import_tab(app: &mut LccApp, ui: &mut egui::Ui, t: &Tokens) {
                     };
                     let id = format!("settingsCamera-{i}");
                     let r = crate::widgets::combo_box(&id)
-                        .width(240.0)
+                        .width(combo_w(ui, 240.0))
                         .selected_text(label)
                         .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
                         .show_ui(ui, |ui| {
@@ -1053,7 +1142,7 @@ fn import_tab(app: &mut LccApp, ui: &mut egui::Ui, t: &Tokens) {
             Some(c) => profile_options(&camera).iter().find(|(o, _)| o == c).map(|(_, n)| n.clone()).unwrap_or_else(|| c.clone()),
         };
         let mut pick: Option<Option<String>> = None;
-        let r = crate::widgets::combo_box(&id).width(240.0).selected_text(shown).show_ui(ui, |ui| {
+        let r = crate::widgets::combo_box(&id).width(combo_w(ui, 240.0)).selected_text(shown).show_ui(ui, |ui| {
             if ui.selectable_label(current.is_none(), &none_label).clicked() {
                 pick = Some(None);
             }
@@ -1101,7 +1190,7 @@ fn import_tab(app: &mut LccApp, ui: &mut egui::Ui, t: &Tokens) {
             row(ui, t, label, |ui| {
                 let id = egui::Id::new(("settingsMeta", key));
                 let mut text: String = ui.data(|m| m.get_temp(id)).unwrap_or(value.clone());
-                let r = ui.add(egui::TextEdit::singleline(&mut text).hint_text(crate::i18n::tr(hint_text)).desired_width(240.0));
+                let r = ui.add(egui::TextEdit::singleline(&mut text).hint_text(crate::i18n::tr(hint_text)).desired_width(combo_w(ui, 240.0)));
                 register(ui.ctx(), format!("field:settings.{key}"), r.rect);
                 if r.lost_focus() && text.trim() != value {
                     let _ = app.run("library.preferences", json!({"import": {key: text.trim()}}));
@@ -1117,7 +1206,7 @@ fn import_tab(app: &mut LccApp, ui: &mut egui::Ui, t: &Tokens) {
             let cur = d.metadata_preset.clone();
             let mut pick = None;
             let r = crate::widgets::combo_box("settingsMetaPreset")
-                .width(240.0)
+                .width(combo_w(ui, 240.0))
                 .selected_text(cur.clone().unwrap_or_else(|| crate::i18n::tr("None").into()))
                 .show_ui(ui, |ui| {
                     if ui.selectable_label(cur.is_none(), crate::i18n::tr("None")).clicked() {
@@ -1261,7 +1350,7 @@ fn import_tab(app: &mut LccApp, ui: &mut egui::Ui, t: &Tokens) {
                 row(ui, t, crate::i18n::tr("Collection"), |ui| {
                     let id = egui::Id::new("auto-album");
                     let mut name = ui.data(|m| m.get_temp::<String>(id)).unwrap_or_else(|| d.auto_album.clone().unwrap_or_default());
-                    let r = ui.add(egui::TextEdit::singleline(&mut name).hint_text(crate::i18n::tr("None")).desired_width(180.0));
+                    let r = ui.add(egui::TextEdit::singleline(&mut name).hint_text(crate::i18n::tr("None")).desired_width(combo_w(ui, 180.0)));
                     if r.lost_focus() {
                         let _ = app.run("library.autoImport", json!({"album": name.trim()}));
                     }
@@ -1279,7 +1368,9 @@ fn import_tab(app: &mut LccApp, ui: &mut egui::Ui, t: &Tokens) {
                     let id = egui::Id::new("auto-rename");
                     let mut text = ui.data(|m| m.get_temp::<String>(id)).unwrap_or_else(|| o.rename.clone());
                     let r = ui.add(
-                        egui::TextEdit::singleline(&mut text).hint_text(crate::i18n::tr("keep names, or e.g. {date}_{seq:3}")).desired_width(240.0),
+                        egui::TextEdit::singleline(&mut text)
+                            .hint_text(crate::i18n::tr("keep names, or e.g. {date}_{seq:3}"))
+                            .desired_width(combo_w(ui, 240.0)),
                     );
                     register(ui.ctx(), "field:settings.autoImportRename", r.rect);
                     if r.lost_focus() {
@@ -1296,7 +1387,7 @@ fn import_tab(app: &mut LccApp, ui: &mut egui::Ui, t: &Tokens) {
                     let cur = o.metadata_preset.clone();
                     let mut pick = None;
                     let r = crate::widgets::combo_box("settingsAutoMetaPreset")
-                        .width(240.0)
+                        .width(combo_w(ui, 240.0))
                         .selected_text(cur.clone().unwrap_or_else(|| crate::i18n::tr("None").into()))
                         .show_ui(ui, |ui| {
                             if ui.selectable_label(cur.is_none(), crate::i18n::tr("None")).clicked() {
@@ -1316,7 +1407,7 @@ fn import_tab(app: &mut LccApp, ui: &mut egui::Ui, t: &Tokens) {
                 row(ui, t, crate::i18n::tr("Keywords"), |ui| {
                     let id = egui::Id::new("auto-keywords");
                     let mut text = ui.data(|m| m.get_temp::<String>(id)).unwrap_or_else(|| o.keywords.join(", "));
-                    let r = ui.add(egui::TextEdit::singleline(&mut text).hint_text(crate::i18n::tr("None")).desired_width(240.0));
+                    let r = ui.add(egui::TextEdit::singleline(&mut text).hint_text(crate::i18n::tr("None")).desired_width(combo_w(ui, 240.0)));
                     register(ui.ctx(), "field:settings.autoImportKeywords", r.rect);
                     if r.lost_focus() {
                         let _ = app.run("library.autoImport", json!({"keywords": text.trim()}));
@@ -1512,7 +1603,7 @@ fn gpu_card_rows(app: &mut LccApp, ui: &mut egui::Ui, t: &Tokens) {
     let auto = crate::i18n::tr("Automatic").to_string();
     row(ui, t, crate::i18n::tr("Graphics card for editing"), |ui| {
         let current = name_of(&app.ui.settings.gpu_card).unwrap_or_else(|| auto.clone());
-        let combo = crate::widgets::combo_box("settingsGpuCard").selected_text(current).width(260.0).show_ui(ui, |ui| {
+        let combo = crate::widgets::combo_box("settingsGpuCard").selected_text(current).width(combo_w(ui, 260.0)).show_ui(ui, |ui| {
             let r = ui.selectable_value(&mut app.ui.settings.gpu_card, String::new(), auto.as_str());
             register(ui.ctx(), "button:settingsGpuCard-auto", r.rect);
             for (i, e) in cards.iter().enumerate() {
@@ -1548,7 +1639,7 @@ fn gpu_card_rows(app: &mut LccApp, ui: &mut egui::Ui, t: &Tokens) {
             "off" => off.clone(),
             k => name_of(k).unwrap_or_else(|| auto.clone()),
         };
-        let combo = crate::widgets::combo_box("settingsGpuHelper").selected_text(current).width(260.0).show_ui(ui, |ui| {
+        let combo = crate::widgets::combo_box("settingsGpuHelper").selected_text(current).width(combo_w(ui, 260.0)).show_ui(ui, |ui| {
             let r = ui.selectable_value(&mut app.ui.settings.gpu_helper, String::new(), auto_now.as_str());
             register(ui.ctx(), "button:settingsGpuHelper-auto", r.rect);
             let r = ui.selectable_value(&mut app.ui.settings.gpu_helper, "off".to_string(), off.as_str());
@@ -2212,9 +2303,21 @@ fn interface_tab(app: &mut LccApp, ui: &mut egui::Ui, t: &Tokens) {
 /// which, the three lines each of Info 1 and Info 2 shows, which of them shows briefly when the
 /// photo changes, and whether the loupe shows its loading and rendering message
 /// (`view.viewOptions`). Changes apply as they are made.
-pub(super) fn view_options(app: &mut LccApp, ui: &mut egui::Ui, t: &Tokens) {
+/// A View Options group's name: the card of the dialog's form in the new look, else the settings heading.
+fn view_heading(ui: &mut egui::Ui, t: &Tokens, text: &str) {
+    if crate::look::dense(ui).is_some() && crate::dialog_frame::in_form(ui) {
+        crate::dialog_frame::group_begin(ui, Some(text));
+    } else {
+        heading(ui, t, text);
+    }
+}
+
+pub(super) fn view_options(app: &mut LccApp, ui: &mut egui::Ui, t: &Tokens, column: Option<u8>) {
     use crate::state::{InfoOverlay as I, LoupeInfo, LoupeInfoField as F};
-    heading(ui, t, crate::i18n::tr("Loupe View"));
+    // (in two columns: the loupe's switch and the general ones on the left, the two Info lists on the right)
+    let want = |c: u8| column.is_none_or(|x| x == c);
+    if want(0) {
+    view_heading(ui, t, crate::i18n::tr("Loupe View"));
     let mut show = app.ui.info_overlay != I::Off;
     if check(ui, "viewOptions.showInfo", &mut show, "Show Info Overlay") {
         app.ui.info_overlay = if show { I::Basic } else { I::Off };
@@ -2224,12 +2327,16 @@ pub(super) fn view_options(app: &mut LccApp, ui: &mut egui::Ui, t: &Tokens) {
             choices(ui, "viewOptionsInfo", &[(I::Basic, "Info 1"), (I::Exposure, "Info 2")], &mut app.ui.info_overlay);
         });
     });
+    }
     for (n, title, defaults) in [(1, "Loupe Info 1", LoupeInfo::INFO1), (2, "Loupe Info 2", LoupeInfo::INFO2)] {
-        heading(ui, t, crate::i18n::tr(title));
+        if !want(1) {
+            continue;
+        }
+        view_heading(ui, t, crate::i18n::tr(title));
         let lines = if n == 1 { &mut app.ui.settings.loupe_info.info1 } else { &mut app.ui.settings.loupe_info.info2 };
         for (i, line) in lines.iter_mut().enumerate() {
             let id = format!("viewOptionsInfo{n}Line{}", i + 1);
-            let r = crate::widgets::combo_box(&id).width(220.0).selected_text(crate::i18n::tr(line.label())).show_ui(ui, |ui| {
+            let r = crate::widgets::combo_box(&id).width(combo_w(ui, 220.0)).selected_text(crate::i18n::tr(line.label())).show_ui(ui, |ui| {
                 for f in F::ALL {
                     let key = serde_json::to_value(f).ok().and_then(|v| v.as_str().map(str::to_string)).unwrap_or_default();
                     let r = ui.selectable_label(line == f, crate::i18n::tr(f.label()));
@@ -2253,8 +2360,11 @@ pub(super) fn view_options(app: &mut LccApp, ui: &mut egui::Ui, t: &Tokens) {
             app.ui.settings.loupe_info.briefly = if briefly { info } else { I::Off };
         }
     }
-    heading(ui, t, crate::i18n::tr("General"));
-    check(ui, "viewOptions.loupeMessages", &mut app.ui.settings.loupe_messages, "Show message when loading or rendering photos");
+    if want(0) {
+        view_heading(ui, t, crate::i18n::tr("General"));
+        check(ui, "viewOptions.loupeMessages", &mut app.ui.settings.loupe_messages, "Show message when loading or rendering photos");
+    }
+    crate::dialog_frame::group_end(ui);
 }
 
 // ----------------------------------------------------------------------------------- Slideshow
@@ -2263,7 +2373,37 @@ pub(super) fn view_options(app: &mut LccApp, ui: &mut egui::Ui, t: &Tokens) {
 /// (the slideshow reads it); letting go saves it through `slideshow.playback`.
 fn duration_slider(app: &mut LccApp, ui: &mut egui::Ui, id: &str, key: &str, value: f64, range: std::ops::RangeInclusive<f64>) {
     let mut v = value;
-    let r = ui.add(egui::Slider::new(&mut v, range).logarithmic(key == "slideDuration").suffix(" s").max_decimals(1));
+    let r = if let Some(style) = crate::look::dense(ui) {
+        // the new look: the kit's slider, its number at the end
+        let (lo, hi) = (*range.start(), *range.end());
+        let log = key == "slideDuration" && lo > 0.0;
+        let to_share = |x: f64| if log { ((x.max(lo)).ln() - lo.ln()) / (hi.ln() - lo.ln()).max(1e-9) } else { (x - lo) / (hi - lo).max(1e-9) };
+        let from_share = |f: f64| if log { (lo.ln() + f * (hi.ln() - lo.ln())).exp() } else { lo + f * (hi - lo) };
+        let w = ui.available_width().max(60.0);
+        let cols = style.cols_with(w + 2.0 * style.grid.margin + style.grid.gutter, 0.0);
+        let (row, resp) = ui.allocate_exact_size(egui::vec2(w, style.grid.slider_row), egui::Sense::click_and_drag());
+        let panel = egui::Rect::from_min_size(egui::pos2(row.left() - cols.control_x, row.top()), egui::vec2(cols.width, row.height()));
+        let d = crate::look::Draw::of(ui);
+        let geo = d.slider_geometry(&cols, panel);
+        let mut r = resp;
+        if let Some(pos) = r.interact_pointer_pos().filter(|_| r.dragged() || r.clicked())
+            && geo.hit.x_range().contains(pos.x)
+        {
+            let f = ((pos.x - geo.track.left()) / geo.track.width().max(1.0)).clamp(0.0, 1.0) as f64;
+            let next = (from_share(f) * 10.0).round() / 10.0;
+            if (next - v).abs() > f64::EPSILON {
+                v = next.clamp(lo, hi);
+                r.mark_changed();
+            }
+        }
+        let state = crate::look::parts::state_of(&r, crate::look::Is { selected: false, enabled: ui.is_enabled() });
+        let text = format!("{v:.1} s");
+        let [dark, _, light] = style.track;
+        d.slider(&cols, panel, "", &[dark, light], Some(0.0), to_share(v).clamp(0.0, 1.0) as f32, false, state, &text);
+        r
+    } else {
+        ui.add(egui::Slider::new(&mut v, range).logarithmic(key == "slideDuration").suffix(" s").max_decimals(1))
+    };
     register(ui.ctx(), format!("slider:{id}"), r.rect);
     if r.changed()
         && let Ok(next) = app.session.slideshow.merged(&json!({ key: v }))
@@ -2347,37 +2487,17 @@ fn slideshow_tab(app: &mut LccApp, ui: &mut egui::Ui, t: &Tokens) {
 /// The slideshow page in the new look: its sections as cards in a column, the composed slide in a card
 /// beside them (above them in a narrow window).
 fn slideshow_cards(app: &mut LccApp, ui: &mut egui::Ui, t: &Tokens) {
-    use super::settings_cards::{Cards, single};
-    let room = ui.available_width();
-    let side_by_side = room >= SLIDESHOW_COLUMN_W + 12.0 + super::slide_layout::PREVIEW_W;
-    let column_w = if side_by_side { SLIDESHOW_COLUMN_W } else { room };
-    let sections = |app: &mut LccApp, ui: &mut egui::Ui| {
-        let mut cards = Cards::begin(ui);
-        cards.card(ui, "", |ui| super::slide_templates::section(app, ui, t));
-        cards.card(ui, "", |ui| playback_section(app, ui, t));
-        cards.card(ui, "", |ui| super::slide_layout::sections(app, ui, t));
-        cards.card(ui, "", |ui| super::slide_overlays::sections(app, ui, t));
-        cards.card(ui, "", |ui| super::slide_titles::sections(app, ui, t));
-        cards.card(ui, "", |ui| export_section(app, ui, t));
-        cards.end(ui);
-    };
-    if !side_by_side {
-        single(ui, |ui| super::slide_layout::preview(app, ui, t, f32::INFINITY));
-        ui.add_space(8.0);
-        sections(app, ui);
-        return;
-    }
-    ui.horizontal_top(|ui| {
-        ui.vertical(|ui| {
-            ui.set_width(column_w);
-            sections(app, ui);
-        });
-        ui.add_space(12.0);
-        ui.vertical(|ui| {
-            ui.set_width(super::slide_layout::PREVIEW_W);
-            single(ui, |ui| super::slide_layout::preview(app, ui, t, f32::INFINITY));
-        });
-    });
+    use super::settings_cards::Cards;
+    // one set of cards in two columns where there is room: the composed slide first, then the sections
+    let mut cards = Cards::begin(ui);
+    cards.card(ui, "", |ui| super::slide_layout::preview(app, ui, t, f32::INFINITY));
+    cards.card(ui, "", |ui| super::slide_templates::section(app, ui, t));
+    cards.card(ui, "", |ui| playback_section(app, ui, t));
+    cards.card(ui, "", |ui| super::slide_layout::sections(app, ui, t));
+    cards.card(ui, "", |ui| super::slide_overlays::sections(app, ui, t));
+    cards.card(ui, "", |ui| super::slide_titles::sections(app, ui, t));
+    cards.card(ui, "", |ui| export_section(app, ui, t));
+    cards.end(ui);
 }
 
 /// Export: PDF, JPEG sequence or video of the slideshow (View ▸ Export Slideshow…).
@@ -2539,7 +2659,7 @@ fn theme_card<V: PartialEq + Copy>(
         .inner_margin(8)
         .show(ui, |ui| {
             ui.vertical(|ui| {
-                let inner = (width - 18.0).clamp(120.0, 240.0);
+                let inner = (width - 20.0).clamp(120.0, 240.0);
                 ui.set_width(inner);
                 ui.horizontal(|ui| {
                     ui.label(RichText::new(crate::i18n::tr(title)).font(t.semibold(12.0)).color(t.text));

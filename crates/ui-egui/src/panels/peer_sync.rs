@@ -175,7 +175,9 @@ pub fn settings_tab(app: &mut LccApp, ui: &mut egui::Ui, t: &Tokens) {
     super::settings::heading(ui, t, "This Device");
     let mut rename = false;
     super::settings::row(ui, t, "Name", |ui| {
-        let r = crate::text_field::TextField::singleline("field:syncDeviceName", &mut app.peer_sync.name).width(240.0).show(ui);
+        let r = crate::text_field::TextField::singleline("field:syncDeviceName", &mut app.peer_sync.name)
+            .width(super::settings::combo_w(ui, 240.0))
+            .show(ui);
         rename = r.committed();
     });
     super::settings::hint(ui, t, "Other devices see this name.");
