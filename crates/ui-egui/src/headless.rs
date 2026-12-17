@@ -404,6 +404,13 @@ impl Headless {
     /// asked (`file:line reason`, with a count).
     pub fn idle(&mut self, secs: f64) -> Value {
         self.settle(Duration::from_secs(20));
+        // give the worker threads (renders, scans) three real seconds to finish and the screen to catch up
+        let t0 = Instant::now();
+        while t0.elapsed() < Duration::from_secs(3) {
+            self.step();
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        self.settle(Duration::from_secs(20));
         let (frames0, passes0) = (self.frames, self.view.ctx.cumulative_pass_nr());
         let mut causes: std::collections::BTreeMap<String, u64> = std::collections::BTreeMap::new();
         let (mut elapsed, mut busy) = (0.0, 0u64);
