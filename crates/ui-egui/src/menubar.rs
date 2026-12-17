@@ -1536,7 +1536,7 @@ pub(crate) fn menu_look(ui: &mut egui::Ui) {
     let g = &s.grid;
     ui.set_min_width(220.0);
     let style = ui.style_mut();
-    style.spacing.button_padding = egui::vec2(g.pad + 2.0, ((g.control_h - s.text.list) / 2.0).max(1.0));
+    style.spacing.button_padding = egui::vec2(g.pad + 2.0, 2.0);
     style.spacing.item_spacing.y = 0.0;
     style.spacing.interact_size.y = g.control_h;
     for id in [egui::TextStyle::Button, egui::TextStyle::Body] {

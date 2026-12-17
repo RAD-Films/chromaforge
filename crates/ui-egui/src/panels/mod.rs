@@ -235,6 +235,10 @@ fn toast_action(app: &mut LccApp, ctx: &egui::Context, now: f64) -> f32 {
         (egui::Align2::CENTER_BOTTOM, pos2(canvas.center().x, canvas.bottom() - 40.0))
     };
     let mut clicked = false;
+    // the new look: the notice of the kit, the key and the close mark at its right
+    if crate::look::active(ctx) {
+        return toast_action_look(app, ctx, now, &a, fade, pivot, anchor);
+    }
     let shown = egui::Area::new(egui::Id::new("toast-action")).order(egui::Order::Foreground).pivot(pivot).fixed_pos(anchor).show(ctx, |ui| {
         egui::Frame::NONE
             .fill(egui::Color32::from_black_alpha(200).gamma_multiply(fade))
@@ -261,6 +265,48 @@ fn toast_action(app: &mut LccApp, ctx: &egui::Context, now: f64) -> f32 {
     }
     ctx.request_repaint_after(std::time::Duration::from_millis(30));
     shown.response.rect.height() + 8.0
+}
+
+/// [`toast_action`] in the new look: a window face holding an info mark, the words, the key and a close mark.
+fn toast_action_look(app: &mut LccApp, ctx: &egui::Context, _now: f64, a: &crate::state::ToastAction, fade: f32, pivot: egui::Align2, anchor: egui::Pos2) -> f32 {
+    let s = crate::look::style_ctx(ctx);
+    let g = &s.grid;
+    let mut clicked = false;
+    let mut closed = false;
+    let shown = egui::Area::new(egui::Id::new("toast-action")).order(egui::Order::Foreground).pivot(pivot).fixed_pos(anchor).show(ctx, |ui| {
+        ui.multiply_opacity(fade);
+        crate::look::rows::window_frame(s).inner_margin(egui::Margin::symmetric(g.gutter as i8, g.pad as i8)).show(ui, |ui| {
+            ui.set_max_width((app_width(ctx) - 80.0).clamp(200.0, 720.0));
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = g.pad;
+                let (icon, _) = ui.allocate_exact_size(vec2(g.tool_icon, g.control_h), egui::Sense::hover());
+                crate::look::Draw::of(ui).icon(icon.center(), g.tool_icon, crate::icons::Icon::Info, s.ink);
+                ui.label(egui::RichText::new(&a.text).font(egui::FontId::proportional(s.text.body)).color(s.ink));
+                ui.add_space(g.pad);
+                let key_w = crate::look::Draw::of(ui).key_w(&a.button).max(2.0 * g.number_w).ceil();
+                let b = crate::button::Button::new(&a.button).widget("button:toastAction").min_width(key_w).min_height(g.control_h).show(ui);
+                clicked = b.clicked();
+                let (x, resp) = ui.allocate_exact_size(vec2(g.tick + g.step, g.control_h), egui::Sense::click());
+                crate::widgets::announce(&resp, crate::i18n::tr("Close"));
+                crate::look::Draw::of(ui).icon(x.center(), g.icon, crate::icons::Icon::Close, if resp.hovered() { s.ink } else { s.icon });
+                crate::widgets::register(ui.ctx(), "toast:close", x);
+                closed = resp.clicked();
+            });
+        });
+    });
+    if clicked || closed {
+        app.ui.toast_action = None;
+        if clicked && let Err(e) = app.run(&a.command, a.params.clone()) {
+            app.toast_error(ctx, e);
+        }
+        return 0.0;
+    }
+    ctx.request_repaint_after(std::time::Duration::from_millis(30));
+    shown.response.rect.height() + 8.0
+}
+
+fn app_width(ctx: &egui::Context) -> f32 {
+    ctx.content_rect().width()
 }
 
 /// Paint a centred, dimmed message (empty states).

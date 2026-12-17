@@ -23,7 +23,7 @@ fn app(compact: bool, size: [f32; 2]) -> Headless {
     let mut app = LccApp::new(lcc_engine::Session::with_demo(), services);
     app.ui.settings.compact_layout = compact;
     let mut h = Headless::new(app, size, 1.0);
-    let r = h.request("ui.set", json!({"view": "grid"}), T);
+    let r = h.request("ui.set", json!({"view": "photoGrid"}), T);
     assert_eq!(r["ok"], true, "{r}");
     h.settle(Duration::from_secs(120));
     h
@@ -32,7 +32,10 @@ fn app(compact: bool, size: [f32; 2]) -> Headless {
 #[test]
 fn small_dialogs_draw_in_the_compact_look() {
     let dir = std::env::var_os("NUI_SHOTS").map(std::path::PathBuf::from);
-    let size = std::env::var("NUI_SIZE").ok().and_then(|s| s.split_once('x').and_then(|(w, h)| Some([w.parse().ok()?, h.parse().ok()?]))).unwrap_or([1100.0, 760.0]);
+    let size = std::env::var("NUI_SIZE")
+        .ok()
+        .and_then(|s| s.split_once('x').and_then(|(w, h)| Some([w.parse().ok()?, h.parse().ok()?])))
+        .unwrap_or([1100.0, 760.0]);
     let compact = std::env::var("NUI_CLASSIC").is_err();
     let mut h = app(compact, size);
     let only = std::env::var("NUI_ONLY").ok();
@@ -87,5 +90,57 @@ fn small_dialogs_draw_in_the_compact_look() {
         }
         h.app.ui.dialog = None;
         h.step();
+    }
+
+    // messages, Activity, the photo menu and a menu-bar menu
+    let shot = |h: &mut Headless, name: &str| {
+        h.settle(Duration::from_secs(60));
+        let img = h.paint();
+        if let Some(d) = &dir {
+            save(d, &format!("{name}.png"), &img);
+        }
+    };
+    if only.as_deref().is_none_or(|o| o == "messages") {
+        let now = h.time();
+        h.app.ui.show_toast(("12 photos added to Album Picks".into(), now + 600.0, None));
+        h.app.ui.toast_action = Some(crate::state::ToastAction {
+            text: "Moved 12 photos to Album Picks".into(),
+            button: "Undo".into(),
+            command: "edit.undo".into(),
+            params: json!({}),
+            until: now + 600.0,
+        });
+        let _g1 = h.app.session.activity.start("export", "Exporting 412 photos", lcc_engine::activity::Cancel::Yes);
+        _g1.progress(177, 412);
+        let _g2 = h.app.session.activity.start("faces", "Detecting faces", lcc_engine::activity::Cancel::Yes);
+        _g2.progress(1204, 1640);
+        std::thread::sleep(Duration::from_millis(700));
+        h.step();
+        h.step();
+        h.app.activity_list = true;
+        h.step();
+        shot(&mut h, "messages");
+        h.app.ui.toasts.clear();
+        h.app.ui.toast_action = None;
+        h.app.activity_list = false;
+    }
+    if only.as_deref().is_none_or(|o| o == "photo-menu") {
+        let r = h.request("ui.click", json!({"x": 300.0, "y": 300.0, "button": "right"}), T);
+        let _ = r;
+        h.step();
+        shot(&mut h, "photo-menu");
+        h.request("ui.key", json!({"key": "Escape"}), T);
+        h.step();
+    }
+    if only.as_deref().is_none_or(|o| o == "quit-prompt") {
+        h.app.quit_prompt = Some(crate::QuitPrompt::Tasks("1 task is still running: Exporting. Quitting stops it.".into()));
+        shot(&mut h, "quit-prompt");
+        h.app.quit_prompt = None;
+        h.step();
+    }
+    if only.as_deref().is_none_or(|o| o == "menu-bar") {
+        let _ = h.request("ui.clickWidget", json!({"id": "menu:Photo"}), T);
+        h.step();
+        shot(&mut h, "menu-bar");
     }
 }
