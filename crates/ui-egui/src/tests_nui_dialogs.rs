@@ -18,6 +18,25 @@ fn save(dir: &std::path::Path, name: &str, image: &egui::ColorImage) {
     }
 }
 
+/// The picture of the open dialog's window alone (with a little around it), or the whole frame when none is open.
+fn dialog_image(h: &Headless) -> egui::ColorImage {
+    let full = h.paint();
+    let Some((_, r)) = h.app.widgets.iter().find(|(id, _)| id == "dialog:window") else { return full };
+    let [w, hh] = full.size;
+    let x0 = (r.left() - 10.0).max(0.0) as usize;
+    let y0 = (r.top() - 10.0).max(0.0) as usize;
+    let x1 = ((r.right() + 10.0) as usize).min(w);
+    let y1 = ((r.bottom() + 10.0) as usize).min(hh);
+    if x1 <= x0 + 8 || y1 <= y0 + 8 {
+        return full;
+    }
+    let mut pixels = Vec::with_capacity((x1 - x0) * (y1 - y0));
+    for y in y0..y1 {
+        pixels.extend_from_slice(&full.pixels[y * w + x0..y * w + x1]);
+    }
+    egui::ColorImage { size: [x1 - x0, y1 - y0], source_size: egui::vec2((x1 - x0) as f32, (y1 - y0) as f32), pixels }
+}
+
 fn app(compact: bool, size: [f32; 2]) -> Headless {
     let services = Services { png: None, ..Default::default() };
     let mut app = LccApp::new(lcc_engine::Session::with_demo(), services);
@@ -38,6 +57,14 @@ fn small_dialogs_draw_in_the_compact_look() {
         .unwrap_or([1100.0, 760.0]);
     let compact = std::env::var("NUI_CLASSIC").is_err();
     let mut h = app(compact, size);
+    match std::env::var("NUI_THEME").as_deref() {
+        Ok("midnight") => h.app.ui.settings.select_theme(crate::theme::ThemeKind::Midnight),
+        Ok("silver") => h.app.ui.settings.select_theme(crate::theme::ThemeKind::Silver),
+        Ok("paper") => h.app.ui.settings.select_theme(crate::theme::ThemeKind::Paper),
+        _ => {}
+    }
+    h.app.session.trash = Some(std::sync::Arc::new(|_| Ok(())));
+    h.settle(Duration::from_secs(60));
     let only = std::env::var("NUI_ONLY").ok();
     let cmds: Vec<(&str, serde_json::Value)> = vec![
         ("copy-settings", json!({"command": "dialog.copySettings", "params": {}})),
@@ -66,12 +93,33 @@ fn small_dialogs_draw_in_the_compact_look() {
         }
         let _ = h.request("engine.execute", req, T);
         h.settle(Duration::from_secs(60));
-        let img = h.paint();
+        let img = dialog_image(&h);
         if let Some(d) = &dir {
             save(d, &format!("{name}.png"), &img);
         }
         h.app.ui.dialog = None;
         h.step();
+    }
+    // every other command that opens a dialog by its id
+    let listed: Vec<String> = crate::menus::ui_commands().map(|c| c.0.to_string()).filter(|id| id.starts_with("dialog.")).collect();
+    let mut report = String::new();
+    for id in listed {
+        let name = id.replace("dialog.", "cmd-");
+        if only.as_deref().is_some_and(|o| o != name) {
+            continue;
+        }
+        let _ = h.request("engine.execute", json!({"command": id, "params": {}}), T);
+        h.settle(Duration::from_secs(60));
+        let opened = h.app.ui.dialog.is_some();
+        report.push_str(&format!("{id}: {}\n", if opened { "opened" } else { "no dialog" }));
+        if opened && let Some(d) = &dir {
+            save(d, &format!("{name}.png"), &dialog_image(&h));
+        }
+        h.app.ui.dialog = None;
+        h.step();
+    }
+    if let Some(d) = &dir {
+        let _ = std::fs::write(d.join("opened.txt"), report);
     }
     let others: Vec<(&str, Dialog)> = vec![
         ("confirm-delete", Dialog::ConfirmDelete { count: 1, disk_files: 1 }),
@@ -84,7 +132,7 @@ fn small_dialogs_draw_in_the_compact_look() {
         }
         h.app.ui.dialog = Some(d);
         h.settle(Duration::from_secs(60));
-        let img = h.paint();
+        let img = dialog_image(&h);
         if let Some(dd) = &dir {
             save(dd, &format!("{name}.png"), &img);
         }
@@ -95,7 +143,7 @@ fn small_dialogs_draw_in_the_compact_look() {
     // messages, Activity, the photo menu and a menu-bar menu
     let shot = |h: &mut Headless, name: &str| {
         h.settle(Duration::from_secs(60));
-        let img = h.paint();
+        let img = dialog_image(h);
         if let Some(d) = &dir {
             save(d, &format!("{name}.png"), &img);
         }
@@ -131,6 +179,15 @@ fn small_dialogs_draw_in_the_compact_look() {
         shot(&mut h, "photo-menu");
         h.request("ui.key", json!({"key": "Escape"}), T);
         h.step();
+    }
+    for m in ["map", "book", "slideshow", "print", "web", "develop", "import", "export", "library"] {
+        let name = format!("module-{m}");
+        if only.as_deref().is_some_and(|o| o != name) {
+            continue;
+        }
+        let r = h.request("engine.execute", json!({"command": format!("module.{m}"), "params": {}}), T);
+        let _ = r;
+        shot(&mut h, &name);
     }
     if only.as_deref().is_none_or(|o| o == "quit-prompt") {
         h.app.quit_prompt = Some(crate::QuitPrompt::Tasks("1 task is still running: Exporting. Quitting stops it.".into()));

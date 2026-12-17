@@ -71,6 +71,9 @@ fn patch(app: &mut LccApp, ctx: &egui::Context, params: Value) {
 }
 
 fn heading(ui: &mut Ui, t: &Tokens, text: &str) {
+    if crate::dialog_look::section_head(ui, text) {
+        return;
+    }
     ui.add_space(8.0);
     ui.label(egui::RichText::new(crate::i18n::tr(text)).font(t.semibold(12.0)).color(t.text));
     ui.add_space(2.0);

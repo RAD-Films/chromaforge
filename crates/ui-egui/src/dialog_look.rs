@@ -62,7 +62,7 @@ pub fn card_bar(ui: &mut Ui, title: &str, close: Option<&str>) -> bool {
 /// The body of a dialog window: inset by one gutter on every side.
 pub fn body_frame(ui: &mut Ui, add: &mut dyn FnMut(&mut Ui)) {
     let gutter = look::style_of(ui).grid.gutter;
-    egui::Frame::new().inner_margin(Margin::same(gutter as i8)).show(ui, |ui| add(ui));
+    egui::Frame::new().inner_margin(Margin { left: gutter as i8 + 6, right: gutter as i8 + 6, top: gutter as i8, bottom: gutter as i8 }).show(ui, |ui| add(ui));
 }
 
 /// The frame of a tool window in the new look: the window's own, with a gutter on the sides and below.
@@ -70,4 +70,95 @@ pub fn card_look_frame(ctx: &egui::Context) -> egui::Frame {
     let s = look::style_ctx(ctx);
     let gutter = s.grid.gutter as i8;
     look::rows::window_frame(s).inner_margin(Margin { left: gutter, right: gutter, top: 0, bottom: gutter })
+}
+
+/// A slider row of a dialog form in the kit's drawing: the name right-aligned in the label column, the thin track with
+/// the Bold wheel, and the sunken number (a click on it types a value). `at` is the position on the track, 0 to 1;
+/// `shown` is the number as text; `typed` turns a typed text into a position. The track is registered as `id`.
+/// Returns whether the position changed.
+pub fn slider_row(ui: &mut Ui, id: &str, label: &str, at: &mut f32, shown: &str, typed: &dyn Fn(&str) -> Option<f32>) -> bool {
+    let s = look::style_of(ui);
+    let g = &s.grid;
+    let label_w = crate::dialog_frame::label_width(ui);
+    let (row, _) = ui.allocate_exact_size(vec2(ui.available_width().max(1.0), g.slider_row), Sense::hover());
+    let ring = s.wheel[0] / 2.0;
+    let label_rect = Rect::from_min_size(row.left_top(), vec2(label_w.min(row.width()), row.height()));
+    let value = Rect::from_min_max(pos2((row.right() - g.number_w).max(label_rect.right()), row.top()), pos2(row.right(), row.bottom()));
+    let track_l = label_rect.right() + g.gutter + ring;
+    let track = Rect::from_min_max(pos2(track_l, row.top()), pos2((value.left() - g.gutter - ring).max(track_l + 1.0), row.bottom()));
+    let mut changed = false;
+    let resp = ui.interact(track.expand2(vec2(ring, 0.0)), ui.id().with((id, "track")), Sense::click_and_drag());
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Slider, true, crate::i18n::tr(label).to_string()));
+    if resp.is_pointer_button_down_on()
+        && let Some(p) = resp.interact_pointer_pos()
+    {
+        let to = ((p.x - track.left()) / track.width().max(1.0)).clamp(0.0, 1.0);
+        if (to - *at).abs() > 1e-6 {
+            *at = to;
+            changed = true;
+        }
+    }
+    let number_id = ui.id().with((id, "number"));
+    let number = ui.interact(value, number_id, Sense::click());
+    let draft_id = number_id.with("draft");
+    let mut draft: Option<(String, u8)> = ui.data(|d| d.get_temp(draft_id));
+    if number.clicked() && draft.is_none() {
+        draft = Some((shown.to_string(), 0));
+    }
+    crate::widgets::register(ui.ctx(), id, track);
+    let state = if resp.dragged() || resp.is_pointer_button_down_on() {
+        look::State::Pressed
+    } else if resp.hovered() || number.hovered() {
+        look::State::Hover
+    } else {
+        look::State::Normal
+    };
+    let d = Draw::of(ui);
+    let mid = row.center().y;
+    d.text(label_rect, Align::Max, mid, d.body(), crate::i18n::tr(label));
+    let y = track.top() + (track.height() / 2.0).floor();
+    let line = Rect::from_min_size(pos2(track.left(), y - g.track_h / 2.0), vec2(track.width(), g.track_h));
+    let [_, middle, _] = s.track;
+    look::paint::track(ui.painter(), s, line, &[middle, middle], None, *at, true);
+    look::paint::thumb(ui.painter(), s, track.left() + track.width() * *at, y, look::paint::Grip { state, moved: false });
+    match draft {
+        None => d.number(value, shown, if number.hovered() { look::State::Hover } else { look::State::Normal }),
+        Some((mut text, frames)) => {
+            let mut child = ui.new_child(egui::UiBuilder::new().max_rect(value).layout(egui::Layout::right_to_left(Align::Center)));
+            let field = crate::text_field::TextField::singleline(&format!("{id}:field"), &mut text)
+                .horizontal_align(Align::RIGHT)
+                .width(value.width())
+                .margin(Margin::ZERO)
+                .select_on_focus(true)
+                .begin_edit(frames == 0)
+                .show(&mut child);
+            if frames < 2 {
+                field.response.request_focus();
+                ui.data_mut(|d| d.insert_temp(draft_id, (text, frames + 1)));
+            } else if field.ending.is_some() || !field.editing {
+                if !field.cancelled()
+                    && let Some(p) = typed(&text)
+                {
+                    *at = p.clamp(0.0, 1.0);
+                    changed = true;
+                }
+                ui.data_mut(|d| d.remove::<(String, u8)>(draft_id));
+            } else {
+                ui.data_mut(|d| d.insert_temp(draft_id, (text, frames)));
+            }
+        }
+    }
+    changed
+}
+
+/// A side panel's group name in the new look: the kit's section bar, open, across the panel (`section:{title}`).
+/// False when the new look is off (the caller draws its own).
+pub fn section_head(ui: &mut Ui, title: &str) -> bool {
+    let Some(s) = look::dense(ui) else { return false };
+    let name = crate::i18n::tr(title).to_string();
+    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), s.grid.header_h), Sense::hover());
+    look::parts::header(ui, rect, ("panel-head", title), &name, true, look::PLAIN);
+    crate::widgets::register(ui.ctx(), format!("section:{title}"), rect);
+    ui.add_space(s.grid.step);
+    true
 }

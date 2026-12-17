@@ -191,7 +191,7 @@ pub fn toast(app: &mut LccApp, ctx: &egui::Context) {
         let fade = ((until - now) / 0.25).clamp(0.0, 1.0) as f32;
         let (background, foreground) = label.map(crate::theme::label_toast_colors).unwrap_or((egui::Color32::from_black_alpha(200), t.text));
         let foreground = foreground.gamma_multiply(fade);
-        let body = crate::look::active(ctx).then(|| crate::look::style_ctx(ctx).text.list).unwrap_or(14.0);
+        let body = if crate::look::active(ctx) { crate::look::style_ctx(ctx).text.list } else { 14.0 };
         let galley = painter.layout(text.clone(), t.font(body), foreground, wrap);
         // the new look: a notice, an info mark before the words, on the window's face
         let look = crate::look::active(ctx).then(|| crate::look::style_ctx(ctx));

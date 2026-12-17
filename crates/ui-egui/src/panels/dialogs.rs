@@ -469,10 +469,14 @@ pub fn show(app: &mut LccApp, ctx: &egui::Context) {
                     | Dialog::LabelNames { .. }
                     | Dialog::Watermark { .. }
                     | Dialog::SlideshowExport { .. }
-            );
+            ) || (shell && matches!(dlg, Dialog::AutoStack { .. } | Dialog::Cull { .. }));
             let mut body = |ui: &mut egui::Ui| match &mut dlg {
                 Dialog::AdvancedSearch { search } => crate::advanced_search::body(ui, search, app),
                 Dialog::AutoStack { gap } => {
+                    if crate::look::dense(ui).is_some() {
+                        kit_gap(ui, "field:autoStackGap", "Within", gap, 86400.0);
+                        ui.label(egui::RichText::new(crate::i18n::tr("Stack photos taken within this time of each other:")).color(t.text_dim));
+                    } else {
                     ui.label(egui::RichText::new(crate::i18n::tr("Stack photos taken within this time of each other:")).color(t.text_label));
                     let r = ui.add(
                         egui::Slider::new(gap, 0.0..=86400.0)
@@ -482,6 +486,7 @@ pub fn show(app: &mut LccApp, ctx: &egui::Context) {
                             .custom_parser(crate::panels::dialogs::parse_gap),
                     );
                     crate::widgets::named(r, crate::i18n::tr("Stack photos taken within this time of each other:"));
+                    }
                     let preview = app.session.execute("stack.auto", &json!({"gap": *gap, "preview": true})).unwrap_or_default();
                     let scope = if app.session.selection.ids.len() > 1 { "the selected photos" } else { "the photos in view" };
                     crate::dialog_frame::note(ui,
@@ -496,8 +501,12 @@ pub fn show(app: &mut LccApp, ctx: &egui::Context) {
                     let scope = if n > 1 { crate::i18n::tr_format!("the {n} selected photos", n = n) } else { crate::i18n::tr_format!("the {} photos in view", app.session.visible_cloned().len()) };
                     ui.label(egui::RichText::new(crate::i18n::tr_format!("Scores {scope} for focus and exposure and finds similar shots taken within seconds of each other (bursts).", scope = scope)).color(t.text_label));
                     ui.add_space(6.0);
+                    if crate::look::dense(ui).is_some() {
+                        kit_linear(ui, "field:cullReject", "Reject below focus", reject_below, [0.0, 80.0], 0);
+                    } else {
                     let r = ui.add(egui::Slider::new(reject_below, 0.0..=80.0).text(crate::i18n::tr("Reject below focus")).step_by(1.0));
                     crate::widgets::register(ui.ctx(), "field:cullReject", r.rect);
+                    }
                     crate::dialog_frame::note(ui, egui::RichText::new(crate::i18n::tr(if *reject_below > 0.0 { "Blurry photos below the score are flagged as rejects." } else { "0: nothing is rejected." })).color(t.text_dim));
                     let r = crate::dialog_frame::checkbox(ui, pick_best, crate::i18n::tr("Pick the sharpest photo of each burst"));
                     crate::widgets::register(ui.ctx(), "check:cullPick", r.rect);
@@ -544,6 +553,10 @@ pub fn show(app: &mut LccApp, ctx: &egui::Context) {
                     ui.add_space(6.0);
                     // the sliders drag over the usual range; their value fields take whatever
                     // `photo.analyze` accepts (a gap of 0 s to a day, a similarity of 0 to 1)
+                    if crate::look::dense(ui).is_some() {
+                        kit_gap(ui, "field:cullGap", "Burst gap", burst_gap, 600.0);
+                        kit_linear(ui, "field:cullSimilar", "Burst similarity", similarity, [0.70, 0.99], 2);
+                    } else {
                     let r = ui.add(
                         egui::Slider::new(burst_gap, 1.0..=600.0)
                             .logarithmic(true)
@@ -564,6 +577,7 @@ pub fn show(app: &mut LccApp, ctx: &egui::Context) {
                             .max_decimals(3),
                     );
                     crate::widgets::register(ui.ctx(), "field:cullSimilar", r.rect);
+                    }
                     clamp_cull_burst(burst_gap, similarity);
                     crate::dialog_frame::note(ui, egui::RichText::new(crate::i18n::tr("Lower it when a panning or moving burst splits into several groups.")).color(t.text_dim));
                     crate::dialog_frame::note(ui, egui::RichText::new(crate::i18n::tr("Scores stay on the photos: filter or make smart collections with Focus, Eyes Open, Aesthetic and Cull Score.")).color(t.text_dim));
@@ -829,7 +843,7 @@ pub fn show(app: &mut LccApp, ctx: &egui::Context) {
                         field(ui, &colour, |ui| {
                             let (r, _) = ui.allocate_exact_size(egui::vec2(14.0, 14.0), egui::Sense::hover());
                             ui.painter().circle_filled(r.center(), 6.0, crate::panels::grid::label_color(*l));
-                            let te = crate::widgets::named(ui.add(egui::TextEdit::singleline(&mut names[i]).hint_text(crate::i18n::tr(&colour)).desired_width(f32::INFINITY)), crate::i18n::tr(&colour));
+                            let te = crate::widgets::named(ui.add(egui::TextEdit::singleline(&mut names[i]).hint_text(crate::i18n::tr(&colour)).desired_width((ui.available_width() - 24.0).max(40.0))), crate::i18n::tr(&colour));
                             crate::widgets::register(ui.ctx(), format!("field:labelName-{}", colour.to_lowercase()), te.rect);
                         });
                     }
@@ -999,7 +1013,7 @@ pub fn show(app: &mut LccApp, ctx: &egui::Context) {
                             crate::widgets::register(ui.ctx(), "field:presetNewGroup", r.rect);
                             crate::widgets::named(r, crate::i18n::tr("Group"));
                         } else {
-                            let combo = egui::ComboBox::from_id_salt("presetGroupCombo").selected_text(group.as_str()).width(ui.available_width()).show_ui(ui, |ui| {
+                            let combo = crate::widgets::combo_box("presetGroupCombo").selected_text(group.as_str()).width(ui.available_width()).show_ui(ui, |ui| {
                                 for g in &known_groups {
                                     ui.selectable_value(group, g.clone(), g.as_str());
                                 }
@@ -1109,7 +1123,7 @@ pub fn show(app: &mut LccApp, ctx: &egui::Context) {
                     );
                     field(ui, "Size", |ui| {
                         let shown = crate::timelapse_ui::SIZES.iter().find(|s| s.0 == size.as_str()).map_or(size.as_str(), |s| s.1).to_string();
-                        let c = egui::ComboBox::from_id_salt("timelapseSize").selected_text(shown).show_ui(ui, |ui| {
+                        let c = crate::widgets::combo_box("timelapseSize").selected_text(shown).show_ui(ui, |ui| {
                             for (v, l) in crate::timelapse_ui::SIZES {
                                 ui.selectable_value(size, v.to_string(), *l);
                             }
@@ -1300,7 +1314,7 @@ pub fn show(app: &mut LccApp, ctx: &egui::Context) {
                         });
                         // the new look names the file, in full, between the question and the notes
                         if shell && *count == 1 {
-                            let first = app.session.selection.ids.iter().next().copied();
+                            let first = app.session.selection.ids.first().copied();
                             if let Some(photo) = first.and_then(|id| app.session.catalog.photo(id)) {
                                 ui.label(egui::RichText::new(photo.file_name.clone()).font(t.semibold(12.0)).color(t.text));
                             }
@@ -1421,6 +1435,13 @@ pub fn show(app: &mut LccApp, ctx: &egui::Context) {
                 }
                 Dialog::Shortcuts => crate::panels::keymap::body(app, ui, &t),
                 // Grid View Style (the fork's Library View Options), then the loupe's Info 1 / Info 2 lines
+                Dialog::ViewOptions if shell => {
+                    // the new look: a card for each group, the rows at the card's left edge
+                    crate::dialog_frame::stacked_form(ui, 100.0, |ui| {
+                        crate::panels::cells::view_options(app, ui);
+                        crate::panels::settings::view_options(app, ui, &t);
+                    });
+                }
                 Dialog::ViewOptions => {
                     crate::panels::cells::view_options(app, ui);
                     ui.add_space(10.0);
@@ -1460,7 +1481,7 @@ pub fn show(app: &mut LccApp, ctx: &egui::Context) {
                         let mut chosen_wm = None;
                         let mut chosen_name = None;
                         let selected_text = if preset_name.is_empty() { crate::i18n::tr("Custom / Unsaved").to_string() } else { preset_name.clone() };
-                        let c = egui::ComboBox::from_id_salt("watermarkDialogPreset").width(220.0).selected_text(selected_text).show_ui(ui, |ui| {
+                        let c = crate::widgets::combo_box("watermarkDialogPreset").width(220.0).selected_text(selected_text).show_ui(ui, |ui| {
                             for (p, b) in app.session.all_export_presets() {
                                 let o = lcc_engine::export::ExportOptions::from_json(&p.params);
                                 if let Some(w) = o.watermark
@@ -1993,6 +2014,30 @@ pub const MAX_BURST_GAP: f32 = 86_400.0;
 
 /// Keep what was typed in the Assisted Culling value fields within what `photo.analyze` accepts
 /// (a gap of 0 s to a day, a similarity of 0 to 1), not within the sliders' drag range.
+/// A time-gap slider row in the kit's drawing, on a log scale from 1 s to `max` s. True when it moved.
+fn kit_gap(ui: &mut egui::Ui, id: &str, label: &str, gap: &mut f32, max: f32) -> bool {
+    let top = f64::from(max.max(2.0)).ln();
+    let at_of = move |v: f64| (v.max(1.0).ln() / top).clamp(0.0, 1.0) as f32;
+    let mut at = at_of(f64::from(*gap));
+    let moved = crate::dialog_look::slider_row(ui, id, label, &mut at, &fmt_gap(f64::from(*gap)), &|t| parse_gap(t).map(at_of));
+    if moved {
+        *gap = (f64::from(at) * top).exp().round().max(1.0) as f32;
+    }
+    moved
+}
+
+/// A linear slider row in the kit's drawing from `lo` to `hi`, to `decimals` places. True when it moved.
+fn kit_linear(ui: &mut egui::Ui, id: &str, label: &str, v: &mut f32, [lo, hi]: [f32; 2], decimals: usize) -> bool {
+    let at_of = move |x: f64| (((x as f32) - lo) / (hi - lo)).clamp(0.0, 1.0);
+    let mut at = at_of(f64::from(*v));
+    let moved = crate::dialog_look::slider_row(ui, id, label, &mut at, &format!("{:.*}", decimals, *v), &|t| t.trim().parse::<f64>().ok().filter(|x| x.is_finite()).map(at_of));
+    if moved {
+        let scale = 10f32.powi(decimals as i32);
+        *v = ((lo + at * (hi - lo)) * scale).round() / scale;
+    }
+    moved
+}
+
 pub fn clamp_cull_burst(gap: &mut f32, similarity: &mut f32) {
     *gap = if gap.is_finite() { gap.clamp(0.0, MAX_BURST_GAP) } else { 10.0 };
     *similarity = if similarity.is_finite() { similarity.clamp(0.0, 1.0) } else { 0.93 };
@@ -3192,7 +3237,7 @@ pub(crate) fn export_settings(app: &mut LccApp, ui: &mut egui::Ui, f: ExportForm
         // Lightroom Classic's File Naming templates; any other template is "Custom"
         let current = EXPORT_NAMING_TEMPLATES.iter().find(|(t, _)| *t == opts.naming).map_or("Custom", |(_, l)| *l);
         field(ui, "Template", |ui| {
-            egui::ComboBox::from_id_salt("exportNamingTemplate").selected_text(crate::i18n::tr(current)).show_ui(ui, |ui| {
+            crate::widgets::combo_box("exportNamingTemplate").selected_text(crate::i18n::tr(current)).show_ui(ui, |ui| {
                 for (t, l) in EXPORT_NAMING_TEMPLATES {
                     if ui.selectable_label(opts.naming == *t, crate::i18n::tr(l)).clicked() {
                         opts.naming = (*t).to_string();
@@ -3767,8 +3812,18 @@ fn group_checklist(ui: &mut egui::Ui, tag: &str, ids: &mut Vec<String>, offered:
         }
     });
     // the new look: the tree in a card of its own, the keys under it
-    if dense {
-        crate::look::rows::card(ui, None, |ui| tree(ui));
+    let mut inner = |ui: &mut egui::Ui| {
+        egui::Frame::new().inner_margin(egui::Margin::symmetric(6, 2)).show(ui, |ui| {
+            // rows of a tree are as tall as a tick, with no air between them
+            ui.spacing_mut().interact_size.y = 20.0;
+            ui.spacing_mut().item_spacing.y = 0.0;
+            tree(ui)
+        });
+    };
+    if dense && !crate::dialog_frame::in_form(ui) {
+        crate::look::rows::card(ui, None, |ui| inner(ui));
+    } else if dense {
+        inner(ui);
     } else {
         tree(ui);
     }
@@ -4049,6 +4104,43 @@ const EXPORT_NAMING_TEMPLATES: &[(&str, &str)] = &[
 
 fn choices<V: PartialEq + Copy>(ui: &mut egui::Ui, label: &str, id: &str, options: &[(V, &str)], value: &mut V) {
     field(ui, label, |ui| {
+        if crate::look::dense(ui).is_some() {
+            // the new look: joined keys, one of them chosen
+            let g = crate::look::style_of(ui).grid;
+            let names: Vec<String> = options.iter().map(|(_, l)| crate::i18n::tr(l).to_string()).collect();
+            let each = names.iter().map(|n| n.chars().count() as f32 * 6.0 + 2.0 * g.pad).fold(g.number_w * 1.5, f32::max);
+            let each = each.min((ui.available_width() / options.len().max(1) as f32).max(g.number_w));
+            if options.len() == 9 {
+                // a block of three by three, as the picture's anchors lie
+                let rect = ui.allocate_exact_size(egui::vec2(each * 3.0, g.control_h * 3.0), egui::Sense::hover()).0;
+                let marks: Vec<crate::look::parts::Mark> = names.iter().map(|n| crate::look::parts::Mark::Text(n)).collect();
+                let rows: Vec<&[crate::look::parts::Mark]> = marks.chunks(3).collect();
+                let chosen = options.iter().position(|(v, _)| *v == *value);
+                for i in 0..9 {
+                    let cell = egui::Rect::from_min_size(rect.min + egui::vec2(each * (i % 3) as f32, g.control_h * (i / 3) as f32), egui::vec2(each, g.control_h));
+                    crate::widgets::register(ui.ctx(), format!("{id}-{i}"), cell);
+                }
+                if let Some(i) = crate::look::parts::array(ui, rect, ("choices", id), &rows, chosen, true)
+                    && let Some((v, _)) = options.get(i)
+                {
+                    *value = *v;
+                }
+                return;
+            }
+            let (rect, _) = ui.allocate_exact_size(egui::vec2(each * options.len() as f32, g.control_h), egui::Sense::hover());
+            let marks: Vec<crate::look::parts::Mark> = names.iter().map(|n| crate::look::parts::Mark::Text(n)).collect();
+            let chosen = options.iter().position(|(v, _)| *v == *value);
+            for i in 0..options.len() {
+                let cell = egui::Rect::from_min_size(rect.min + egui::vec2(each * i as f32, 0.0), egui::vec2(each, rect.height()));
+                crate::widgets::register(ui.ctx(), format!("{id}-{i}"), cell);
+            }
+            if let Some(i) = crate::look::parts::segments(ui, rect, ("choices", id), &marks, chosen, true)
+                && let Some((v, _)) = options.get(i)
+            {
+                *value = *v;
+            }
+            return;
+        }
         ui.spacing_mut().item_spacing.x = 4.0;
         for (i, (v, l)) in options.iter().enumerate() {
             if crate::widgets::text_button(ui, &format!("{id}-{i}"), l, *value == *v).clicked() {
