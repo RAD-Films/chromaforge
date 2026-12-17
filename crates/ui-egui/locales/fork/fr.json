@@ -1020,7 +1020,7 @@
   "Grid size": "Taille de la grille",
   "Group Unnamed Faces": "Regrouper les visages sans nom",
   "Groups": "Groupes",
-  "Groups with built-in profiles can be hidden, not deleted": "Les groupes contenant des profils intégrés peuvent être masqués, mais pas supprimés",
+  "Groups with built-in profiles can be hidden.": "Les groupes contenant des profils intégrés peuvent être masqués.",
   "Guided Upright isn't supported; straighten these photos again in Transform.": "L’Upright guidé n’est pas pris en charge ; redressez de nouveau ces photos dans Transformation.",
   "Guided Upright not kept": "Upright guidé non conservé",
   "Guides": "Repères",

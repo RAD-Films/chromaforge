@@ -1144,7 +1144,7 @@
   "Grid size": "Ruudukon koko",
   "Group Unnamed Faces": "Ryhmittele nimeämättömät kasvot",
   "Groups": "Ryhmät",
-  "Groups with built-in profiles can be hidden, not deleted": "Sisäänrakennettuja profiileja sisältävät ryhmät voi piilottaa mutta ei poistaa",
+  "Groups with built-in profiles can be hidden.": "Sisäänrakennettuja profiileja sisältävät ryhmät voi piilottaa.",
   "Guided Upright isn't supported; straighten these photos again in Transform.": "Ohjattua Upright-korjausta ei tueta; suorista nämä kuvat uudelleen Muunnos-paneelissa.",
   "Guided Upright not kept": "Ohjattua Upright-korjausta ei säilytetty",
   "Guides": "Apuviivat",

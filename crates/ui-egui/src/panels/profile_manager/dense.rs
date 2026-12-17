@@ -314,7 +314,7 @@ fn group_row(
             Icon::Trash,
             false,
             deletable,
-            if deletable { "Delete Group" } else { "Groups with built-in profiles can be hidden, not deleted" },
+            if deletable { "Delete Group" } else { "Groups with built-in profiles can be hidden." },
         )
         .clicked()
         {

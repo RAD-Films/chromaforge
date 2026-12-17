@@ -1109,7 +1109,7 @@
   "Group (optional)": "分组（可选）",
   "Group Unnamed Faces": "将未命名的面部分组",
   "Groups": "分组",
-  "Groups with built-in profiles can be hidden, not deleted": "含内置配置文件的分组可以隐藏，但不能删除",
+  "Groups with built-in profiles can be hidden.": "含内置配置文件的分组可以隐藏。",
   "Guided Upright isn't supported; straighten these photos again in Transform.": "不支持引导式垂直校正；请在“变换”中重新校正这些照片。",
   "Guided Upright not kept": "未保留引导式垂直校正",
   "Guides": "参考线",

@@ -95,25 +95,6 @@
       "zh-hans": "删除分组",
       "zh-hant": "刪除群組"
     },
-    "Groups with built-in profiles can be hidden, not deleted": {
-      "cs": "Skupiny s vestavěnými profily lze skrýt, ale ne smazat",
-      "de": "Gruppen mit eingebauten Profilen lassen sich ausblenden, aber nicht löschen",
-      "es": "Los grupos con perfiles integrados se pueden ocultar, pero no eliminar",
-      "fi": "Sisäänrakennettuja profiileja sisältävät ryhmät voi piilottaa mutta ei poistaa",
-      "fr": "Les groupes contenant des profils intégrés peuvent être masqués, mais pas supprimés",
-      "id": "Grup dengan profil bawaan dapat disembunyikan, tetapi tidak dapat dihapus",
-      "it": "I gruppi con profili integrati si possono nascondere, ma non eliminare",
-      "ja": "内蔵プロファイルを含むグループは非表示にできますが、削除はできません",
-      "ka": "ჩაშენებული პროფილების მქონე ჯგუფების დამალვა შეიძლება, წაშლა კი არა",
-      "pl": "Grupy z wbudowanymi profilami można ukryć, ale nie usunąć",
-      "pt-br": "Grupos com perfis integrados podem ser ocultados, mas não excluídos",
-      "ru": "Группы со встроенными профилями можно скрыть, но нельзя удалить",
-      "sv": "Grupper med inbyggda profiler kan döljas men inte tas bort",
-      "uk": "Групи з вбудованими профілями можна приховати, але не видалити",
-      "vi": "Nhóm có hồ sơ tích hợp có thể ẩn nhưng không thể xóa",
-      "zh-hans": "含内置配置文件的分组可以隐藏，但不能删除",
-      "zh-hant": "含內建描述檔的群組可以隱藏，但不能刪除"
-    },
     "Later": {
       "cs": "Později",
       "de": "Später",

@@ -1135,7 +1135,7 @@
   "Group (optional)": "グループ（任意）",
   "Group Unnamed Faces": "名前のない顔をグループ化",
   "Groups": "グループ",
-  "Groups with built-in profiles can be hidden, not deleted": "内蔵プロファイルを含むグループは非表示にできますが、削除はできません",
+  "Groups with built-in profiles can be hidden.": "内蔵プロファイルを含むグループは非表示にできます。",
   "Guided Upright isn't supported; straighten these photos again in Transform.": "ガイド付き遠近補正には対応していません。これらの写真は「変形」で傾きを補正し直してください。",
   "Guided Upright not kept": "ガイド付き遠近補正は引き継がれませんでした",
   "Guides": "ガイド",
