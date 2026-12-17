@@ -286,6 +286,7 @@ fn one(app: &mut LccApp, ui: &mut egui::Ui, d: &Draw<'_>, id: lcc_catalog::Photo
             super::grid::paint_loading_cue(p, &t, r, r, "film:badge:loading:", id.0);
         }
     };
+    register(ui.ctx(), format!("filmmarks:{}", id.0), cr.with_min_y(cr.bottom() - crate::look::film::MARKS));
     let placed = d.film_cell(cr, &data, size, state, selected, is_active, photo, &picture);
     let picture_rect = photo;
 

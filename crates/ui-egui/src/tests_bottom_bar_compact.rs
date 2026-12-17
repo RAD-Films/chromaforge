@@ -12,7 +12,8 @@ fn library(view: &str, compact: bool, size: [f32; 2]) -> Headless {
     let mut h = Headless::new(app, size, 1.0);
     h.settle(std::time::Duration::from_secs(120));
     run(&mut h, "view.compactLayout", json!({"on": compact}));
-    let r = h.request("ui.set", json!({"view": view}), T);
+    // (the sliders panel carries its own Auto Sync switch, so the bar's waits for it to close)
+    let r = h.request("ui.set", json!({"view": view, "right": "none"}), T);
     assert_eq!(r["ok"], true, "{r}");
     h.step();
     h.step();
@@ -45,21 +46,15 @@ fn the_compact_bottom_bar_auto_sync_switch_turns_it_on_and_off() {
     }
 }
 
-/// The switch carries its name whenever the name fits next to the bar's other items (it needed a
-/// 1600-point bar before, the window less its side panels, so it never showed); on a bar with no
-/// room to spare, the switch alone.
+/// The new look's switch always carries its name beside the switch itself.
 #[test]
-fn the_auto_sync_switch_shows_its_name_when_it_fits_on_the_bar() {
-    let bare = 22.0 + 14.0;
+fn the_auto_sync_switch_shows_its_name_beside_the_switch() {
+    let bare = 28.0;
     for view in ["photoGrid", "detail"] {
         let h = library(view, true, [1600.0, 1000.0]);
         let r = h.app.widgets.iter().find(|(w, _)| w == "toggle:autoSync").map(|(_, r)| *r).expect("the switch");
-        assert!(r.width() > bare + 30.0, "{view}: the switch has its name at 1600 wide ({r:?})");
+        assert!(r.width() > bare + 30.0, "{view}: the switch has its name ({r:?})");
         assert!(h.painted_text().iter().any(|s| s == "Auto Sync"), "{view}: its name is painted");
-    }
-    let h = library("photoGrid", true, [900.0, 800.0]);
-    if let Some((_, r)) = h.app.widgets.iter().find(|(w, _)| w == "toggle:autoSync") {
-        assert!((r.width() - bare).abs() < 0.5, "a crowded bar keeps the switch alone ({r:?})");
     }
 }
 
@@ -68,4 +63,16 @@ fn the_auto_sync_switch_shows_its_name_when_it_fits_on_the_bar() {
 fn the_classic_bottom_bar_has_no_auto_sync_switch() {
     let h = library("photoGrid", false, [1400.0, 900.0]);
     assert!(!has(&h, "toggle:autoSync"));
+}
+
+/// In Develop the toolbar's Auto Sync switch is hidden while the sliders panel is open.
+#[test]
+fn the_toolbar_switch_goes_while_the_develop_sliders_are_open() {
+    let mut h = library("detail", true, [1600.0, 1000.0]);
+    assert!(has(&h, "toggle:autoSync"), "no sliders panel: the bar carries it");
+    let r = h.request("ui.set", json!({"view": "detail", "right": "edit"}), T);
+    assert_eq!(r["ok"], true, "{r}");
+    h.step();
+    h.step();
+    assert!(!has(&h, "toggle:autoSync"), "sliders open: the panel's own switch is the one");
 }
