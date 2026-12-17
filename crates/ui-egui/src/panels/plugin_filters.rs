@@ -120,7 +120,14 @@ enum Action {
 }
 
 pub(crate) fn show(app: &mut LccApp, ui: &mut egui::Ui, d: &DevelopSettings) {
-    super::edit::section(app, ui, d, PLUGIN_FILTERS_SECTION, "Plug-in Filters", body);
+    super::edit::section(app, ui, d, PLUGIN_FILTERS_SECTION, "Plug-in Filters", |app, ui, d| {
+        // the new look: the filters sit in a card
+        if crate::look::active(ui.ctx()) {
+            super::edit::plain_card(ui, |ui| body(app, ui, d));
+        } else {
+            body(app, ui, d);
+        }
+    });
 }
 
 /// Every frame: stores finished measurements and keeps polling while one runs.
@@ -163,7 +170,11 @@ fn header_texture(app: &mut LccApp, ctx: &egui::Context, plugin: &FilterPlugin, 
 
 /// The inset of everything in the section that isn't a slider (sliders inset themselves).
 fn inset<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
-    egui::Frame::NONE.inner_margin(egui::Margin { left: 12, right: 16, top: 2, bottom: 2 }).show(ui, add).inner
+    let margin = match crate::look::dense(ui) {
+        Some(s) => egui::Margin { left: s.grid.margin as i8, right: s.grid.margin as i8, top: 2, bottom: s.grid.step as i8 },
+        None => egui::Margin { left: 12, right: 16, top: 2, bottom: 2 },
+    };
+    egui::Frame::NONE.inner_margin(margin).show(ui, add).inner
 }
 
 /// What a row needs from the session besides the entry.

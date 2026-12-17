@@ -46,7 +46,15 @@ pub struct Tail<'a> {
 #[derive(Clone, Copy)]
 pub enum Item<'a> {
     Line,
-    Pick { name: &'a str, keys: &'a str, ticked: bool, more: bool, is: State },
+    /// The name of the group below it.
+    Head(&'a str),
+    Pick {
+        name: &'a str,
+        keys: &'a str,
+        ticked: bool,
+        more: bool,
+        is: State,
+    },
 }
 
 /// What a photo's thumbnail says about it.
@@ -158,7 +166,7 @@ impl Draw<'_> {
         match flag {
             Some(Icon::FlagReject) => {
                 self.block(foot, self.s.rejected);
-                self.s.ink
+                ink_on(self.s.rejected, self.s.ink)
             }
             Some(_) => {
                 self.block(foot, self.s.picked);
@@ -204,7 +212,7 @@ impl Draw<'_> {
             // its drive or folder is away; the picture stays
             let at = Rect::from_min_size(pos2(from - g.step - g.badge_h, head - g.badge_h / 2.0), vec2(g.badge_h, g.badge_h));
             self.p.add(paint::plate(self.p, at, CornerRadius::same(2), self.s.alarm, self.s.alarm));
-            self.icon(at.center(), g.mark, Icon::Warning, self.s.ink);
+            self.icon(at.center(), g.mark, Icon::Warning, ink_on(self.s.alarm, self.s.ink));
             from = at.left();
         }
         if !c.stack.is_empty() {
@@ -318,6 +326,12 @@ impl Draw<'_> {
         self.float(rect);
         let (mut y, mut open) = (rect.top() + g.step, rect.top());
         for item in items {
+            if let Item::Head(name) = *item {
+                let room = Rect::from_min_max(pos2(rect.left() + 1.5 * g.pad + g.tick + g.line, y), pos2(rect.right() - g.pad, y + g.control_h));
+                self.text(room, Align::Min, room.center().y, self.strong(), name);
+                y += g.control_h;
+                continue;
+            }
             let Item::Pick { name, keys, ticked, more, is } = *item else {
                 self.divider(rect.left() + g.line, rect.right() - g.line, y + g.step - g.line);
                 y += g.pad;
@@ -380,14 +394,7 @@ impl Draw<'_> {
     /// Returns the body.
     pub fn window(&self, rect: Rect, title: &str, keys: &[(&str, State)], go: (&str, State)) -> Rect {
         let g = &self.s.grid;
-        self.float(rect);
-        let bar = Rect::from_min_size(rect.min + vec2(g.line, g.line), vec2(rect.width() - 2.0 * g.line, g.header_h));
-        let face = Face { under: Color32::TRANSPARENT, ..self.s.header.normal };
-        self.face(bar, CornerRadius { nw: 2, ne: 2, sw: 0, se: 0 }, &face);
-        self.block(Rect::from_min_size(bar.left_bottom(), vec2(bar.width(), g.line)), self.s.seam);
-        let t = Text { size: self.s.text.window, ..self.body() };
-        self.text(bar.shrink2(vec2(g.gutter - g.line, 0.0)).with_max_x(bar.right() - 3.0 * g.gutter), Align::Min, bar.center().y, t, title);
-        self.icon(pos2(bar.right() - g.gutter - g.tick / 2.0 + g.line, bar.center().y), g.icon, Icon::Close, self.s.icon);
+        let bar = self.window_bar(rect, title);
         let w = 2.0 * g.number_w;
         let low = rect.bottom() - g.gutter - g.footer_key;
         let mut x = rect.right() - g.gutter - w;
@@ -399,6 +406,20 @@ impl Draw<'_> {
         Rect::from_min_max(pos2(rect.left() + g.gutter, bar.bottom() + g.gutter), pos2(rect.right() - g.gutter, low - g.gutter))
     }
 
+    /// A window's float and title bar (with its close mark). Returns the bar.
+    pub fn window_bar(&self, rect: Rect, title: &str) -> Rect {
+        let g = &self.s.grid;
+        self.float(rect);
+        let bar = Rect::from_min_size(rect.min + vec2(g.line, g.line), vec2(rect.width() - 2.0 * g.line, g.header_h));
+        let face = Face { under: Color32::TRANSPARENT, ..self.s.header.normal };
+        self.face(bar, CornerRadius { nw: 2, ne: 2, sw: 0, se: 0 }, &face);
+        self.block(Rect::from_min_size(bar.left_bottom(), vec2(bar.width(), g.line)), self.s.seam);
+        let t = Text { size: self.s.text.window, ..self.body() };
+        self.text(bar.shrink2(vec2(g.gutter - g.line, 0.0)).with_max_x(bar.right() - 3.0 * g.gutter), Align::Min, bar.center().y, t, title);
+        self.icon(pos2(bar.right() - g.gutter - g.tick / 2.0 + g.line, bar.center().y), g.icon, Icon::Close, self.s.icon);
+        bar
+    }
+
     /// The keys at the end of a section's bar, from the right, joined.
     pub fn header_keys(&self, panel: Rect, top: f32, keys: &[(Icon, &str)], state_of: impl Fn(usize) -> State) {
         let g = &self.s.grid;
@@ -408,6 +429,22 @@ impl Draw<'_> {
         let marks: Vec<Mark<'_>> = keys.iter().map(|(icon, name)| Mark::Icon(*icon, name)).collect();
         self.segments(r, &marks, None, state_of);
     }
+}
+
+/// The ink that reads on a `ground` of any theme: `ink` on a light one, white on a dark one.
+pub fn ink_on(ground: Color32, ink: Color32) -> Color32 {
+    let luma = 0.2126 * f32::from(ground.r()) + 0.7152 * f32::from(ground.g()) + 0.0722 * f32::from(ground.b());
+    if luma < 128.0 {
+        Color32::from_gray(0xf0)
+    } else if ink_luma(ink) < 128.0 {
+        ink
+    } else {
+        Color32::from_gray(0x20)
+    }
+}
+
+fn ink_luma(c: Color32) -> f32 {
+    0.2126 * f32::from(c.r()) + 0.7152 * f32::from(c.g()) + 0.0722 * f32::from(c.b())
 }
 
 // ---------------------------------------------------------------------------------------------------

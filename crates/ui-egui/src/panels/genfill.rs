@@ -203,11 +203,28 @@ fn percent(v: &Value) -> String {
     format!("{:.0}", v.as_f64().unwrap_or(1.0) * 100.0)
 }
 
+/// The margin the Remove panel's frame leaves on each side of the Generative Fill section.
+const FRAME_MARGIN: f32 = 12.0;
+
+/// A row of the new look, widened to the card the section's frame sits in.
+fn outer(row: egui::Rect) -> egui::Rect {
+    row.expand2(egui::vec2(FRAME_MARGIN, 0.0))
+}
+
+/// The columns of the whole panel (the section is inset by [`FRAME_MARGIN`] a side), when the look is on.
+fn dense_cols(ui: &egui::Ui) -> Option<super::look_rows::Lay> {
+    let s = crate::look::dense(ui)?;
+    Some(super::look_rows::Lay { s, cols: s.cols(ui.available_width() + 2.0 * FRAME_MARGIN) })
+}
+
 /// The Generative section of the Remove panel, for spot `index` (selected) or the next one painted.
 pub fn remove_section(app: &mut LccApp, ui: &mut egui::Ui, spot: Option<(usize, lcc_develop::Spot)>) {
     let t = Tokens::get(ui.ctx());
     let configured: Vec<Value> = providers(app).into_iter().filter(|p| p["configured"] == true).collect();
-    ui.label(RichText::new(crate::i18n::tr("Generative Fill")).font(t.semibold(12.5)).color(t.text));
+    // (the new look names the card instead)
+    if crate::look::dense(ui).is_none() {
+        ui.label(RichText::new(crate::i18n::tr("Generative Fill")).font(t.semibold(12.5)).color(t.text));
+    }
     // only services with a key show here; Settings → Generative Fill sets them up
     let Some(current) = current(app, &configured) else {
         ui.label(
@@ -224,7 +241,25 @@ pub fn remove_section(app: &mut LccApp, ui: &mut egui::Ui, spot: Option<(usize, 
     };
     let pid = current["id"].as_str().unwrap_or("openai").to_string();
     let name = short_name(&current);
-    if configured.len() > 1 {
+    // the new look: the card's rows are the panel's, and this section sits in a frame inset by the margin
+    let lay = dense_cols(ui);
+    if let (true, Some(lay)) = (configured.len() > 1, lay) {
+        let line = lay.line(ui);
+        let names: Vec<String> = configured.iter().map(short_name).collect();
+        let ids: Vec<String> = configured.iter().map(|p| format!("genfillProvider-{}", p["id"].as_str().unwrap_or_default())).collect();
+        let marks: Vec<crate::look::Mark<'_>> = names.iter().map(|n| crate::look::Mark::Text(n)).collect();
+        let ids_ref: Vec<&str> = ids.iter().map(String::as_str).collect();
+        let chosen = configured.iter().position(|p| p["id"].as_str() == Some(pid.as_str()));
+        let resps = lay.keys(ui, lay.whole(outer(line)), &[&marks], &ids_ref, chosen, &|_| true);
+        for (i, r) in resps.iter().enumerate() {
+            if r.clicked()
+                && let Some(p) = configured.get(i)
+            {
+                app.ui.genfill_provider = p["id"].as_str().unwrap_or_default().to_string();
+                app.ui.genfill.plan = None;
+            }
+        }
+    } else if configured.len() > 1 {
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing.x = 4.0;
             for p in &configured {
@@ -249,16 +284,33 @@ pub fn remove_section(app: &mut LccApp, ui: &mut egui::Ui, spot: Option<(usize, 
     ui.label(RichText::new(crate::i18n::tr("Leave empty to remove what's painted. Text describes what to paint in.")).size(11.0).color(t.text_dim));
     // each variation is a paid result: 1 unless the user asks for more (remembered)
     let usd_each = current["usdPerImage"].as_f64().unwrap_or(0.0);
-    ui.horizontal(|ui| {
-        ui.label(RichText::new(crate::i18n::tr("Variations")).color(t.text_label));
+    if let Some(lay) = lay {
+        let line = outer(lay.line(ui));
+        lay.label(ui, line, crate::i18n::tr("Variations"));
         let v = app.ui.genfill_variations.clamp(1, 4);
-        for n in 1..=4u32 {
-            if text_button(ui, &format!("genfillVariations-{n}"), &n.to_string(), v == n).clicked() {
-                app.ui.genfill_variations = n;
+        let names = ["1", "2", "3", "4"];
+        let marks: Vec<crate::look::Mark<'_>> = names.iter().map(|n| crate::look::Mark::Text(n)).collect();
+        let ids = ["genfillVariations-1", "genfillVariations-2", "genfillVariations-3", "genfillVariations-4"];
+        let ctl = lay.control(line);
+        let keys = egui::Rect::from_min_size(ctl.min, egui::vec2(lay.cols.track_w, lay.s.grid.control_h));
+        for (i, r) in lay.keys(ui, keys, &[&marks], &ids, Some(usize::try_from(v - 1).unwrap_or(0)), &|_| true).iter().enumerate() {
+            if r.clicked() {
+                app.ui.genfill_variations = u32::try_from(i + 1).unwrap_or(1);
                 app.ui.genfill.plan = None;
             }
         }
-    });
+    } else {
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(crate::i18n::tr("Variations")).color(t.text_label));
+            let v = app.ui.genfill_variations.clamp(1, 4);
+            for n in 1..=4u32 {
+                if text_button(ui, &format!("genfillVariations-{n}"), &n.to_string(), v == n).clicked() {
+                    app.ui.genfill_variations = n;
+                    app.ui.genfill.plan = None;
+                }
+            }
+        });
+    }
     let Some((index, sp)) = spot else {
         ui.label(
             RichText::new(crate::i18n::tr_format!(
@@ -324,34 +376,51 @@ pub fn remove_section(app: &mut LccApp, ui: &mut egui::Ui, spot: Option<(usize, 
         }
     }
     let running = app.session.genfill.running();
-    ui.horizontal(|ui| {
-        if running {
-            let st = app.session.execute("genfill.status", &json!({})).unwrap_or_default();
-            ui.spinner();
-            // "n of m" only for several requests (tiles, variations)
-            let total = st["total"].as_u64().unwrap_or(0);
-            let text = if total > 1 {
-                crate::i18n::tr_format!("Generating… {} of {}", st["done"], total)
-            } else {
-                crate::i18n::tr("Generating…").to_string()
-            };
-            ui.label(RichText::new(text).color(t.text_label));
-            if text_button(ui, "genfillCancel", crate::i18n::tr("Cancel"), false).clicked() {
-                let _ = app.run("genfill.cancel", json!({}));
-            }
-            ui.ctx().request_repaint_after(std::time::Duration::from_millis(200));
-        } else {
-            // Remove erases what the selection covers; with a written instruction it edits exactly that. Generate paints
-            // whatever the text describes.
-            if refused.is_none() && text_button(ui, "genfillRemove", crate::i18n::tr("Remove"), false).clicked() {
-                generate(app, ui.ctx(), index, &current, true);
-            }
-            let label = if sp.generated.is_some() { "Generate Again" } else { "Generate" };
-            if refused.is_none() && text_button(ui, "genfillGenerate", crate::i18n::tr(label), false).clicked() {
-                generate(app, ui.ctx(), index, &current, false);
-            }
+    // Remove and Generate as keys of the new look (the running line keeps its own)
+    if let (Some(lay), false) = (lay, running) {
+        let line = outer(lay.line(ui));
+        let half = ((lay.cols.track_w - lay.s.grid.step) / 2.0).floor();
+        let ctl = lay.control(line);
+        let h = lay.s.grid.control_h;
+        let a = egui::Rect::from_min_size(ctl.min, egui::vec2(half, h));
+        let b = egui::Rect::from_min_size(egui::pos2(ctl.left() + half + lay.s.grid.step, ctl.top()), egui::vec2(half, h));
+        if refused.is_none() && lay.key(ui, a, "genfillRemove", crate::look::Mark::Text(crate::i18n::tr("Remove")), crate::look::PLAIN).clicked() {
+            generate(app, ui.ctx(), index, &current, true);
         }
-    });
+        let label = if sp.generated.is_some() { "Generate Again" } else { "Generate" };
+        if refused.is_none() && lay.key(ui, b, "genfillGenerate", crate::look::Mark::Text(crate::i18n::tr(label)), crate::look::PLAIN).clicked() {
+            generate(app, ui.ctx(), index, &current, false);
+        }
+    } else {
+        ui.horizontal(|ui| {
+            if running {
+                let st = app.session.execute("genfill.status", &json!({})).unwrap_or_default();
+                ui.spinner();
+                // "n of m" only for several requests (tiles, variations)
+                let total = st["total"].as_u64().unwrap_or(0);
+                let text = if total > 1 {
+                    crate::i18n::tr_format!("Generating… {} of {}", st["done"], total)
+                } else {
+                    crate::i18n::tr("Generating…").to_string()
+                };
+                ui.label(RichText::new(text).color(t.text_label));
+                if text_button(ui, "genfillCancel", crate::i18n::tr("Cancel"), false).clicked() {
+                    let _ = app.run("genfill.cancel", json!({}));
+                }
+                ui.ctx().request_repaint_after(std::time::Duration::from_millis(200));
+            } else {
+                // Remove erases what the selection covers; with a written instruction it edits exactly that. Generate paints
+                // whatever the text describes.
+                if refused.is_none() && text_button(ui, "genfillRemove", crate::i18n::tr("Remove"), false).clicked() {
+                    generate(app, ui.ctx(), index, &current, true);
+                }
+                let label = if sp.generated.is_some() { "Generate Again" } else { "Generate" };
+                if refused.is_none() && text_button(ui, "genfillGenerate", crate::i18n::tr(label), false).clicked() {
+                    generate(app, ui.ctx(), index, &current, false);
+                }
+            }
+        });
+    }
     if !running {
         error_box(app, ui, &t, Some((index, &current)));
     }
@@ -616,6 +685,14 @@ fn strengths(id: &str) -> (&'static str, &'static str) {
 fn provider_card(ui: &mut egui::Ui, t: &Tokens, p: &Value) {
     let (good, weak) = strengths(p["id"].as_str().unwrap_or_default());
     let row = |ui: &mut egui::Ui, label: &str, text: String| {
+        if crate::look::active(ui.ctx()) {
+            // the new look: the fact as a label and its text, in the two columns of the card
+            let name = crate::i18n::tr(label).trim_end_matches(':').to_string();
+            crate::dialog_frame::form_row(ui, &name, |ui| {
+                ui.add(egui::Label::new(RichText::new(text).font(t.font(crate::look::style_of(ui).text.body)).color(t.text_label)).wrap());
+            });
+            return;
+        }
         crate::dialog_frame::in_control_column(ui, |ui| {
             ui.set_max_width(ui.available_width().min(680.0));
             let mut job = egui::text::LayoutJob::default();
@@ -658,78 +735,94 @@ fn provider_card(ui: &mut egui::Ui, t: &Tokens, p: &Value) {
 
 /// Settings → Generative Fill: a card per service, your own API keys and consent.
 pub fn settings_tab(app: &mut LccApp, ui: &mut egui::Ui, t: &Tokens) {
-    super::settings::hint(
-        ui,
-        t,
-        crate::i18n::tr(
-            "Generative Fill uses image services you pay for yourself. Create an API key in your account with the service and paste it here. Keys stay on this computer, in the app's settings folder: never in the catalog, XMP sidecars, exports or logs.",
-        ),
-    );
-    super::settings::hint(
-        ui,
-        t,
-        crate::i18n::tr(
-            "Recommended for removing distractions from client photos: OpenAI (it does not train on what you send) or Stability AI with training switched off in your account. For realistic textures: FLUX Fill, but its terms allow training on uploads.",
-        ),
-    );
-    for p in providers(app) {
-        let id = p["id"].as_str().unwrap_or_default().to_string();
-        let name = p["name"].as_str().unwrap_or_default().to_string();
-        super::settings::heading(ui, t, &name);
-        provider_card(ui, t, &p);
-        let status = match p["keySource"].as_str() {
-            Some("settings") => crate::i18n::tr_format!("Key saved (ends in {})", p["keyHint"].as_str().unwrap_or_default()),
-            Some("env") => crate::i18n::tr_format!("Key from the environment variable {}", p["keyEnv"].as_str().unwrap_or_default()),
-            _ => crate::i18n::tr("No key").to_string(),
-        };
-        crate::dialog_frame::form_row(ui, "API key", |ui| {
-            ui.label(RichText::new(status).color(t.text_label));
-        });
-        crate::dialog_frame::control_row(ui, |ui| {
-            let text = app.ui.genfill.key_input.entry(id.clone()).or_default();
-            let r = crate::text_field::TextField::singleline(&format!("genfillKey-{id}"), text)
-                .hint(crate::i18n::tr("Paste your API key"))
-                .label(crate::i18n::tr_format!("{name} API key", name = name))
-                .password(true)
-                .width(240.0)
-                .show(ui);
-            let save = text_button(ui, &format!("genfillSaveKey-{id}"), crate::i18n::tr("Save Key"), false).clicked()
-                || r.ending == Some(crate::text_field::Ending::Return);
-            if save {
-                let key = app.ui.genfill.key_input.get(&id).cloned().unwrap_or_default();
-                app.ui.genfill.providers = None;
-                if !key.trim().is_empty() {
-                    match app.run("genfill.setKey", json!({"provider": id, "key": key})) {
-                        Ok(_) => app.toast(ui.ctx(), crate::i18n::tr("API key saved")),
-                        Err(e) => app.toast(ui.ctx(), e),
-                    }
+    let intro = |ui: &mut egui::Ui| {
+        super::settings::hint(
+            ui,
+            t,
+            crate::i18n::tr(
+                "Generative Fill uses image services you pay for yourself. Create an API key in your account with the service and paste it here. Keys stay on this computer, in the app's settings folder: never in the catalog, XMP sidecars, exports or logs.",
+            ),
+        );
+        super::settings::hint(
+            ui,
+            t,
+            crate::i18n::tr(
+                "Recommended for removing distractions from client photos: OpenAI (it does not train on what you send) or Stability AI with training switched off in your account. For realistic textures: FLUX Fill, but its terms allow training on uploads.",
+            ),
+        );
+    };
+    if !crate::look::active(ui.ctx()) {
+        intro(ui);
+    }
+    let list = providers(app);
+    let mut cards = super::settings_cards::Cards::begin(ui);
+    if crate::look::active(ui.ctx()) {
+        cards.card(ui, "", intro);
+    }
+    for p in list {
+        cards.card(ui, "", |ui| provider_section(app, ui, t, &p));
+    }
+    cards.end(ui);
+}
+
+/// One service: its facts, its key and its consent.
+fn provider_section(app: &mut LccApp, ui: &mut egui::Ui, t: &Tokens, p: &Value) {
+    let id = p["id"].as_str().unwrap_or_default().to_string();
+    let name = p["name"].as_str().unwrap_or_default().to_string();
+    super::settings::heading(ui, t, &name);
+    provider_card(ui, t, p);
+    let status = match p["keySource"].as_str() {
+        Some("settings") => crate::i18n::tr_format!("Key saved (ends in {})", p["keyHint"].as_str().unwrap_or_default()),
+        Some("env") => crate::i18n::tr_format!("Key from the environment variable {}", p["keyEnv"].as_str().unwrap_or_default()),
+        _ => crate::i18n::tr("No key").to_string(),
+    };
+    crate::dialog_frame::form_row(ui, "API key", |ui| {
+        ui.label(RichText::new(status).color(t.text_label));
+    });
+    crate::dialog_frame::control_row(ui, |ui| {
+        let text = app.ui.genfill.key_input.entry(id.clone()).or_default();
+        let r = crate::text_field::TextField::singleline(&format!("genfillKey-{id}"), text)
+            .hint(crate::i18n::tr("Paste your API key"))
+            .label(crate::i18n::tr_format!("{name} API key", name = name))
+            .password(true)
+            .width(super::settings::combo_w(ui, 240.0))
+            .show(ui);
+        let save = text_button(ui, &format!("genfillSaveKey-{id}"), crate::i18n::tr("Save Key"), false).clicked()
+            || r.ending == Some(crate::text_field::Ending::Return);
+        if save {
+            let key = app.ui.genfill.key_input.get(&id).cloned().unwrap_or_default();
+            app.ui.genfill.providers = None;
+            if !key.trim().is_empty() {
+                match app.run("genfill.setKey", json!({"provider": id, "key": key})) {
+                    Ok(_) => app.toast(ui.ctx(), crate::i18n::tr("API key saved")),
+                    Err(e) => app.toast(ui.ctx(), e),
                 }
-                // the typed key is not kept in the UI
-                app.ui.genfill.key_input.remove(&id);
             }
-            if p["keySource"] == "settings" && text_button(ui, &format!("genfillForgetKey-{id}"), crate::i18n::tr("Remove Key"), false).clicked() {
-                let _ = app.run("genfill.setKey", json!({"provider": id, "key": null}));
-                app.ui.genfill.providers = None;
-            }
-        });
-        crate::dialog_frame::control_row(ui, |ui| {
-            let r = ui.link(crate::i18n::tr("Get an API key"));
-            register(ui.ctx(), format!("link:genfillKeyUrl-{id}"), r.rect);
-            if r.clicked() {
-                let _ = crate::links::open(app, p["keyUrl"].as_str().unwrap_or_default());
-            }
-            let r = ui.link(crate::i18n::tr("Data policy"));
-            if r.clicked() {
-                let _ = crate::links::open(app, p["policy"]["url"].as_str().unwrap_or_default());
-            }
-            if p["consented"] == true && text_button(ui, &format!("genfillWithdraw-{id}"), crate::i18n::tr("Withdraw Consent"), false).clicked() {
-                let _ = app.run("genfill.consent", json!({"provider": id, "accept": false}));
-                app.ui.genfill.providers = None;
-            }
-        });
-        if p["policy"]["trainsByDefault"] == true {
-            super::settings::hint(ui, t, p["policy"]["summary"].as_str().unwrap_or_default());
+            // the typed key is not kept in the UI
+            app.ui.genfill.key_input.remove(&id);
         }
+        if p["keySource"] == "settings" && text_button(ui, &format!("genfillForgetKey-{id}"), crate::i18n::tr("Remove Key"), false).clicked() {
+            let _ = app.run("genfill.setKey", json!({"provider": id, "key": null}));
+            app.ui.genfill.providers = None;
+        }
+    });
+    crate::dialog_frame::control_row(ui, |ui| {
+        let r = ui.link(crate::i18n::tr("Get an API key"));
+        register(ui.ctx(), format!("link:genfillKeyUrl-{id}"), r.rect);
+        if r.clicked() {
+            let _ = crate::links::open(app, p["keyUrl"].as_str().unwrap_or_default());
+        }
+        let r = ui.link(crate::i18n::tr("Data policy"));
+        if r.clicked() {
+            let _ = crate::links::open(app, p["policy"]["url"].as_str().unwrap_or_default());
+        }
+        if p["consented"] == true && text_button(ui, &format!("genfillWithdraw-{id}"), crate::i18n::tr("Withdraw Consent"), false).clicked() {
+            let _ = app.run("genfill.consent", json!({"provider": id, "accept": false}));
+            app.ui.genfill.providers = None;
+        }
+    });
+    if p["policy"]["trainsByDefault"] == true {
+        super::settings::hint(ui, t, p["policy"]["summary"].as_str().unwrap_or_default());
     }
 }
 

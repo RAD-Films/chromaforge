@@ -128,7 +128,8 @@ fn template_row(app: &mut LccApp, ui: &mut egui::Ui, t: &Tokens, tpl: &Template,
         return;
     }
     let w = ui.available_width();
-    let (rect, resp) = ui.allocate_exact_size(vec2(w, 22.0), Sense::click());
+    let dense = crate::look::dense(ui).map(|s| (s.grid.list_row, s.text.body));
+    let (rect, resp) = ui.allocate_exact_size(vec2(w, dense.map_or(22.0, |d| d.0)), Sense::click());
     register(&ctx, format!("template:{}", tpl.id), rect);
     if resp.hovered() || resp.context_menu_opened() {
         *hovered = Some(tpl.id.clone());
@@ -141,7 +142,7 @@ fn template_row(app: &mut LccApp, ui: &mut egui::Ui, t: &Tokens, tpl: &Template,
         p.rect_stroke(rect.shrink(0.5), 3.0, Stroke::new(1.0, t.accent), egui::StrokeKind::Inside);
     }
     let colour = if current { t.text } else { t.text_dim };
-    p.text(rect.left_center() + vec2(8.0, 0.0), egui::Align2::LEFT_CENTER, &name, t.font(12.0), colour);
+    p.text(rect.left_center() + vec2(8.0, 0.0), egui::Align2::LEFT_CENTER, &name, t.font(dense.map_or(12.0, |d| d.1)), colour);
     if resp.clicked() {
         apply(app, &ctx, &tpl.id, &name);
     }

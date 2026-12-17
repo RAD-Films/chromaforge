@@ -12,7 +12,8 @@ use crate::theme::Tokens;
 pub fn combo_box(id: impl egui::AsIdSalt) -> egui::ComboBox {
     egui::ComboBox::from_id_salt(id)
         .icon(|ui, rect, visuals, _| {
-            paint(ui.painter(), Rect::from_center_size(rect.center(), vec2(16.0, 16.0)), Icon::ChevronDown, visuals.fg_stroke.color);
+            let side = crate::look::dense(ui).map_or(16.0, |s| s.grid.tick);
+            paint(ui.painter(), Rect::from_center_size(rect.center(), vec2(side, side)), Icon::ChevronDown, visuals.fg_stroke.color);
         })
         .popup_style(list_style.into())
 }
@@ -340,6 +341,20 @@ fn text_scale(font: &egui::FontId) -> f32 {
     if font.size.is_finite() && font.size > 0.0 { (font.size / LABEL_FONT).max(1.0) } else { 1.0 }
 }
 
+fn label_width_key() -> egui::Id {
+    egui::Id::new("look-slider-label-width")
+}
+
+/// Sets the width of the sliders' name column in the new look until [`end_label_width`].
+pub(crate) fn begin_label_width(ctx: &egui::Context, width: f32) {
+    ctx.data_mut(|d| d.insert_temp(label_width_key(), width));
+}
+
+/// Puts the sliders' name column back to the panel's own width.
+pub(crate) fn end_label_width(ctx: &egui::Context) {
+    ctx.data_mut(|d| d.remove::<f32>(label_width_key()));
+}
+
 /// A slider row: the name (left-aligned, flush with section headers),
 /// a track with a hollow ring thumb occupying most of the panel width, and a compact value readout.
 /// Double-click the label or thumb to reset (hovering either says so). Shift-drag = fine adjustment.
@@ -368,7 +383,7 @@ fn slider_laid_out(ui: &mut Ui, spec: &ControlSpec, value: f64, enabled: bool, l
     let two_rows = form_label.is_none() && crate::theme::slider_layout(ui.ctx()) == crate::theme::SliderLayout::TwoRows;
     let font = slider_font(ui);
     let k = text_scale(&font);
-    let compact = form_label.is_none() && crate::theme::compact(ui.ctx());
+    let compact = crate::theme::compact(ui.ctx());
     let row_h = if two_rows {
         t.slider_row_h + TWO_ROW_EXTRA + TWO_ROW_TEXT_H * (k - 1.0)
     } else if compact {
@@ -381,6 +396,8 @@ fn slider_laid_out(ui: &mut Ui, spec: &ControlSpec, value: f64, enabled: bool, l
     // one row: name (left-aligned flush with section header) | wide track | compact value
     let label_str = crate::i18n::tr(label_override.unwrap_or(spec.label)).to_string();
     let geo = match form_label {
+        // the new look: the track and the number of the kit in a form's control column
+        Some(label_w) if compact => SliderGeometry::form_kit(ui, row, label_w),
         Some(label_w) => SliderGeometry::form(row, label_w),
         None if two_rows => SliderGeometry::two_rows(row, k),
         // Compact: the name column fitted to the longest name of its section or flyout
@@ -1146,7 +1163,11 @@ impl SliderGeometry {
     /// ([`crate::look::Style::cols`]); the track takes what the label and the number leave.
     fn kit(ui: &Ui, row: Rect) -> Self {
         let s = crate::look::style_of(ui);
-        let cols = s.cols(row.width());
+        // a card narrower than the panel (the mask brush's two halves) keeps shorter names in a narrower column
+        let cols = match ui.ctx().data(|d| d.get_temp::<f32>(label_width_key())) {
+            Some(label_w) => s.cols_with(row.width(), label_w),
+            None => s.cols(row.width()),
+        };
         let g = crate::look::Draw::of(ui).slider_geometry(&cols, row);
         let label = Rect::from_min_size(pos2(row.left() + cols.margin, row.top()), vec2(cols.label_w, row.height()));
         let track = Rect::from_min_max(pos2(g.track.left(), row.top()), pos2(g.track.right(), row.bottom()));
@@ -1171,6 +1192,17 @@ impl SliderGeometry {
 
     /// A form row: the name in the label column (`label_w`), the track from the control column
     /// (the thumb at its minimum just inside it), the value at the right.
+    fn form_kit(ui: &Ui, row: Rect, label_w: f32) -> Self {
+        let s = crate::look::style_of(ui);
+        let g = &s.grid;
+        let label = Rect::from_min_size(row.left_top(), vec2(label_w.min(row.width()), row.height()));
+        let value = Rect::from_min_max(pos2((row.right() - g.number_w).max(label.right()), row.top()), pos2(row.right(), row.bottom()));
+        let ring = s.wheel[0] / 2.0;
+        let track_l = label.right() + g.gutter + ring;
+        let track_r = (value.left() - g.gutter - ring).max(track_l + 1.0);
+        Self { label, track: Rect::from_min_max(pos2(track_l, row.top()), pos2(track_r, row.bottom())), value }
+    }
+
     fn form(row: Rect, label_w: f32) -> Self {
         let pad_r = 8.0;
         let label = Rect::from_min_size(row.left_top(), vec2(label_w.min(row.width()), row.height()));
@@ -1346,7 +1378,14 @@ pub const PAD_R: f32 = 12.0;
 /// A panel row's frame margin: Classic's `classic` as it always was, or in the Compact layout the
 /// rows' shared margins ([`PAD_L`], [`PAD_R`]), `top` and `bottom` apart.
 pub fn row_margin(ui: &Ui, classic: egui::Margin, top: i8, bottom: i8) -> egui::Margin {
-    if crate::theme::compact(ui.ctx()) { egui::Margin { left: PAD_L as i8, right: PAD_R as i8, top, bottom } } else { classic }
+    if let Some(s) = crate::look::dense(ui) {
+        // the new look: the grid's margin on both sides
+        egui::Margin { left: s.grid.margin as i8, right: s.grid.margin as i8, top, bottom }
+    } else if crate::theme::compact(ui.ctx()) {
+        egui::Margin { left: PAD_L as i8, right: PAD_R as i8, top, bottom }
+    } else {
+        classic
+    }
 }
 
 /// A caption over a row of buttons (Upright, Adjust): Classic's body label as it always was; in the Compact layout a
@@ -1407,7 +1446,20 @@ fn dense_section_header(ui: &mut Ui, id: &str, title: &str, open: bool, enabled:
     if let Some(b) = badge {
         let tw = ui.painter().layout_no_wrap(title.to_string(), t.font(s.text.title), t.text).size().x;
         let x = r.left() + s.grid.margin + s.grid.tick + s.grid.pad + tw + 7.0;
-        section_badge(ui, id, pos2(x, r.center().y), b, &t);
+        // the kit's quiet badge (as a file type's), readable on the bar
+        let d = crate::look::Draw::of(ui);
+        let text = crate::i18n::tr(b);
+        let _ = id;
+        if ui.visuals().dark_mode {
+            d.badge(x - 4.0 + d.badge_w(text), r.center().y, text);
+        } else {
+            // on the light bar the dark plate takes white text, so it reads in Silver and Paper
+            let g = &s.grid;
+            let w = d.badge_w(text);
+            let plate = Rect::from_min_size(pos2(x - 4.0, r.center().y - g.badge_h / 2.0), vec2(w, g.badge_h));
+            ui.painter().rect_filled(plate, 2.0, Color32::from_gray(0x4a));
+            ui.painter().text(plate.center(), Align2::CENTER_CENTER, text, egui::FontId::proportional(s.text.body), Color32::WHITE);
+        }
     }
     let mut toggled = None;
     if let Some(on) = enabled
@@ -1448,6 +1500,30 @@ pub fn folding_section<R>(
         .data(|d| d.get_temp::<(bool, std::collections::BTreeMap<String, bool>)>(id))
         .and_then(|(_, m)| m.get(key).copied())
         .unwrap_or(default_open);
+    let title = title.into();
+    // the new look: the section bar of the panels, the body under it inset by one gutter
+    if let Some(s) = crate::look::dense(ui) {
+        let name = title.text().to_string();
+        let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), s.grid.header_h), Sense::hover());
+        let header_response = crate::look::parts::header(ui, rect, ("folding-section", key), &name, open, crate::look::PLAIN);
+        register(ui.ctx(), format!("section:{key}"), rect);
+        let mut returned = None;
+        let mut body_response = None;
+        if open {
+            let g = s.grid;
+            let framed = egui::Frame::new().inner_margin(egui::Margin::symmetric(g.margin as i8, g.step as i8)).show(ui, |ui| body(ui));
+            body_response = Some(framed.response);
+            returned = Some(framed.inner);
+        }
+        if header_response.clicked() {
+            ui.ctx().data_mut(|d| {
+                let (dirty, folds) = d.get_temp_mut_or_default::<(bool, std::collections::BTreeMap<String, bool>)>(id);
+                *dirty = true;
+                folds.insert(key.to_string(), !open);
+            });
+        }
+        return egui::CollapsingResponse { header_response, body_response, body_returned: returned, openness: if open { 1.0 } else { 0.0 } };
+    }
     let r = egui::CollapsingHeader::new(title).id_salt(("folding-section", key)).open(Some(open)).show(ui, body);
     if r.header_response.clicked() {
         ui.ctx().data_mut(|d| {
@@ -1938,6 +2014,15 @@ pub fn dropdown(ui: &mut Ui, id: &str, text: &str, font: egui::FontId, color: Co
 /// [`dropdown`] at most `max` wide, chevron included: a longer `text` is cut short with …, and
 /// shown in full on hover.
 pub fn dropdown_within(ui: &mut Ui, id: &str, text: &str, font: egui::FontId, color: Color32, max: f32) -> Response {
+    if let Some(s) = crate::look::dense(ui) {
+        // the new look: the sunken drop-down (field face, chevron at its end), as wide as its words
+        let g = s.grid;
+        let d = crate::look::Draw::of(ui);
+        let want = d.wide(text) + 3.0 * g.pad + g.tick;
+        let (r, _) = ui.allocate_exact_size(vec2(want.min(max).max(g.number_w), g.control_h), Sense::hover());
+        register(ui.ctx(), format!("dropdown:{id}"), r);
+        return crate::look::parts::dropdown(ui, r, ("dropdown", id), text, crate::look::parts::PLAIN);
+    }
     let t = Tokens::get(ui.ctx());
     let galley = one_line(ui.painter(), text, font, color, max - 20.0);
     let elided = galley.elided;

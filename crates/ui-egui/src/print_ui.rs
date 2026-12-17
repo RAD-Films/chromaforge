@@ -1191,8 +1191,8 @@ fn toolbar(ui: &mut egui::Ui, app: &mut LccApp) {
     let n = document(app).map(|d| d.0.pages.len()).unwrap_or(0);
     let photos = job_photos(app, false).len();
     egui::Panel::bottom("print_toolbar")
-        .exact_size(t.bottom_bar_h)
-        .frame(egui::Frame::NONE.fill(t.chrome).inner_margin(egui::Margin { left: 12, right: 12, top: 0, bottom: 0 }))
+        .exact_size(crate::look::dense(ui).map_or(t.bottom_bar_h, |s| s.grid.footer_h))
+        .frame(egui::Frame::NONE.fill(crate::look::dense(ui).map_or(t.chrome, |s| s.panel)).inner_margin(egui::Margin { left: 12, right: 12, top: 0, bottom: 0 }))
         .show(ui, |ui| {
             ui.horizontal_centered(|ui| {
                 let ctx = ui.ctx().clone();
@@ -1259,6 +1259,9 @@ fn center(ui: &mut egui::Ui, app: &mut LccApp) {
 }
 
 fn heading(ui: &mut egui::Ui, title: &str) {
+    if crate::dialog_look::section_head(ui, title) {
+        return;
+    }
     let t = Tokens::get(ui.ctx());
     ui.add_space(6.0);
     ui.label(egui::RichText::new(crate::i18n::tr(title)).font(t.semibold(13.0)).color(t.text));
