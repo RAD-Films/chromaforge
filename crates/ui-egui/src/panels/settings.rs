@@ -76,7 +76,7 @@ const TAB_H: f32 = 30.0;
 /// in Russian or German, get less before any tab goes to the More menu).
 const TAB_PADS: [f32; 3] = [12.0, 9.0, 7.0];
 /// The same in the new look, where the tabs are keys.
-const DENSE_TAB_PADS: [f32; 3] = [9.0, 7.0, 5.0];
+const DENSE_TAB_PADS: [f32; 3] = [15.0, 12.0, 10.0];
 
 /// The sizes the Settings window opens at and may be resized between on `screen`.
 #[derive(Clone, Copy, Debug, PartialEq)]

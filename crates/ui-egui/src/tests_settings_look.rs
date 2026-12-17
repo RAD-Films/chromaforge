@@ -44,3 +44,32 @@ fn settings_look_pictures() {
         }
     }
 }
+
+#[test]
+fn presets_manager_pictures() {
+    let Ok(dir) = std::env::var("SETTINGS_LOOK_DIR") else { return };
+    let dir = std::path::PathBuf::from(dir);
+    let mut h = dense([1128.0, 682.0]);
+    let r = h.request("engine.execute", json!({"command": "dialog.presetsManager", "params": {}}), SETTLE);
+    assert_eq!(r["ok"], true, "{r}");
+    h.settle(SETTLE);
+    save(&dir, "presets-manager.png", &h.snapshot(SETTLE));
+    // a group held mid-drag
+    let groups: Vec<(String, egui::Rect)> = h.app.widgets.iter().filter(|(w, _)| w.contains("Group:")).map(|(w, r)| (w.clone(), *r)).collect();
+    if let (Some((_, a)), Some((_, b))) = (groups.first(), groups.get(2)) {
+        let (from, to) = (a.center(), b.center());
+        let m = egui::Modifiers::NONE;
+        let btn = |pos, pressed| egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: m };
+        h.app.synthetic.push(egui::Event::PointerMoved(from));
+        h.app.synthetic.push(btn(from, true));
+        h.step();
+        h.app.synthetic.push(egui::Event::PointerMoved(from + egui::vec2(0.0, 6.0)));
+        h.step();
+        h.app.synthetic.push(egui::Event::PointerMoved(to));
+        h.step();
+        h.step();
+        save(&dir, "presets-manager-drag.png", &h.snapshot(SETTLE));
+        h.app.synthetic.push(btn(to, false));
+        h.step();
+    }
+}
