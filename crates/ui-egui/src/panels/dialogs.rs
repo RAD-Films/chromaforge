@@ -429,7 +429,8 @@ pub fn show(app: &mut LccApp, ctx: &egui::Context) {
             Dialog::ViewOptions if shell && screen.width() > 1000.0 => 700.0,
             Dialog::Rename { .. } | Dialog::ContactSheet { .. } | Dialog::Timelapse { .. } | Dialog::SlideshowExport { .. } | Dialog::EmailPhoto { .. } => 480.0,
             Dialog::CaptureTime { .. } | Dialog::LabelNames { .. } | Dialog::CreatePreset { .. } | Dialog::CreatePresetFolder { .. } => 440.0,
-            Dialog::BookPrefs { .. } => 480.0,
+            Dialog::BookPrefs { .. } | Dialog::AutoStack { .. } => 480.0,
+            Dialog::Cull { .. } => 520.0,
             _ => 380.0,
         } })
         .show(ctx, |ui_outer| {
@@ -756,7 +757,7 @@ pub fn show(app: &mut LccApp, ctx: &egui::Context) {
                                     rect.min + egui::vec2(w / per * col as f32, g.control_h * row as f32),
                                     egui::vec2(w / per, g.control_h),
                                 );
-                                crate::widgets::register(ui.ctx(), format!("captureMode-{i}"), cell);
+                                crate::widgets::register(ui.ctx(), format!("button:captureMode-{i}"), cell);
                             }
                             let chosen = modes.iter().position(|(_, m)| mode == m);
                             if let Some(i) = crate::look::parts::array(ui, rect, "captureModes", &[&marks[..2], &marks[2..]], chosen, true)
@@ -1469,7 +1470,10 @@ pub fn show(app: &mut LccApp, ctx: &egui::Context) {
                 Dialog::ViewOptions if shell => {
                     // the new look: a card for each group, the rows at the card's left edge
                     crate::dialog_frame::stacked_form(ui, 100.0, |ui| {
+                        ui.set_max_width(ui.available_width().min(680.0));
                         if ui.available_width() > 600.0 {
+                            // one step of air between the two columns
+                            ui.spacing_mut().item_spacing.x = crate::look::style_of(ui).grid.gutter + crate::look::style_of(ui).grid.step;
                             ui.columns(2, |cols| {
                                 crate::panels::cells::view_options(app, &mut cols[0]);
                                 crate::panels::settings::view_options(app, &mut cols[0], &t, Some(0));
@@ -4202,7 +4206,7 @@ fn choices<V: PartialEq + Copy>(ui: &mut egui::Ui, label: &str, id: &str, option
                 let chosen = options.iter().position(|(v, _)| *v == *value);
                 for i in 0..9 {
                     let cell = egui::Rect::from_min_size(rect.min + egui::vec2(each * (i % 3) as f32, g.control_h * (i / 3) as f32), egui::vec2(each, g.control_h));
-                    crate::widgets::register(ui.ctx(), format!("{id}-{i}"), cell);
+                    crate::widgets::register(ui.ctx(), format!("button:{id}-{i}"), cell);
                 }
                 if let Some(i) = crate::look::parts::array(ui, rect, ("choices", id), &rows, chosen, true)
                     && let Some((v, _)) = options.get(i)
@@ -4216,7 +4220,7 @@ fn choices<V: PartialEq + Copy>(ui: &mut egui::Ui, label: &str, id: &str, option
             let chosen = options.iter().position(|(v, _)| *v == *value);
             for i in 0..options.len() {
                 let cell = egui::Rect::from_min_size(rect.min + egui::vec2(each * i as f32, 0.0), egui::vec2(each, rect.height()));
-                crate::widgets::register(ui.ctx(), format!("{id}-{i}"), cell);
+                crate::widgets::register(ui.ctx(), format!("button:{id}-{i}"), cell);
             }
             if let Some(i) = crate::look::parts::segments(ui, rect, ("choices", id), &marks, chosen, true)
                 && let Some((v, _)) = options.get(i)
