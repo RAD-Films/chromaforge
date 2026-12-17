@@ -59,8 +59,16 @@ pub fn extras(app: &mut LccApp, ui: &egui::Ui, id: PhotoId, r: Rect, square: boo
     let t = Tokens::get(ui.ctx());
     let Some(p) = app.session.catalog.photo(id).cloned() else { return };
     let expanded = square && app.ui.lib.cell_style == CellStyle::Expanded;
+    // the new look drew this photo's cell itself: its picture, and whether the virtual-copy tag is on it
+    let drawn = super::grid_look::shown(ui.ctx(), id.0);
     if app.ui.lib.cell_index && !expanded {
-        let at = if square { pos2(r.right() - 8.0, r.bottom() - 2.0) } else { pos2(r.left() + 6.0, r.top() + 4.0) };
+        let at = if let Some((pic, _)) = drawn.filter(|_| square) {
+            pos2(pic.right() - 8.0, pic.bottom() - 2.0)
+        } else if square {
+            pos2(r.right() - 8.0, r.bottom() - 2.0)
+        } else {
+            pos2(r.left() + 6.0, r.top() + 4.0)
+        };
         let (align, color, size) = if square {
             (Align2::RIGHT_BOTTOM, Color32::from_white_alpha(28), 26.0)
         } else {
@@ -70,7 +78,13 @@ pub fn extras(app: &mut LccApp, ui: &egui::Ui, id: PhotoId, r: Rect, square: boo
         register(ui.ctx(), format!("cellIndex:{}", id.0), g);
     }
     // on the photo itself, not the square around it (a portrait photo leaves bands at the sides)
-    let img = if square { super::detail::fit_texture_rect(image_rect(app, r), shown_size(&p)) } else { r };
+    let img = if let Some((pic, _)) = drawn {
+        pic
+    } else if square {
+        super::detail::fit_texture_rect(image_rect(app, r), shown_size(&p))
+    } else {
+        r
+    };
     // the decorative badges follow the cell-badges setting (`albums` is what carries it); the
     // In library badge is functional — a browsed file the library has already — and always shows
     let cell_badges = albums.is_some();
@@ -108,7 +122,8 @@ pub fn extras(app: &mut LccApp, ui: &egui::Ui, id: PhotoId, r: Rect, square: boo
     }
     // a row of small badges at the image's top right (below the virtual-copy tag)
     let size = 18.0;
-    let top = img.top() + if p.virtual_copy_name().is_some() { 30.0 } else { 6.0 };
+    let copy_on_photo = drawn.is_none_or(|(_, on_photo)| on_photo);
+    let top = img.top() + if p.virtual_copy_name().is_some() && copy_on_photo { 30.0 } else { 6.0 };
     let mut x = img.right() - 6.0;
     for (key, icon, tip, color) in badges {
         let br = Rect::from_min_size(pos2(x - size, top), vec2(size, size));

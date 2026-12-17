@@ -10,6 +10,7 @@
 //! `Ui`: [`style_of`].
 
 pub mod forms;
+pub mod film;
 pub mod paint;
 pub mod parts;
 pub mod rows;
