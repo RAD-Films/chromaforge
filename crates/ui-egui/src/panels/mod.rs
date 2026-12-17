@@ -29,6 +29,7 @@ pub mod keyword_list;
 pub mod keywording;
 pub mod layout_overlay;
 pub mod left;
+pub mod lib_form;
 pub mod library_problem;
 pub mod manager_table;
 pub mod pane_size;
