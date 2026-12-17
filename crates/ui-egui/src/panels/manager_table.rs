@@ -252,6 +252,17 @@ pub fn place_target(ui: &Ui, t: &Tokens, key: &str, rect: Rect) -> Option<(Dragg
 /// Once a frame after the list `key` is drawn: the label following the pointer while something is
 /// dragged (`label`: what it says), and the end of the drag when the button is up (the rows act
 /// on the release first).
+/// Where the label of a dragged row stands: the new look starts it at the pointer and keeps it inside the
+/// column the list gave (`managerDragMaxX`), so it never covers the list beside.
+fn drag_label_pos(ctx: &egui::Context, pos: egui::Pos2) -> egui::Pos2 {
+    if !crate::look::active(ctx) {
+        return pos + vec2(14.0, 10.0);
+    }
+    let max_x = ctx.data(|d| d.get_temp::<f32>(egui::Id::new("managerDragMaxX")));
+    let x = max_x.map_or(pos.x - 8.0, |m| (pos.x - 8.0).min(m - 160.0));
+    pos2(x, pos.y - 10.0)
+}
+
 pub fn drag_tick(ctx: &egui::Context, t: &Tokens, key: &str, label: impl FnOnce(&Dragged) -> String) {
     let Some(d) = dragged(ctx, key) else { return };
     let (released, down, pos) = ctx.input(|i| (i.pointer.any_released(), i.pointer.any_down(), i.pointer.latest_pos()));
@@ -265,9 +276,11 @@ pub fn drag_tick(ctx: &egui::Context, t: &Tokens, key: &str, label: impl FnOnce(
     let Some(pos) = pos else { return };
     ctx.set_cursor_icon(egui::CursorIcon::Grabbing);
     let text = label(&d);
-    egui::Area::new(egui::Id::new(("managerDragLabel", key))).order(egui::Order::Tooltip).interactable(false).fixed_pos(pos + vec2(14.0, 10.0)).show(
-        ctx,
-        |ui| {
+    egui::Area::new(egui::Id::new(("managerDragLabel", key)))
+        .order(egui::Order::Tooltip)
+        .interactable(false)
+        .fixed_pos(drag_label_pos(ctx, pos))
+        .show(ctx, |ui| {
             if crate::look::active(ctx) {
                 // the new look: the row itself, lifted by a shadow
                 let s = crate::look::style_ctx(ctx);
@@ -287,8 +300,7 @@ pub fn drag_tick(ctx: &egui::Context, t: &Tokens, key: &str, label: impl FnOnce(
                 let label = ui.add(egui::Label::new(RichText::new(text).color(egui::Color32::WHITE).font(t.semibold(12.0))).extend());
                 register(ui.ctx(), format!("drag:{key}"), label.rect);
             });
-        },
-    );
+        });
 }
 
 /// Paint a group header's band.

@@ -215,14 +215,25 @@ pub fn settings_tab(app: &mut LccApp, ui: &mut egui::Ui, t: &Tokens) {
     device_bar(app, ui, t);
     ui.separator();
     let section = if app.surface.editor.section.is_empty() { "layout".to_string() } else { app.surface.editor.section.clone() };
-    ui.horizontal_wrapped(|ui| {
-        ui.spacing_mut().item_spacing.x = 4.0;
-        for (id, label) in SECTIONS {
-            if crate::widgets::text_button(ui, &format!("surfaceSection-{id}"), label, section == *id).clicked() {
-                app.surface.editor.section = id.to_string();
-            }
+    if crate::look::active(ui.ctx()) {
+        // the new look: joined tabs (`button:surfaceSection-{id}`)
+        let items: Vec<(&str, &str)> = SECTIONS.iter().map(|(id, label)| (*label, *id)).collect();
+        let on = SECTIONS.iter().position(|(id, _)| *id == section);
+        if let Some(i) = crate::widgets::segmented(ui, "surfaceSection", &items, on, items.len())
+            && let Some((id, _)) = SECTIONS.get(i)
+        {
+            app.surface.editor.section = id.to_string();
         }
-    });
+    } else {
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing.x = 4.0;
+            for (id, label) in SECTIONS {
+                if crate::widgets::text_button(ui, &format!("surfaceSection-{id}"), label, section == *id).clicked() {
+                    app.surface.editor.section = id.to_string();
+                }
+            }
+        });
+    }
     ui.add_space(4.0);
     let max_h = (ui.ctx().content_rect().height() * 0.62).max(220.0);
     match section.as_str() {
@@ -251,7 +262,15 @@ pub fn settings_tab(app: &mut LccApp, ui: &mut egui::Ui, t: &Tokens) {
 
 /// On / off, the profile, and where the plugin stands, in one line.
 fn top_bar(app: &mut LccApp, ui: &mut egui::Ui, t: &Tokens) {
-    ui.horizontal_wrapped(|ui| {
+    // (the new look: one line, the label level with its field)
+    let wrapped = |ui: &mut egui::Ui, add: &mut dyn FnMut(&mut egui::Ui)| {
+        if crate::look::active(ui.ctx()) {
+            ui.horizontal(|ui| add(ui));
+        } else {
+            ui.horizontal_wrapped(|ui| add(ui));
+        }
+    };
+    wrapped(ui, &mut |ui| {
         let mut on = app.surface.settings().enabled;
         if check(ui, "surface.enabled", &mut on, "Use control surfaces") {
             let s = app.surface.runtime.settings_mut();
@@ -328,6 +347,61 @@ fn banners(app: &mut LccApp, ui: &mut egui::Ui, t: &Tokens) {
 
 fn device_bar(app: &mut LccApp, ui: &mut egui::Ui, t: &Tokens) {
     let (current, _, _) = current_device(app);
+    if let Some(style) = crate::look::dense(ui) {
+        // the new look: the devices as joined keys, each its name over its state
+        let n = DEVICES.len();
+        let w = ui.available_width();
+        let per_row = if w / n as f32 >= 112.0 { n } else { n.div_ceil(2) };
+        let h = style.grid.control_h * 1.6;
+        for (row_i, row) in DEVICES.chunks(per_row).enumerate() {
+            let (track, _) = ui.allocate_exact_size(vec2(w, h), Sense::hover());
+            let d = crate::look::Draw::of(ui);
+            let track = track.with_max_x(track.left() + w * row.len() as f32 / per_row as f32);
+            let joints = d.joined(track, &[row.len()]);
+            for (j, (id, name, drawing)) in row.iter().enumerate() {
+                let Some(joint) = joints.get(j) else { continue };
+                let (on, text) = device_status(app, *drawing);
+                let resp = ui.interact(joint.content, ui.id().with(("surfaceDevice", *id)), Sense::click());
+                register(ui.ctx(), format!("button:surfaceDevice-{id}"), joint.content);
+                let state = crate::look::parts::state_of(&resp, crate::look::Is { selected: *id == current, enabled: true });
+                d.joint(joint, crate::look::Mark::Text(""), state);
+                let cx = joint.content.center().x;
+                let clip = ui.painter().with_clip_rect(joint.content);
+                let color = if *drawing == Drawing::Later { style.ink_dim } else { style.ink };
+                clip.text(
+                    pos2(cx, joint.content.center().y - 6.5),
+                    egui::Align2::CENTER_CENTER,
+                    tr(name),
+                    FontId::proportional(style.text.body),
+                    color,
+                );
+                let short = match drawing {
+                    Drawing::Later => tr("Later"),
+                    _ if on => tr("Connected"),
+                    _ => tr("Not connected"),
+                };
+                let dot = if on { ok_color() } else { style.ink_dim };
+                clip.text(
+                    pos2(cx, joint.content.center().y + 7.5),
+                    egui::Align2::CENTER_CENTER,
+                    short,
+                    FontId::proportional(style.text.body - 1.0),
+                    dot,
+                );
+                let r = resp.on_hover_text(tr(text));
+                if r.clicked() {
+                    app.surface.editor.device = id.to_string();
+                    app.surface.editor.section = "layout".into();
+                    if app.surface.editor.control.as_deref().is_some_and(|c| device_of(c) != *id) {
+                        app.surface.editor.control = None;
+                    }
+                    app.surface.editor.page = None;
+                }
+            }
+            let _ = row_i;
+        }
+        return;
+    }
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing.x = 6.0;
         for (id, name, drawing) in DEVICES {
@@ -413,19 +487,34 @@ fn layout_section(app: &mut LccApp, ui: &mut egui::Ui, t: &Tokens, max_h: f32) {
         // a page of this device's group (a keypad page doesn't carry the dial)
         .filter(|k| k == BASE || profile.page(k).is_some_and(|p| p.auto || p.in_group(group)))
         .unwrap_or_else(|| own.first().map(|p| p.name.clone()).unwrap_or(BASE.into()));
+    let dense_pages = crate::look::active(ui.ctx());
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing.x = 4.0;
         ui.label(RichText::new(tr("Page")).color(t.text_label));
-        for (i, p) in own.iter().enumerate() {
-            if crate::widgets::text_button(ui, &format!("surfacePage-{i}"), &p.name, page_key == p.name).clicked() {
-                app.surface.editor.page = Some(p.name.clone());
+        if dense_pages {
+            // the new look: joined keys (`button:surfacePage-{i}`, `button:surfacePage-base`)
+            let keys: Vec<String> = (0..own.len()).map(|i| i.to_string()).collect();
+            let mut items: Vec<(&str, &str)> = own.iter().zip(&keys).map(|(p, k)| (p.name.as_str(), k.as_str())).collect();
+            items.push(("All pages", "base"));
+            let on = own.iter().position(|p| p.name == page_key).or(if page_key == BASE { Some(own.len()) } else { None });
+            let w = (items.len() as f32 * 88.0).min(ui.available_width());
+            ui.allocate_ui(vec2(w, 22.0), |ui| {
+                if let Some(i) = crate::widgets::segmented(ui, "surfacePage", &items, on, items.len()) {
+                    app.surface.editor.page = Some(own.get(i).map_or(BASE.to_string(), |p| p.name.clone()));
+                }
+            });
+        } else {
+            for (i, p) in own.iter().enumerate() {
+                if crate::widgets::text_button(ui, &format!("surfacePage-{i}"), &p.name, page_key == p.name).clicked() {
+                    app.surface.editor.page = Some(p.name.clone());
+                }
             }
-        }
-        if crate::widgets::text_button(ui, "surfacePage-base", "All pages", page_key == BASE)
-            .on_hover_text(tr("What a control does on every page that leaves it empty"))
-            .clicked()
-        {
-            app.surface.editor.page = Some(BASE.into());
+            if crate::widgets::text_button(ui, "surfacePage-base", "All pages", page_key == BASE)
+                .on_hover_text(tr("What a control does on every page that leaves it empty"))
+                .clicked()
+            {
+                app.surface.editor.page = Some(BASE.into());
+            }
         }
         if !tools.is_empty() {
             let is_tool = tools.iter().any(|p| p.name == page_key);

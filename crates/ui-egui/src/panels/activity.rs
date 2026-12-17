@@ -249,14 +249,14 @@ fn head(ui: &mut egui::Ui, stoppable: bool) -> bool {
     let mut pressed = false;
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = g.step;
-        let key_w = crate::look::Draw::of(ui).key_w(&tr("Stop all")).max(64.0).ceil();
+        let key_w = crate::look::Draw::of(ui).key_w(tr("Stop all")).max(64.0).ceil();
         let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), g.control_h + 2.0), Sense::hover());
         let d = crate::look::Draw::of(ui);
         let name = d.strong();
-        d.text(rect.with_max_x(rect.right() - key_w - g.step), Align::Min, rect.center().y, name, &tr("Activity"));
+        d.text(rect.with_max_x(rect.right() - key_w - g.step), Align::Min, rect.center().y, name, tr("Activity"));
         if stoppable {
             let key = Rect::from_center_size(pos2(rect.right() - key_w / 2.0, rect.center().y), vec2(key_w, g.control_h));
-            let r = crate::look::parts::key(ui, key, "activity-stop-all", crate::look::Mark::Text(&tr("Stop all")), crate::look::PLAIN);
+            let r = crate::look::parts::key(ui, key, "activity-stop-all", crate::look::Mark::Text(tr("Stop all")), crate::look::PLAIN);
             register(ui.ctx(), "activity:stopAll", key);
             pressed = r.clicked();
         }
@@ -546,7 +546,7 @@ fn row(ui: &mut egui::Ui, t: &Tokens, task: &TaskInfo, width: f32, kids: usize, 
             let cross = stoppable && task.stop_warning.is_none();
             let dense = crate::look::dense(ui);
             // the new look: a Cancel key in place of the cross
-            let key_w = dense.map_or(0.0, |_| crate::look::Draw::of(ui).key_w(&tr("Cancel")).max(64.0).ceil());
+            let key_w = dense.map_or(0.0, |_| crate::look::Draw::of(ui).key_w(tr("Cancel")).max(64.0).ceil());
             let label_w = if cross && dense.is_some() {
                 width - key_w - 8.0
             } else if cross {

@@ -402,7 +402,7 @@ fn tab_strip(ui: &mut egui::Ui, t: &Tokens, tab: &mut String) {
 
 /// The tabs that lay out their own cards ([`super::settings_cards::Cards`]); the others are one stream
 /// of rows, which the new look puts in a single card.
-const CARD_TABS: &[&str] = &["general", "import", "performance", "display", "interface", "profiles", "slideshow"];
+const CARD_TABS: &[&str] = &["general", "import", "performance", "display", "interface", "profiles", "slideshow", "genfill"];
 
 pub(crate) fn tab_body(app: &mut LccApp, ui: &mut egui::Ui, t: &Tokens, tab: &str) {
     if crate::look::active(ui.ctx()) && !CARD_TABS.contains(&tab) {
@@ -616,9 +616,12 @@ pub(super) fn choices<V: PartialEq + Copy>(ui: &mut egui::Ui, id: &str, options:
 
 fn choices_in<V: PartialEq + Copy>(ui: &mut egui::Ui, id: &str, options: &[(V, &str)], value: &mut V) -> bool {
     if crate::look::active(ui.ctx()) && crate::dialog_frame::in_form(ui) && !crate::dialog_frame::finger_sized(ui) {
-        // more than five choices, or long words: a drop-down (`dropdown:{id}`, then `button:{id}-{i}` each)
-        let long = options.iter().any(|(_, l)| crate::i18n::tr(l).chars().count() > 14);
-        if options.len() > 4 || (long && options.len() > 2) {
+        // two or three choices that fit stay joined keys; a longer list is a drop-down
+        // (`dropdown:{id}`, then `button:{id}-{i}` each)
+        let d = crate::look::Draw::of(ui);
+        let need: f32 = options.iter().map(|(_, l)| d.key_w(crate::i18n::tr(l))).sum();
+        let fits = need <= ui.available_width();
+        if options.len() > 4 || (options.len() == 4 && !fits) {
             let shown = options.iter().find(|(v, _)| *v == *value).map_or("", |(_, l)| crate::i18n::tr(l)).to_string();
             let mut picked = None;
             let r = crate::widgets::combo_box(id).width(combo_w(ui, 240.0)).selected_text(shown).show_ui(ui, |ui| {
@@ -840,7 +843,7 @@ fn general_tab(app: &mut LccApp, ui: &mut egui::Ui, t: &Tokens) {
     row(ui, t, crate::i18n::tr("PhotoCraft"), |ui| {
         crate::text_field::TextField::singleline("field:photocraftPath", &mut app.ui.settings.photocraft_path)
             .hint(crate::i18n::tr("Found automatically"))
-            .width(220.0)
+            .width(combo_w(ui, 220.0))
             .show(ui);
     });
     edit_file_rows(ui, t, "photocraftFile", &mut app.ui.settings.photocraft_file);
@@ -854,7 +857,7 @@ fn general_tab(app: &mut LccApp, ui: &mut egui::Ui, t: &Tokens) {
     row(ui, t, crate::i18n::tr("Other editor"), |ui| {
         crate::text_field::TextField::singleline("field:externalEditor", &mut app.ui.settings.external_editor)
             .hint(crate::i18n::tr("System default"))
-            .width(220.0)
+            .width(combo_w(ui, 220.0))
             .show(ui);
     });
     edit_file_rows(ui, t, "externalFile", &mut app.ui.settings.external_file);
@@ -1177,7 +1180,7 @@ fn import_tab(app: &mut LccApp, ui: &mut egui::Ui, t: &Tokens) {
             row(ui, t, label, |ui| {
                 let id = egui::Id::new(("settingsMeta", key));
                 let mut text: String = ui.data(|m| m.get_temp(id)).unwrap_or(value.clone());
-                let r = ui.add(egui::TextEdit::singleline(&mut text).hint_text(crate::i18n::tr(hint_text)).desired_width(240.0));
+                let r = ui.add(egui::TextEdit::singleline(&mut text).hint_text(crate::i18n::tr(hint_text)).desired_width(combo_w(ui, 240.0)));
                 register(ui.ctx(), format!("field:settings.{key}"), r.rect);
                 if r.lost_focus() && text.trim() != value {
                     let _ = app.run("library.preferences", json!({"import": {key: text.trim()}}));
@@ -1337,7 +1340,7 @@ fn import_tab(app: &mut LccApp, ui: &mut egui::Ui, t: &Tokens) {
                 row(ui, t, crate::i18n::tr("Collection"), |ui| {
                     let id = egui::Id::new("auto-album");
                     let mut name = ui.data(|m| m.get_temp::<String>(id)).unwrap_or_else(|| d.auto_album.clone().unwrap_or_default());
-                    let r = ui.add(egui::TextEdit::singleline(&mut name).hint_text(crate::i18n::tr("None")).desired_width(180.0));
+                    let r = ui.add(egui::TextEdit::singleline(&mut name).hint_text(crate::i18n::tr("None")).desired_width(combo_w(ui, 180.0)));
                     if r.lost_focus() {
                         let _ = app.run("library.autoImport", json!({"album": name.trim()}));
                     }
@@ -1355,7 +1358,9 @@ fn import_tab(app: &mut LccApp, ui: &mut egui::Ui, t: &Tokens) {
                     let id = egui::Id::new("auto-rename");
                     let mut text = ui.data(|m| m.get_temp::<String>(id)).unwrap_or_else(|| o.rename.clone());
                     let r = ui.add(
-                        egui::TextEdit::singleline(&mut text).hint_text(crate::i18n::tr("keep names, or e.g. {date}_{seq:3}")).desired_width(240.0),
+                        egui::TextEdit::singleline(&mut text)
+                            .hint_text(crate::i18n::tr("keep names, or e.g. {date}_{seq:3}"))
+                            .desired_width(combo_w(ui, 240.0)),
                     );
                     register(ui.ctx(), "field:settings.autoImportRename", r.rect);
                     if r.lost_focus() {
@@ -1392,7 +1397,7 @@ fn import_tab(app: &mut LccApp, ui: &mut egui::Ui, t: &Tokens) {
                 row(ui, t, crate::i18n::tr("Keywords"), |ui| {
                     let id = egui::Id::new("auto-keywords");
                     let mut text = ui.data(|m| m.get_temp::<String>(id)).unwrap_or_else(|| o.keywords.join(", "));
-                    let r = ui.add(egui::TextEdit::singleline(&mut text).hint_text(crate::i18n::tr("None")).desired_width(240.0));
+                    let r = ui.add(egui::TextEdit::singleline(&mut text).hint_text(crate::i18n::tr("None")).desired_width(combo_w(ui, 240.0)));
                     register(ui.ctx(), "field:settings.autoImportKeywords", r.rect);
                     if r.lost_focus() {
                         let _ = app.run("library.autoImport", json!({"keywords": text.trim()}));
@@ -2339,7 +2344,37 @@ pub(super) fn view_options(app: &mut LccApp, ui: &mut egui::Ui, t: &Tokens) {
 /// (the slideshow reads it); letting go saves it through `slideshow.playback`.
 fn duration_slider(app: &mut LccApp, ui: &mut egui::Ui, id: &str, key: &str, value: f64, range: std::ops::RangeInclusive<f64>) {
     let mut v = value;
-    let r = ui.add(egui::Slider::new(&mut v, range).logarithmic(key == "slideDuration").suffix(" s").max_decimals(1));
+    let r = if let Some(style) = crate::look::dense(ui) {
+        // the new look: the kit's slider, its number at the end
+        let (lo, hi) = (*range.start(), *range.end());
+        let log = key == "slideDuration" && lo > 0.0;
+        let to_share = |x: f64| if log { ((x.max(lo)).ln() - lo.ln()) / (hi.ln() - lo.ln()).max(1e-9) } else { (x - lo) / (hi - lo).max(1e-9) };
+        let from_share = |f: f64| if log { (lo.ln() + f * (hi.ln() - lo.ln())).exp() } else { lo + f * (hi - lo) };
+        let w = ui.available_width().max(60.0);
+        let cols = style.cols_with(w + 2.0 * style.grid.margin + style.grid.gutter, 0.0);
+        let (row, resp) = ui.allocate_exact_size(egui::vec2(w, style.grid.slider_row), egui::Sense::click_and_drag());
+        let panel = egui::Rect::from_min_size(egui::pos2(row.left() - cols.control_x, row.top()), egui::vec2(cols.width, row.height()));
+        let d = crate::look::Draw::of(ui);
+        let geo = d.slider_geometry(&cols, panel);
+        let mut r = resp;
+        if let Some(pos) = r.interact_pointer_pos().filter(|_| r.dragged() || r.clicked())
+            && geo.hit.x_range().contains(pos.x)
+        {
+            let f = ((pos.x - geo.track.left()) / geo.track.width().max(1.0)).clamp(0.0, 1.0) as f64;
+            let next = (from_share(f) * 10.0).round() / 10.0;
+            if (next - v).abs() > f64::EPSILON {
+                v = next.clamp(lo, hi);
+                r.mark_changed();
+            }
+        }
+        let state = crate::look::parts::state_of(&r, crate::look::Is { selected: false, enabled: ui.is_enabled() });
+        let text = format!("{v:.1} s");
+        let [dark, _, light] = style.track;
+        d.slider(&cols, panel, "", &[dark, light], Some(0.0), to_share(v).clamp(0.0, 1.0) as f32, false, state, &text);
+        r
+    } else {
+        ui.add(egui::Slider::new(&mut v, range).logarithmic(key == "slideDuration").suffix(" s").max_decimals(1))
+    };
     register(ui.ctx(), format!("slider:{id}"), r.rect);
     if r.changed()
         && let Ok(next) = app.session.slideshow.merged(&json!({ key: v }))

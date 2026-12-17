@@ -32,7 +32,7 @@ use crate::icons::Icon;
 use crate::theme::Tokens;
 use crate::widgets::{icon_button, register};
 
-mod dense;
+pub(crate) mod dense;
 
 /// The manager's window id (its size lives under it).
 pub const WINDOW: &str = "app-presets-manager";

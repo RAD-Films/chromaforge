@@ -1300,7 +1300,7 @@ pub fn show(app: &mut LccApp, ctx: &egui::Context) {
                         });
                         // the new look names the file, in full, between the question and the notes
                         if shell && *count == 1 {
-                            let first = app.session.selection.ids.iter().next().copied();
+                            let first = app.session.selection.ids.first().copied();
                             if let Some(photo) = first.and_then(|id| app.session.catalog.photo(id)) {
                                 ui.label(egui::RichText::new(photo.file_name.clone()).font(t.semibold(12.0)).color(t.text));
                             }
@@ -1744,7 +1744,18 @@ pub fn show(app: &mut LccApp, ctx: &egui::Context) {
                         close = true;
                     }
                 }
-                ui.add_space((ui.available_width() - buttons_w).max(0.0));
+                // the Presets Manager's count stands at the foot's left, beside Close
+                let mut counted = 0.0;
+                if shell && matches!(&dlg, Dialog::PresetsManager { .. }) {
+                    let s = crate::look::style_of(ui);
+                    let n = crate::panels::grid::group_digits(app.session.presets.len());
+                    let h = crate::panels::grid::group_digits(app.session.preset_hidden.len());
+                    let l = ui.label(
+                        egui::RichText::new(crate::i18n::tr_format!("{n} presets, {h} hidden", n = n, h = h)).font(t.font(s.text.body)).color(s.ink_dim),
+                    );
+                    counted = l.rect.width() + ui.spacing().item_spacing.x;
+                }
+                ui.add_space((ui.available_width() - buttons_w - counted).max(0.0));
                 if !informational && cancel_button.show(ui).clicked() {
                     close = true;
                 }

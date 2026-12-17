@@ -36,7 +36,11 @@ pub fn body(app: &mut LccApp, ui: &mut egui::Ui, t: &Tokens) {
     let mut module_only: bool = ui.data(|d| d.get_temp(module_id)).unwrap_or(true);
     let module = app.ui.module;
     ui.horizontal_wrapped(|ui| {
-        let r = ui.add(egui::TextEdit::singleline(&mut search).hint_text(crate::i18n::tr("Search commands or keys")).desired_width(220.0));
+        let r = ui.add(
+            egui::TextEdit::singleline(&mut search)
+                .hint_text(crate::i18n::tr("Search commands or keys"))
+                .desired_width(super::settings::combo_w(ui, 220.0)),
+        );
         register(ui.ctx(), "field:shortcutsSearch", r.rect);
         let r = ui.checkbox(&mut show_all, crate::i18n::tr("Show commands without a shortcut"));
         register(ui.ctx(), "check:shortcuts.showAll", r.rect);
@@ -214,7 +218,8 @@ fn module_keys(app: &LccApp, ui: &mut egui::Ui, t: &Tokens, mac: bool, needle: &
         return;
     }
     ui.label(RichText::new(crate::i18n::tr_format!("{} keys", crate::i18n::tr(module.label()))).font(t.semibold(12.5)).color(t.text));
-    egui::Grid::new("shortcuts-module").striped(true).num_columns(2).spacing([12.0, 4.0]).show(ui, |ui| {
+    let row_gap = if crate::look::active(ui.ctx()) { 0.0 } else { 4.0 };
+    egui::Grid::new("shortcuts-module").striped(true).num_columns(2).spacing([12.0, row_gap]).show(ui, |ui| {
         let name_w = ui.ctx().data(|d| d.get_temp::<f32>(egui::Id::new("keymap-name-w"))).unwrap_or(0.0);
         for (sc, label) in keys {
             if name_w > 0.0 {
@@ -224,7 +229,15 @@ fn module_keys(app: &LccApp, ui: &mut egui::Ui, t: &Tokens, mac: bool, needle: &
             } else {
                 ui.label(RichText::new(crate::i18n::tr(label)).color(t.text_label));
             }
-            ui.label(RichText::new(menu_text(sc, mac)).color(t.text));
+            if name_w > 0.0 {
+                // one row height and the same columns as the list below
+                ui.allocate_ui_with_layout(egui::vec2(150.0, 20.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                    ui.add_space(6.0);
+                    ui.label(RichText::new(menu_text(sc, mac)).color(t.text))
+                });
+            } else {
+                ui.label(RichText::new(menu_text(sc, mac)).color(t.text));
+            }
             ui.end_row();
         }
     });

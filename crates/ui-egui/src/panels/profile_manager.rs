@@ -25,6 +25,8 @@ use std::sync::Arc;
 use serde_json::{Value, json};
 
 use super::manager_table::{self as table, Col, Columns, Dragged, GroupAction, GroupHead};
+
+mod dense;
 use crate::LccApp;
 use crate::i18n::{tr, tr_format};
 use crate::icons::Icon;
@@ -326,6 +328,10 @@ pub fn drawn_rows(ctx: &egui::Context) -> Option<(usize, usize)> {
 /// (`profile:<id>`, `group:<key>`); `rename`: the row renamed in place and its text
 /// (`profile:<id>`, `group:<key>`).
 pub fn body(app: &mut LccApp, ui: &mut egui::Ui, query: &mut String, confirm: &mut Option<String>, rename: &mut Option<(String, String)>) {
+    if crate::look::active(ui.ctx()) {
+        dense::body(app, ui, query, confirm, rename);
+        return;
+    }
     let t = Tokens::get(ui.ctx());
     let mut actions: Vec<(&'static str, Value)> = Vec::new();
     let built = groups(ui, app);

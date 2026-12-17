@@ -385,7 +385,7 @@ fn window(app: &mut LccApp, ctx: &egui::Context, asked: &str) {
                 // the shared shell: the header bar with the title and a close key, then the body inside one gutter
                 let top = ui.cursor().top();
                 let width = ui.available_width();
-                if crate::dialog_look::title_bar(ui, &crate::i18n::tr("Settings")) {
+                if crate::dialog_look::title_bar(ui, crate::i18n::tr("Settings")) {
                     closing = true;
                 }
                 let side = s.grid.header_h - 2.0 * s.grid.step;
