@@ -530,7 +530,7 @@ pub fn show(app: &mut LccApp, outer: &mut egui::Ui) {
             let d = crate::look::Draw::of(ui);
             d.face(r, d.round(), &d.s.field.at(state).clone());
             let t = crate::look::parts::Text { color: d.ink(state), ..d.body() };
-            d.text(r.shrink2(vec2(d.s.grid.pad, 0.0)), egui::Align::Center, r.center().y, t, &crate::i18n::tr(label));
+            d.text(r.shrink2(vec2(d.s.grid.pad, 0.0)), egui::Align::Center, r.center().y, t, crate::i18n::tr(label));
             resp
         };
         if key(ui, "filterSave", "Save as Smart Collection…", filtering).clicked() {
