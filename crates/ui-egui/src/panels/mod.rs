@@ -184,8 +184,14 @@ pub fn toast(app: &mut LccApp, ctx: &egui::Context) {
         let fade = ((until - now) / 0.25).clamp(0.0, 1.0) as f32;
         let (background, foreground) = label.map(crate::theme::label_toast_colors).unwrap_or((egui::Color32::from_black_alpha(200), t.text));
         let foreground = foreground.gamma_multiply(fade);
-        let galley = painter.layout(text.clone(), t.font(14.0), foreground, wrap);
-        let size = vec2(galley.size().x + 40.0, (galley.size().y + 22.0).max(40.0));
+        let body = crate::look::active(ctx).then(|| crate::look::style_ctx(ctx).text.list).unwrap_or(14.0);
+        let galley = painter.layout(text.clone(), t.font(body), foreground, wrap);
+        // the new look: a notice, an info mark before the words, on the window's face
+        let look = crate::look::active(ctx).then(|| crate::look::style_ctx(ctx));
+        let size = match look {
+            Some(s) => vec2(s.grid.gutter * 2.0 + s.grid.tool_icon + s.grid.pad + galley.size().x, (galley.size().y + 2.0 * s.grid.pad).max(s.grid.control_h + 2.0 * s.grid.pad)),
+            None => vec2(galley.size().x + 40.0, (galley.size().y + 22.0).max(40.0)),
+        };
         let r = if top {
             Rect::from_min_size(pos2(canvas.center().x - size.x / 2.0, edge), size)
         } else {
@@ -195,8 +201,18 @@ pub fn toast(app: &mut LccApp, ctx: &egui::Context) {
         if r.top() < canvas.top() || r.bottom() > canvas.bottom() {
             break;
         }
-        painter.rect_filled(r, 6.0, background.gamma_multiply(fade));
-        painter.galley(r.center() - galley.size() / 2.0, galley, foreground);
+        if let Some(s) = look.filter(|_| label.is_none()) {
+            let mut faded = painter.clone();
+            faded.multiply_opacity(fade);
+            let d = crate::look::Draw::new(&faded, s);
+            d.float(r);
+            let g = &s.grid;
+            d.icon(pos2(r.left() + g.gutter + g.tool_icon / 2.0, r.top() + g.pad + g.control_h / 2.0), g.tool_icon, crate::icons::Icon::Info, s.ink);
+            faded.galley(pos2(r.left() + g.gutter + g.tool_icon + g.pad, r.top() + g.pad + (g.control_h - galley.size().y.min(g.control_h)) / 2.0), galley, foreground);
+        } else {
+            painter.rect_filled(r, 6.0, background.gamma_multiply(fade));
+            painter.galley(r.center() - galley.size() / 2.0, galley, foreground);
+        }
         edge = if top { r.bottom() + 8.0 } else { r.top() - 8.0 };
     }
     ctx.request_repaint_after(std::time::Duration::from_millis(30));

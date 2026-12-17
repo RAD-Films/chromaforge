@@ -53,6 +53,7 @@ pub mod credits;
 pub mod cull_toast;
 pub mod date_picker;
 pub mod dialog_frame;
+pub mod dialog_look;
 pub mod dng_update_task;
 pub mod docking;
 mod drop_overlay;
@@ -237,6 +238,8 @@ mod tests_date_picker;
 mod tests_develop_panels;
 #[cfg(test)]
 mod tests_dialog_fit;
+#[cfg(test)]
+mod tests_nui_dialogs;
 #[cfg(test)]
 mod tests_dialog_frame;
 #[cfg(test)]
