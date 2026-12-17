@@ -207,7 +207,10 @@ fn percent(v: &Value) -> String {
 pub fn remove_section(app: &mut LccApp, ui: &mut egui::Ui, spot: Option<(usize, lcc_develop::Spot)>) {
     let t = Tokens::get(ui.ctx());
     let configured: Vec<Value> = providers(app).into_iter().filter(|p| p["configured"] == true).collect();
-    ui.label(RichText::new(crate::i18n::tr("Generative Fill")).font(t.semibold(12.5)).color(t.text));
+    // (the new look names the card instead)
+    if crate::look::dense(ui).is_none() {
+        ui.label(RichText::new(crate::i18n::tr("Generative Fill")).font(t.semibold(12.5)).color(t.text));
+    }
     // only services with a key show here; Settings → Generative Fill sets them up
     let Some(current) = current(app, &configured) else {
         ui.label(
