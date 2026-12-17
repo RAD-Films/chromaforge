@@ -82,10 +82,27 @@ pub fn show(app: &mut LccApp, ui: &mut egui::Ui, side: &[PanelId]) {
     if !open {
         return;
     }
-    egui::Frame::NONE.inner_margin(egui::Margin { left: 12, right: 12, top: 4, bottom: 8 }).show(ui, |ui| {
-        ui.spacing_mut().item_spacing.y = 4.0;
-        body(app, ui);
-    });
+    let dense = crate::look::dense(ui).is_some();
+    let mut inner = |ui: &mut egui::Ui| {
+        egui::Frame::NONE.inner_margin(egui::Margin { left: 12, right: 12, top: if dense { 0 } else { 4 }, bottom: if dense { 0 } else { 8 } }).show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = if dense { 0.0 } else { 4.0 };
+            body(app, ui);
+        });
+    };
+    if dense {
+        // the services on the kit's sunken tray
+        crate::look::rows::card(ui, None, inner);
+    } else {
+        inner(ui);
+    }
+}
+
+/// Side margin of the panel's body: the rows are drawn over it, to the edges.
+const PAD: f32 = 12.0;
+
+/// The size of the panel's notes: the body size (10.5) in the new look.
+fn note_size(ui: &egui::Ui, classic: f32) -> f32 {
+    crate::look::dense(ui).map_or(classic, |s| s.text.body)
 }
 
 fn body(app: &mut LccApp, ui: &mut egui::Ui) {
@@ -94,11 +111,11 @@ fn body(app: &mut LccApp, ui: &mut egui::Ui) {
     let mut form: Form = ui.data(|d| d.get_temp(form_id())).unwrap_or_default();
     let list = v["services"].as_array().cloned().unwrap_or_default();
     if v.is_null() {
-        ui.label(egui::RichText::new(crate::i18n::tr("Publish services need a catalog on disk.")).color(t.text_dim).size(11.5));
+        ui.label(egui::RichText::new(crate::i18n::tr("Publish services need a catalog on disk.")).color(t.text_dim).size(note_size(ui, 11.5)));
         return;
     }
     if list.is_empty() && !form.setup {
-        ui.label(egui::RichText::new(crate::i18n::tr("Publish collections to a folder kept in sync.")).color(t.text_dim).size(11.5));
+        ui.label(egui::RichText::new(crate::i18n::tr("Publish collections to a folder kept in sync.")).color(t.text_dim).size(note_size(ui, 11.5)));
     }
     let shown = match app.session.source {
         lcc_engine::LibrarySource::Album(a) => Some(a.0),
@@ -108,7 +125,19 @@ fn body(app: &mut LccApp, ui: &mut egui::Ui) {
         let sid = svc["id"].as_str().unwrap_or_default().to_string();
         let name = svc["name"].as_str().unwrap_or_default();
         let kind = kind_label(svc["kind"].as_str().unwrap_or_default(), &form.plugins);
-        let resp = ui.add(egui::Label::new(egui::RichText::new(format!("{name}  ·  {kind}")).strong().size(12.0)).sense(Sense::click()));
+        let resp = if let Some(s) = crate::look::dense(ui) {
+            // the kit's row, as wide as the panel; a long name is cut and the full one is on hover
+            let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), s.grid.list_row), Sense::hover());
+            let full = rect.expand2(vec2(PAD, 0.0));
+            let resp = ui.interact(full, ui.id().with(("publish-service", &sid)), Sense::click());
+            let title = format!("{name}  ·  {kind}");
+            let row = crate::look::Row { name: &title, strong: true, ..Default::default() };
+            let d = crate::look::Draw::of(ui);
+            d.row(full, &row, crate::look::parts::state_of(&resp, crate::look::PLAIN));
+            resp.on_hover_text(&title)
+        } else {
+            ui.add(egui::Label::new(egui::RichText::new(format!("{name}  ·  {kind}")).strong().size(12.0)).sense(Sense::click()))
+        };
         register(ui.ctx(), format!("publishService:{sid}"), resp.rect);
         resp.context_menu(|ui| {
             if ui.button(crate::i18n::tr("Edit Settings…")).clicked() {
@@ -140,19 +169,26 @@ fn body(app: &mut LccApp, ui: &mut egui::Ui) {
             let Some(album) = c["album"].as_u64() else { continue };
             let pending = ["new", "modified", "toRemove"].iter().filter_map(|k| c[*k].as_u64()).sum::<u64>();
             let cname = c["name"].as_str().unwrap_or_default();
-            let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 20.0), Sense::click());
+            let dense = crate::look::dense(ui);
+            let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), dense.map_or(20.0, |s| s.grid.list_row)), Sense::click());
             register(ui.ctx(), format!("publishCollection:{album}"), rect);
             let selected = shown == Some(album);
             resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::SelectableLabel, true, selected, cname));
-            if selected {
-                ui.painter().rect_filled(rect, 3.0, t.accent.gamma_multiply(0.35));
-            } else if resp.hovered() {
-                ui.painter().rect_filled(rect, 3.0, t.hover);
-            }
-            ui.painter().text(pos2(rect.left() + 12.0, rect.center().y), Align2::LEFT_CENTER, cname, t.font(12.0), t.text);
             let count = if pending > 0 { format!("{pending}") } else { c["published"].as_u64().unwrap_or(0).to_string() };
-            let col = if pending > 0 { t.accent } else { t.text_dim };
-            ui.painter().text(pos2(rect.right() - 4.0, rect.center().y), Align2::RIGHT_CENTER, count, t.font(11.5), col);
+            if dense.is_some() {
+                let full = rect.expand2(vec2(PAD, 0.0));
+                let row = crate::look::Row { icon: Some(crate::icons::Icon::Album), name: cname, end: &count, ..Default::default() };
+                crate::look::Draw::of(ui).row(full, &row, crate::look::parts::state_of(&resp, crate::look::Is { selected, enabled: true }));
+            } else {
+                if selected {
+                    ui.painter().rect_filled(rect, 3.0, t.accent.gamma_multiply(0.35));
+                } else if resp.hovered() {
+                    ui.painter().rect_filled(rect, 3.0, t.hover);
+                }
+                ui.painter().text(pos2(rect.left() + 12.0, rect.center().y), Align2::LEFT_CENTER, cname, t.font(12.0), t.text);
+                let col = if pending > 0 { t.accent } else { t.text_dim };
+                ui.painter().text(pos2(rect.right() - 4.0, rect.center().y), Align2::RIGHT_CENTER, count, t.font(11.5), col);
+            }
             if resp.clicked() {
                 let _ = app.run("library.source", json!({"kind": "album", "id": album}));
             }
@@ -227,7 +263,7 @@ fn status_line(app: &mut LccApp, ui: &mut egui::Ui, album: u64) {
         n("published"),
         crate::i18n::tr("published")
     );
-    ui.label(egui::RichText::new(text).color(t.text_dim).size(11.0));
+    ui.label(egui::RichText::new(text).color(t.text_dim).size(note_size(ui, 11.0)));
     let busy = app.tasks.is_running(TASK);
     ui.horizontal(|ui| {
         let r = ui.add_enabled(
