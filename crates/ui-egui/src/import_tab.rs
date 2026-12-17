@@ -774,7 +774,8 @@ fn sources(app: &mut LccApp, ui: &mut egui::Ui) {
             vec2(bar.width() - 2.0 * (g.margin - g.step), g.footer_key),
         );
         register(ui.ctx(), "button:importFiles", key);
-        if crate::look::parts::key(ui, key, "import-files", crate::look::Mark::Text(crate::i18n::tr("Import Individual Files…")), crate::look::PLAIN).clicked()
+        if crate::look::parts::key(ui, key, "import-files", crate::look::Mark::Text(crate::i18n::tr("Import Individual Files…")), crate::look::PLAIN)
+            .clicked()
             && let Err(e) = app.run("file.addPhotos", json!({}))
         {
             app.toast(ui.ctx(), e);
@@ -1241,16 +1242,14 @@ fn settings_dense(app: &mut LccApp, ui: &mut egui::Ui) {
         card(ui, Some("How"), |ui| crate::import_screen::how_rows(app, ui, &mut s.opts));
         card(ui, Some("Apply"), |ui| crate::import_screen::apply_card_rows(app, ui, &mut s.opts, true));
         card(ui, Some("After the Import"), |ui| {
-            form_row(ui, "Previews", |ui| {
-                let opts = [("none", "None"), ("standard", "Standard"), ("full", "1:1")];
-                let chosen = opts.iter().position(|(k, _)| *k == s.previews);
-                let labels: Vec<&str> = opts.iter().map(|(_, l)| *l).collect();
-                if let Some(i) = crate::import_screen::segs(ui, "importPreviews", &labels, chosen)
-                    && let Some((k, _)) = opts.get(i)
-                {
-                    s.previews = (*k).to_string();
-                }
-            });
+            let opts = [("none", "None"), ("standard", "Standard"), ("full", "1:1")];
+            let chosen = opts.iter().position(|(k, _)| *k == s.previews);
+            let labels: Vec<&str> = opts.iter().map(|(_, l)| *l).collect();
+            if let Some(i) = crate::import_screen::segs_rows(ui, "Previews", "importPreviews", "importPreviewsMore", &labels, chosen)
+                && let Some((k, _)) = opts.get(i)
+            {
+                s.previews = (*k).to_string();
+            }
             help(ui, "Built in the background once the photos are in, from the one on screen outward.");
         });
         ui.add_space(16.0);
@@ -1286,10 +1285,17 @@ fn preset_dense(app: &mut LccApp, ui: &mut egui::Ui, s: &mut ImportSettings) {
     let mut save = false;
     form_row(ui, "Save as", |ui| {
         let rect = ui.max_rect();
-        let w = crate::look::style_of(ui).grid.number_w * 2.0;
+        let w = crate::look::style_of(ui).grid.number_w * 1.5;
         let (clicked, field) = crate::import_screen::key_at_end(ui, rect, "importPresetSave", "Save", w, !name.trim().is_empty());
         save = clicked;
-        let tf = crate::text_field::TextField::singleline("field:importPresetName", &mut name).hint(crate::i18n::tr("Preset name"));
+        // (a narrow field keeps its whole hint by saying less)
+        let d = crate::look::Draw::of(ui);
+        let hint = if d.wide(crate::i18n::tr("Preset name")) + 2.0 * crate::look::style_of(ui).grid.pad <= field.width() {
+            crate::i18n::tr("Preset name")
+        } else {
+            crate::i18n::tr("Name")
+        };
+        let tf = crate::text_field::TextField::singleline("field:importPresetName", &mut name).hint(hint);
         crate::panels::lib_form::text_in(ui, field, tf, "field:importPresetName", 1);
     });
     if save && !name.trim().is_empty() {
