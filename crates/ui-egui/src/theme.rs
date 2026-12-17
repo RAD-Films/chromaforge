@@ -811,6 +811,8 @@ pub fn apply_kind(ctx: &egui::Context, kind: ThemeKind) {
     v.selection.bg_fill = t.accent.gamma_multiply(0.6);
     v.selection.stroke = Stroke::new(1.0, t.accent);
     v.override_text_color = Some(t.text_label);
+    // egui's dark default draws a half-covered letter edge at 75 %, which thickens and smears light-on-dark text.
+    v.text_options.color_transfer_function = egui::epaint::FontColorTransferFunction::Off;
     let (popup, window) = if dark { (140, 160) } else { (50, 60) };
     v.popup_shadow = egui::epaint::Shadow { offset: [0, 4], blur: 16, spread: 0, color: Color32::from_black_alpha(popup) };
     v.window_shadow = egui::epaint::Shadow { offset: [0, 8], blur: 30, spread: 0, color: Color32::from_black_alpha(window) };
@@ -859,6 +861,19 @@ mod tests {
     use super::*;
     use crate::button::contrast;
     use crate::i18n::{Locale, set_language};
+
+    /// Text is drawn without egui's dark-mode thickening, in every theme.
+    #[test]
+    fn text_is_not_thickened() {
+        let ctx = egui::Context::default();
+        for kind in [ThemeKind::Charcoal, ThemeKind::Midnight, ThemeKind::Silver, ThemeKind::Paper] {
+            apply_kind(&ctx, kind);
+            for theme in [egui::Theme::Dark, egui::Theme::Light] {
+                let f = ctx.style_of(theme).visuals.text_options.color_transfer_function;
+                assert_eq!(f, egui::epaint::FontColorTransferFunction::Off);
+            }
+        }
+    }
 
     /// LAYOUT-DENSE: Compact's corner radii are at most 2 everywhere (tokens and egui's widgets,
     /// menus and windows); Classic keeps its rounded shapes.
