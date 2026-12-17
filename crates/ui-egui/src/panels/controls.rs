@@ -272,7 +272,8 @@ fn top_bar(app: &mut LccApp, ui: &mut egui::Ui, t: &Tokens) {
     };
     wrapped(ui, &mut |ui| {
         let mut on = app.surface.settings().enabled;
-        if check(ui, "surface.enabled", &mut on, "Use control surfaces") {
+        let toggled = check(ui, "surface.enabled", &mut on, "Use control surfaces");
+        if toggled {
             let s = app.surface.runtime.settings_mut();
             s.enabled = on;
             // off stays off; on lets the app set up an installed plugin by itself again
@@ -1105,7 +1106,7 @@ fn draw_ring(ui: &mut egui::Ui, t: &Tokens, w: f32, slots: &[View], selected: Op
     p.circle_filled(center, side * 0.48, Color32::from_gray(36));
     p.circle_stroke(center, side * 0.48, Stroke::new(1.0, Color32::from_gray(70)));
     p.circle_filled(center, side * 0.16, Color32::from_gray(52));
-    p.text(center, egui::Align2::CENTER_CENTER, tr("{app}"), FontId::proportional(11.0), t.text_dim);
+    p.text(center, egui::Align2::CENTER_CENTER, tr("{app}"), FontId::proportional(11.0), Color32::from_gray(150));
     let slot = side * 0.24;
     for (i, (c, inherited, label, icon)) in slots.iter().enumerate() {
         let a = ring_slot_angle(i);
@@ -1155,10 +1156,15 @@ fn draw_control(ui: &mut egui::Ui, t: &Tokens, rect: Rect, control: &str, view: 
     }
     let text = if label.is_empty() { String::new() } else { label.to_string() };
     let font = FontId::proportional(if drew { 10.0 } else { 11.0 });
-    let galley = ui.painter().layout(text, font, if label.is_empty() || inherited { t.text_dim } else { t.text }, rect.width() - 8.0);
+    let galley = ui.painter().layout(
+        text,
+        font,
+        if label.is_empty() || inherited { Color32::from_gray(150) } else { Color32::from_gray(235) },
+        rect.width() - 8.0,
+    );
     let y = if drew { rect.bottom() - text_h + (text_h - galley.size().y).max(0.0) / 2.0 - 2.0 } else { rect.center().y - galley.size().y / 2.0 };
     let pos = pos2(rect.center().x - galley.size().x / 2.0, y);
-    ui.painter().galley(pos, galley, t.text);
+    ui.painter().galley(pos, galley, Color32::from_gray(235));
     let tip = if label.is_empty() {
         tr("Nothing set (click to set it)").to_string()
     } else if inherited {
@@ -1245,7 +1251,7 @@ fn draw_keypad(ui: &mut egui::Ui, t: &Tokens, w: f32, keys: &[View], selected: O
         let resp = ui.interact(r, ui.id().with(("surfacePageButton", i)), Sense::click());
         register(ui.ctx(), format!("button:surfaceKeypadPage-{}", if s < 0 { "previous" } else { "next" }), r);
         ui.painter().rect_filled(r, CornerRadius::same(6), if resp.hovered() { Color32::from_gray(42) } else { Color32::from_gray(30) });
-        ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, glyph, FontId::proportional(16.0), t.text);
+        ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, glyph, FontId::proportional(16.0), Color32::from_gray(235));
         if resp.on_hover_text(tr(if s < 0 { "Previous page" } else { "Next page" })).clicked() {
             *step = s;
         }

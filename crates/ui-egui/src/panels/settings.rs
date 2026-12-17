@@ -602,6 +602,12 @@ pub(super) fn hint(ui: &mut egui::Ui, t: &Tokens, text: &str) {
 /// A checkbox addressable as `check:{id}`; true when toggled. In a dialog form it sits in the
 /// control column.
 pub(super) fn check(ui: &mut egui::Ui, id: &str, value: &mut bool, label: &str) -> bool {
+    if let Some(style) = crate::look::dense(ui).filter(|_| ui.layout().main_dir().is_horizontal()) {
+        // in a line of controls the tick box takes its own width, so what follows it stays in view
+        let font = Tokens::get(ui.ctx()).font(style.text.body);
+        let w = ui.painter().layout_no_wrap(crate::i18n::tr(label).to_string(), font, style.ink).size().x + style.grid.tick + style.grid.pad + 8.0;
+        return ui.allocate_ui(egui::vec2(w, style.grid.tick_row), |ui| crate::dialog_frame::form_check(ui, id, value, label)).inner;
+    }
     crate::dialog_frame::form_check(ui, id, value, label)
 }
 
@@ -616,12 +622,16 @@ pub(super) fn choices<V: PartialEq + Copy>(ui: &mut egui::Ui, id: &str, options:
 
 fn choices_in<V: PartialEq + Copy>(ui: &mut egui::Ui, id: &str, options: &[(V, &str)], value: &mut V) -> bool {
     if crate::look::active(ui.ctx()) && crate::dialog_frame::in_form(ui) && !crate::dialog_frame::finger_sized(ui) {
-        // two or three choices that fit stay joined keys; a longer list is a drop-down
+        // choices that fit one row stay joined keys; the others are a drop-down
         // (`dropdown:{id}`, then `button:{id}-{i}` each)
-        let d = crate::look::Draw::of(ui);
-        let need: f32 = options.iter().map(|(_, l)| d.key_w(crate::i18n::tr(l))).sum();
-        let fits = need <= ui.available_width();
-        if options.len() > 4 || (options.len() == 4 && !fits) {
+        // (keys that fit in one row, each cell as wide as the widest label; else a drop-down)
+        let tokens = Tokens::get(ui.ctx());
+        let widest = options
+            .iter()
+            .map(|(_, l)| ui.painter().layout_no_wrap(crate::i18n::tr(l).to_string(), tokens.font(11.0), tokens.text).size().x)
+            .fold(0.0_f32, f32::max);
+        let fits = widest + 8.0 <= ui.available_width() / options.len().max(1) as f32;
+        if options.len() > 4 || !fits {
             let shown = options.iter().find(|(v, _)| *v == *value).map_or("", |(_, l)| crate::i18n::tr(l)).to_string();
             let mut picked = None;
             let r = crate::widgets::combo_box(id).width(combo_w(ui, 240.0)).selected_text(shown).show_ui(ui, |ui| {
@@ -2630,7 +2640,7 @@ fn theme_card<V: PartialEq + Copy>(
         .inner_margin(8)
         .show(ui, |ui| {
             ui.vertical(|ui| {
-                let inner = (width - 18.0).clamp(120.0, 240.0);
+                let inner = (width - 20.0).clamp(120.0, 240.0);
                 ui.set_width(inner);
                 ui.horizontal(|ui| {
                     ui.label(RichText::new(crate::i18n::tr(title)).font(t.semibold(12.0)).color(t.text));

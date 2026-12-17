@@ -27,6 +27,10 @@ fn dense(size: [f32; 2]) -> Headless {
         h.app.session.ml_models_dir = make("ml-models");
         h.app.session.smart_previews_dir = make("smart-previews");
     }
+    // (pictures in the light theme, Silver: SETTINGS_LOOK_LIGHT=1)
+    if std::env::var("SETTINGS_LOOK_LIGHT").is_ok() {
+        h.app.ui.settings.appearance_mode = crate::state::AppearanceMode::Light;
+    }
     h.settle(SETTLE);
     let r = h.request("engine.execute", json!({"command": "view.compactLayout", "params": {"on": true}}), SETTLE);
     assert_eq!(r["ok"], true, "{r}");
@@ -119,4 +123,119 @@ fn settings_controls_stay_inside_their_cards() {
         }
     }
     assert!(bad.is_empty(), "{} controls pass their card:\n{}", bad.len(), bad.join("\n"));
+}
+
+/// The Controls page: every device key, tab and the Profile row is whole and inside the card, at both
+/// widths, with each device and each tab chosen once.
+#[test]
+fn controls_page_keys_stay_whole_inside_the_card() {
+    let devices = ["keypad", "dialpad", "ring", "loupedeck-plus", "loupedeck", "midi", "tangent"];
+    let sections = ["layout", "pages", "feel", "readout", "setup"];
+    let mut bad: Vec<String> = Vec::new();
+    for (width, tag) in [(1128.0, "wide"), (700.0, "narrow")] {
+        let mut h = dense([width, 682.0]);
+        let behind: std::collections::HashSet<String> = h.app.widgets.iter().map(|(w, _)| w.clone()).collect();
+        let r = h.request("engine.execute", json!({"command": "app.settings", "params": {"tab": "controls"}}), SETTLE);
+        assert_eq!(r["ok"], true, "{r}");
+        h.settle(SETTLE);
+        let mut cases: Vec<(&str, &str)> = devices.iter().map(|d| (*d, "layout")).collect();
+        cases.extend(sections.iter().map(|s| ("keypad", *s)));
+        for (device, section) in cases {
+            h.app.surface.editor.device = device.to_string();
+            h.app.surface.editor.section = section.to_string();
+            h.settle(SETTLE);
+            let card = h
+                .app
+                .widgets
+                .iter()
+                .find(|(w, _)| w == "button:settingsClose")
+                .map(|(_, r)| egui::Rect::from_min_max(egui::pos2(0.0, 0.0), r.right_bottom()));
+            let Some(card) = card else {
+                let ids: Vec<String> = h.app.widgets.iter().map(|(w, _)| w.clone()).filter(|w| !behind.contains(w)).take(15).collect();
+                bad.push(format!("{tag}/{device}/{section}: no card; widgets {ids:?}"));
+                continue;
+            };
+            // (the page's right edge: the Close key's, less the window's inner margin)
+            let limit = card.right() - 12.0;
+            let mut seen = 0;
+            for (id, r) in h.app.widgets.iter().filter(|(w, _)| {
+                !behind.contains(w)
+                    && ["button:surface", "combo:surface", "check:surface", "drag:surface", "field:surface", "slider:surface"]
+                        .iter()
+                        .any(|p| w.starts_with(p))
+            }) {
+                seen += 1;
+                if r.right() > card.right() + 1.0 || r.right() > limit || r.left() < card.left() - 1.0 {
+                    bad.push(format!(
+                        "{tag}/{device}/{section}: {id} spans {:.0}..{:.0}, card {:.0}..{:.0}",
+                        r.left(),
+                        r.right(),
+                        card.left(),
+                        card.right()
+                    ));
+                }
+            }
+            if seen == 0 {
+                let ids: Vec<String> = h.app.widgets.iter().map(|(w, _)| w.clone()).filter(|w| !behind.contains(w)).take(12).collect();
+                bad.push(format!("{tag}/{device}/{section}: no surface keys found; widgets: {ids:?}"));
+            }
+        }
+        // MIDI: a bound knob chosen, its action panel (range, name, speed, preset) is whole and inside the card
+        {
+            let name = h.app.surface.settings().profile.clone();
+            if let Some(p) = h.app.surface.runtime.settings_mut().profiles.iter_mut().find(|p| p.name == name) {
+                p.base.insert("midi.cc.1.16".into(), lcc_surface::Binding::value("light.contrast"));
+            }
+            h.app.surface.runtime.settings_mut().midi.controls.insert(
+                "midi.cc.1.16".into(),
+                lcc_surface::midi::MidiControl { mode: lcc_surface::midi::CcMode::Absolute, name: "Knob 1".into(), ..Default::default() },
+            );
+            h.app.surface.editor.device = "midi".into();
+            h.app.surface.editor.section = "layout".into();
+            h.app.surface.editor.page = Some("All pages".into());
+            h.app.surface.editor.control = Some("midi.cc.1.16".into());
+            h.settle(SETTLE);
+            let card = h
+                .app
+                .widgets
+                .iter()
+                .find(|(w, _)| w == "button:settingsClose")
+                .map(|(_, r)| egui::Rect::from_min_max(egui::pos2(0.0, 0.0), r.right_bottom()));
+            for key in [
+                "button:surfaceControl-midi.cc.1.16",
+                "drag:surfaceMidiFrom",
+                "field:surfaceMidiName",
+                "button:surfaceMidiForget",
+                "slider:surface.valueSpeed",
+            ] {
+                match (h.app.widgets.iter().find(|(w, _)| w == key), card) {
+                    (Some((_, r)), Some(c)) if r.right() <= c.right() + 1.0 && r.left() >= c.left() - 1.0 => {}
+                    (Some((_, r)), Some(c)) => {
+                        bad.push(format!("{tag}/midi: {key} {:.0}..{:.0} outside card {:.0}..{:.0}", r.left(), r.right(), c.left(), c.right()))
+                    }
+                    _ => bad.push(format!("{tag}/midi: {key} not shown")),
+                }
+            }
+        }
+        // a MIDI key: the preset picker is in its action panel
+        {
+            let name = h.app.surface.settings().profile.clone();
+            if let Some(p) = h.app.surface.runtime.settings_mut().profiles.iter_mut().find(|p| p.name == name) {
+                p.base.insert("midi.note.1.46".into(), lcc_surface::Binding::command("library.next"));
+            }
+            h.app.surface.editor.control = Some("midi.note.1.46".into());
+            h.settle(SETTLE);
+            let card = h.app.widgets.iter().find(|(w, _)| w == "button:settingsClose").map(|(_, r)| r.right() - 12.0);
+            match (h.app.widgets.iter().find(|(w, _)| w == "combo:surfacePreset"), card) {
+                (Some((_, r)), Some(c)) if r.right() <= c => {}
+                _ => bad.push(format!("{tag}/midi key: the preset picker is missing or outside the card")),
+            }
+        }
+        for key in devices.iter().map(|d| format!("button:surfaceDevice-{d}")).chain(sections.iter().map(|s| format!("button:surfaceSection-{s}"))) {
+            if !h.app.widgets.iter().any(|(w, _)| *w == key) {
+                bad.push(format!("{tag}: {key} missing"));
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{} problems:\n{}", bad.len(), bad.join("\n"));
 }

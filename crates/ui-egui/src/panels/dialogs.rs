@@ -1755,7 +1755,9 @@ pub fn show(app: &mut LccApp, ctx: &egui::Context) {
                     );
                     counted = l.rect.width() + ui.spacing().item_spacing.x;
                 }
-                ui.add_space((ui.available_width() - buttons_w - counted).max(0.0));
+                // (the count is already placed: only the buttons are still to come)
+                let _ = counted;
+                ui.add_space((ui.available_width() - buttons_w).max(0.0));
                 if !informational && cancel_button.show(ui).clicked() {
                     close = true;
                 }
