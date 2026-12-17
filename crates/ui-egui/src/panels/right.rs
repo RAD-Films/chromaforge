@@ -1611,7 +1611,13 @@ pub(crate) fn versions_body(app: &mut LccApp, ui: &mut egui::Ui, id: PhotoId) {
     padded_rows(ui, |ui| {
         let dense = crate::look::dense(ui);
         inset(ui, |ui| {
-            if text_button(ui, "versionCreate", crate::i18n::tr("Create Version"), false).clicked() {
+            let clicked = if dense.is_some() {
+                // the whole width of the panel between the margins
+                crate::widgets::text_button_wide(ui, "versionCreate", "Create Version", false, ui.available_width()).clicked()
+            } else {
+                text_button(ui, "versionCreate", crate::i18n::tr("Create Version"), false).clicked()
+            };
+            if clicked {
                 let _ = app.run("version.create", json!({}));
             }
             ui.add_space(8.0);
@@ -1624,13 +1630,33 @@ pub(crate) fn versions_body(app: &mut LccApp, ui: &mut egui::Ui, id: PhotoId) {
         let labels =
             [crate::i18n::tr_format!("Named ({named_n})", named_n = named_n), crate::i18n::tr_format!("Auto ({})", p.versions.len() - named_n)];
         let items: Vec<(&str, &str)> = items.iter().zip(&labels).map(|((_, k), l)| (l.as_str(), *k)).collect();
-        inset(ui, |ui| {
-            if let Some(i) = crate::widgets::segmented(ui, "versionsTab", &items, Some(auto as usize), 2) {
+        // new look: Named and Auto are the tabs of the card the rows sit on, end to end
+        let mut card: Option<(egui::layers::ShapeIdx, f32, f32, f32)> = None;
+        if let Some(s) = dense {
+            let g = &s.grid;
+            let panel = ui.max_rect();
+            let (x0, x1) = (panel.left() + g.step, panel.right() - g.step);
+            let (strip, _) = ui.allocate_exact_size(vec2(panel.width(), g.control_h), Sense::hover());
+            let top = strip.bottom();
+            let names: Vec<&str> = items.iter().map(|(l, _)| *l).collect();
+            if let Some(i) = crate::look::parts::tabs(ui, [x0, x1], top, "versionsTab", &names, auto as usize) {
                 auto = i == 1;
                 ui.data_mut(|d| d.insert_temp(tab_id, auto));
             }
-            ui.add_space(6.0);
-        });
+            for (i, (_, key)) in items.iter().enumerate() {
+                register(ui.ctx(), format!("versionsTab:{key}"), crate::look::Draw::of(ui).tab_cells([x0, x1], top, 2)[i]);
+            }
+            card = Some((crate::look::parts::under(ui), x0, x1, top));
+            ui.add_space(g.step);
+        } else {
+            inset(ui, |ui| {
+                if let Some(i) = crate::widgets::segmented(ui, "versionsTab", &items, Some(auto as usize), 2) {
+                    auto = i == 1;
+                    ui.data_mut(|d| d.insert_temp(tab_id, auto));
+                }
+                ui.add_space(6.0);
+            });
+        }
         let shown: Vec<(usize, &lcc_catalog::Version)> = p.versions.iter().enumerate().filter(|(_, v)| v.auto == auto).collect();
         if shown.is_empty() {
             let msg = if auto { "No automatic versions." } else { "No versions yet. Create one to keep this look." };
@@ -1730,6 +1756,12 @@ pub(crate) fn versions_body(app: &mut LccApp, ui: &mut egui::Ui, id: PhotoId) {
                     let _ = app.run("version.delete", json!({"index": i}));
                 }
             });
+        }
+        if let (Some((place, x0, x1, top)), Some(s)) = (card, dense) {
+            let d = crate::look::Draw::of(ui);
+            let rect = Rect::from_min_max(pos2(x0, top), pos2(x1, ui.cursor().top() + s.grid.step));
+            ui.painter().set(place, crate::look::paint::face(d.p, rect, egui::CornerRadius { nw: 0, ne: 0, ..d.round() }, &s.tray));
+            ui.add_space(s.grid.step * 2.0);
         }
     });
 }

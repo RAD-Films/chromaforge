@@ -145,7 +145,8 @@ fn scrolled_columns(app: &mut LccApp, ui: &mut egui::Ui, side: &[PanelId], total
     egui::ScrollArea::both().id_salt("left-scroll").auto_shrink([false, false]).show_viewport(ui, |ui, viewport| {
         super::drag_auto_scroll(app, ui);
         // rows are as wide as the widest one needs (last frame), at least the panel
-        let wide = viewport.width().max(super::content_width(ui.ctx()));
+        // (the new look keeps everything inside the margins: long names are cut instead)
+        let wide = if crate::look::dense(ui).is_some() { viewport.width() } else { viewport.width().max(super::content_width(ui.ctx())) };
         ui.set_min_width(wide);
         ui.set_max_width(wide);
         ui.data_mut(|d| {
@@ -274,7 +275,7 @@ fn columns(app: &mut LccApp, ui: &mut egui::Ui, viewport: Rect, side: &[PanelId]
             }
             PanelId::Versions => {
                 if crate::panels::classic::header(app, ui, p, side).1 {
-                    tray(ui, |ui| versions_or_history(app, ui, crate::panels::right::versions_body));
+                    versions_or_history(app, ui, crate::panels::right::versions_body);
                     tray_gap(ui);
                 }
             }
@@ -445,6 +446,11 @@ fn albums_body(app: &mut LccApp, ui: &mut egui::Ui) {
 /// imported from are listed, with their subfolders — no empty folders off the disk.
 fn folders_body(app: &mut LccApp, ui: &mut egui::Ui) {
     let tree = app.caches.folder_tree(&app.session.catalog);
+    if tree.is_empty() && crate::look::dense(ui).is_some() {
+        // a short quiet line instead of an empty tray
+        super::empty_hint(ui, crate::sidebar::SidebarSection::Folders);
+        return;
+    }
     super::reveal_chosen(app, ui, &tree);
     for n in tree.iter().take(64) {
         if !n.volume {
@@ -565,7 +571,80 @@ mod tests_look {
         assert!(label.right() < count.left(), "name {label:?} ends before its count {count:?}");
     }
 
-    /// Writes the three columns at 268 px and at the narrowest and widest, for looking at.
+    fn wid(h: &Headless, starts: &str) -> Vec<String> {
+        h.app.widgets.iter().filter(|(w, _)| w.starts_with(starts)).map(|(w, _)| w.clone()).collect()
+    }
+
+    fn click(h: &mut Headless, id: &str, right: bool) {
+        let _ = h.request("ui.clickWidget", json!({"id": id, "button": if right { "right" } else { "left" }}), T);
+    }
+
+    fn hover(h: &mut Headless, id: &str) {
+        let _ = h.request("ui.hoverWidget", json!({"id": id}), T);
+    }
+
+    fn folder(name: &str, path: &str, count: usize, volume: bool, kids: Vec<lcc_catalog::FolderNode>) -> lcc_catalog::FolderNode {
+        lcc_catalog::FolderNode { name: name.into(), path: path.into(), count, own: 0, volume, selectable: true, label: None, children: kids }
+    }
+
+    /// A made-up library: a disk with five levels of folders and a disk that is not there.
+    fn feed_tree(h: &mut Headless) -> String {
+        let root = std::env::temp_dir().to_string_lossy().replace('\\', "/");
+        let p = |rest: &str| format!("{root}/{rest}");
+        let harbour = p("2026/Weddings/06-20 Harbour Wedding");
+        let tree = vec![
+            folder(
+                "Photos (E:)",
+                &root,
+                21604,
+                true,
+                vec![folder(
+                    "2026",
+                    &p("2026"),
+                    6412,
+                    false,
+                    vec![
+                        folder(
+                            "Weddings",
+                            &p("2026/Weddings"),
+                            4210,
+                            false,
+                            vec![
+                                folder(
+                                    "06-20 Harbour Wedding",
+                                    &harbour,
+                                    1640,
+                                    false,
+                                    vec![folder("Ceremony", &format!("{harbour}/Ceremony"), 512, false, vec![]), folder("Reception, long name for the second shooter", &format!("{harbour}/Reception"), 1064, false, vec![])],
+                                ),
+                                folder("07-11 Garden Wedding", &p("2026/Weddings/07-11 Garden Wedding"), 1182, false, vec![folder("Details", &p("2026/Weddings/07-11 Garden Wedding/Details"), 12, false, vec![])]),
+                            ],
+                        ),
+                        folder("Portraits", &p("2026/Portraits"), 1386, false, vec![]),
+                    ],
+                )],
+            ),
+            folder("Archive (K:)", "Q:/not-there", 9377, true, vec![folder("2025", "Q:/not-there/2025", 9377, false, vec![])]),
+        ];
+        let rev = h.app.session.catalog.revision;
+        h.app.caches.folder_tree = Some((rev, std::sync::Arc::new(tree)));
+        h.app.session.source = lcc_engine::LibrarySource::LibraryFolder;
+        h.app.session.library_folder = Some(harbour.clone());
+        for path in [&root, &p("2026"), &p("2026/Weddings"), &harbour, &p("2026/Weddings/07-11 Garden Wedding"), &"Q:/not-there".to_string()] {
+            let k = lcc_catalog::query::folder_key(path);
+            h.app.ui.tree_open.insert(format!("libfolder:{k}"), true);
+        }
+        harbour
+    }
+
+    fn crop_of(h: &Headless, left: f32, top: f32, w: f32) -> (egui::ColorImage, usize) {
+        let _ = (left, top);
+        (h.paint(), w as usize)
+    }
+
+    /// Writes the pictures to look at: the three columns at 268 px and at the narrowest and widest, and the parts that
+    /// need a made-up tree or a few steps (Folders, presets with a favorite, a chosen and a hovered row, History, a
+    /// right-click menu, the Import column), in Charcoal and Silver.
     #[test]
     fn pictures() {
         let Some(dir) = std::env::var_os("LEFT_LOOK_DIR").map(std::path::PathBuf::from) else { return };
@@ -575,39 +654,107 @@ mod tests_look {
                 let _ = exec(&mut h, "album.create", json!({"name": LONG, "addSelected": true}));
                 let _ = exec(&mut h, "album.create", json!({"name": "Northlight Studio", "addSelected": true}));
                 if module == ModuleId::Develop {
-                    let _ = exec(&mut h, "preset.create", json!({"name": LONG, "group": "User Presets"}));
-                    let _ = exec(&mut h, "preset.create", json!({"name": "Soft Evening", "group": "User Presets"}));
-                }
-                if module == ModuleId::Develop {
                     let _ = crate::tests_classic::run(&mut h, "module.switch", json!({"module": "develop"}));
                 }
                 for _ in 0..8 {
                     h.step();
                 }
-                if module == ModuleId::Develop {
-                    let groups: Vec<String> = h.app.widgets.iter().filter(|(w, _)| w.starts_with("presetGroup:")).map(|(w, _)| w.clone()).collect();
-                    for w in groups.iter().filter(|w| w.contains("Landscape") || w.contains("Portrait") || w.contains("User")) {
-                        h.app.ui.group_open.insert(w.replacen("presetGroup:", "preset:", 1), true);
-                    }
-                    for _ in 0..4 {
-                        h.step();
-                    }
-                }
-                let presets: Vec<String> =
-                    h.app.widgets.iter().filter(|(w, _)| w.starts_with("preset:")).map(|(w, _)| w.clone()).collect();
-                if module == ModuleId::Develop {
-                    if let Some(w) = presets.get(1) {
-                        let _ = h.request("ui.clickWidget", json!({"widget": w}), T);
-                    }
-                    if let Some(w) = presets.get(3) {
-                        let _ = h.request("ui.hoverWidget", json!({"widget": w}), T);
-                    }
-                } else {
-                    let _ = h.request("ui.hoverWidget", json!({"widget": "source:picks"}), T);
-                }
                 let image = h.paint();
                 save(&dir, &format!("{name}-{}.png", w as u32), &image, w as usize);
             }
         }
+        // Folders: a drive, five levels, a chosen row, a disk that is not there, a long name
+        for (theme, tag) in [("charcoal", ""), ("silver", "-silver")] {
+            let mut h = app(ModuleId::Library, 268.0, true, 1000.0);
+            let _ = crate::tests_classic::run(&mut h, "view.theme", json!({"theme": theme}));
+            let _ = feed_tree(&mut h);
+            for _ in 0..10 {
+                h.step();
+            }
+            if let Some(w) = wid(&h, "source:libfolder:").into_iter().find(|w| w.contains("Garden")) {
+                hover(&mut h, &w);
+            }
+            for _ in 0..3 {
+                h.step();
+            }
+            save(&dir, &format!("folders-268{tag}.png"), &h.paint(), 268);
+        }
+        // Presets: a favorite, a chosen and a hovered row with its star and hide keys, Amount; and a right-click menu
+        for (menu, tag) in [(false, "presets-268"), (true, "presets-menu-268")] {
+            let mut h = app(ModuleId::Develop, 268.0, true, 1500.0);
+            let _ = crate::tests_classic::run(&mut h, "module.switch", json!({"module": "develop"}));
+            let id = h.app.session.presets.iter().find(|p| p.builtin).map(|p| p.id.clone());
+            if let Some(id) = id {
+                let _ = exec(&mut h, "preset.favorite", json!({"id": id}));
+            }
+            for _ in 0..4 {
+                h.step();
+            }
+            for w in wid(&h, "presetGroup:").into_iter().filter(|w| w.contains("Landscape") || w.contains("Portrait")) {
+                h.app.ui.group_open.insert(w.replacen("presetGroup:", "preset:", 1), true);
+            }
+            for _ in 0..4 {
+                h.step();
+            }
+            let rows: Vec<String> = wid(&h, "preset:").into_iter().filter(|w| !w.starts_with("presetGroup")).collect();
+            if let Some(w) = rows.get(2) {
+                click(&mut h, w, false);
+            }
+            for _ in 0..4 {
+                h.step();
+            }
+            if menu {
+                if let Some(w) = rows.get(4) {
+                    click(&mut h, w, true);
+                }
+            } else if let Some(w) = rows.get(4) {
+                hover(&mut h, w);
+            }
+            for _ in 0..3 {
+                h.step();
+            }
+            save(&dir, &format!("{tag}.png"), &h.paint(), 268 + if menu { 200 } else { 0 });
+        }
+        // History with undone steps, and Versions with a version made
+        {
+            let mut h = app(ModuleId::Develop, 268.0, true, 1500.0);
+            let _ = crate::tests_classic::run(&mut h, "module.switch", json!({"module": "develop"}));
+            for v in [0.3, 0.6, 0.9] {
+                let _ = crate::tests_classic::run(&mut h, "develop.set", json!({"control": "light.exposure", "value": v}));
+            }
+            let _ = crate::tests_classic::run(&mut h, "version.create", json!({"name": "Client choice"}));
+            let _ = crate::tests_classic::run(&mut h, "edit.undo", json!({}));
+            let _ = crate::tests_classic::run(&mut h, "edit.undo", json!({}));
+            if let Some(a) = h.app.session.active() {
+                let _ = a;
+            }
+            crate::panels::classic::set_open_with_key(&mut h.app, crate::module::PanelId::Presets, crate::panels::presets::IN_COLUMN_KEY, false);
+            for _ in 0..8 {
+                h.step();
+            }
+            save(&dir, "history-268.png", &h.paint(), 268);
+        }
+        // the Import column
+        {
+            let mut h = app(ModuleId::Library, 268.0, true, 1000.0);
+            let _ = exec(&mut h, "dialog.import", json!({}));
+            for _ in 0..8 {
+                h.step();
+            }
+            let left = rect(&h, "label:importFrom").map_or(0.0, |r| r.left());
+            let image = h.paint();
+            // from the column's left edge: shift the picture
+            let [iw, ih] = image.size;
+            let x0 = left as usize;
+            let w = 268.min(iw.saturating_sub(x0));
+            let mut cut = egui::ColorImage::new([w, ih], vec![egui::Color32::BLACK; w * ih]);
+            for y in 0..ih {
+                for x in 0..w {
+                    cut.pixels[y * w + x] = image.pixels[y * iw + x0 + x];
+                }
+            }
+            save(&dir, "import-268.png", &cut, w);
+        }
+        let _ = crop_of;
     }
 }

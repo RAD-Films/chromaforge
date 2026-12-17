@@ -100,17 +100,22 @@ pub fn show(app: &mut LccApp, ui: &mut egui::Ui, side: &[PanelId]) {
 /// Side margin of the panel's body: the rows are drawn over it, to the edges.
 const PAD: f32 = 12.0;
 
+/// The size of the panel's notes: the body size (10.5) in the new look.
+fn note_size(ui: &egui::Ui, classic: f32) -> f32 {
+    crate::look::dense(ui).map_or(classic, |s| s.text.body)
+}
+
 fn body(app: &mut LccApp, ui: &mut egui::Ui) {
     let t = Tokens::get(ui.ctx());
     let v = services(app, ui);
     let mut form: Form = ui.data(|d| d.get_temp(form_id())).unwrap_or_default();
     let list = v["services"].as_array().cloned().unwrap_or_default();
     if v.is_null() {
-        ui.label(egui::RichText::new(crate::i18n::tr("Publish services need a catalog on disk.")).color(t.text_dim).size(11.5));
+        ui.label(egui::RichText::new(crate::i18n::tr("Publish services need a catalog on disk.")).color(t.text_dim).size(note_size(ui, 11.5)));
         return;
     }
     if list.is_empty() && !form.setup {
-        ui.label(egui::RichText::new(crate::i18n::tr("Publish collections to a folder kept in sync.")).color(t.text_dim).size(11.5));
+        ui.label(egui::RichText::new(crate::i18n::tr("Publish collections to a folder kept in sync.")).color(t.text_dim).size(note_size(ui, 11.5)));
     }
     let shown = match app.session.source {
         lcc_engine::LibrarySource::Album(a) => Some(a.0),
@@ -258,7 +263,7 @@ fn status_line(app: &mut LccApp, ui: &mut egui::Ui, album: u64) {
         n("published"),
         crate::i18n::tr("published")
     );
-    ui.label(egui::RichText::new(text).color(t.text_dim).size(11.0));
+    ui.label(egui::RichText::new(text).color(t.text_dim).size(note_size(ui, 11.0)));
     let busy = app.tasks.is_running(TASK);
     ui.horizontal(|ui| {
         let r = ui.add_enabled(

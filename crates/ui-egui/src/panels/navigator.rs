@@ -180,12 +180,23 @@ pub fn show(app: &mut LccApp, ui: &mut egui::Ui) {
     if !open {
         return;
     }
-    // the photo, letterboxed in a 3:2 well
+    // The thumbnail is rendered with the photo's edits, crop included, so its own shape is the
+    // shape to show (issue #455); the catalog's pixel size is the uncropped original, used only
+    // until the thumbnail arrives.
+    let active = app.session.selection.active;
+    let aspect = active.map_or(1.5, |id| match app.renderer.thumb(id).map(|t| t.tex.size()) {
+        Some([tw, th]) if tw > 0 && th > 0 => tw as f32 / th as f32,
+        _ => app.session.catalog.photo(id).map(|ph| ph.width.max(1) as f32 / ph.height.max(1) as f32).unwrap_or(1.5),
+    });
+    let aspect = if aspect.is_finite() && aspect > 0.0 { aspect } else { 1.5 };
+    // the photo, letterboxed in a 3:2 well; in the new look the photo takes the tray's width (the column less the
+    // kit's margins) and the tray is as tall as the photo needs
     let (well, _) = match dense {
         Some(s) => {
-            // inside a tray of its own, a step in from the column's edges
             let g = &s.grid;
-            let (all, resp) = ui.allocate_exact_size(vec2(w, ((w - 2.0 * g.step) * 0.56).min(200.0) + 2.0 * g.step), Sense::hover());
+            let photo_w = (w - 2.0 * g.margin).max(1.0);
+            let photo_h = (photo_w / aspect).clamp(g.list_row, 220.0);
+            let (all, resp) = ui.allocate_exact_size(vec2(w, photo_h + 2.0 * g.step + 2.0 * g.step), Sense::hover());
             (all.shrink2(vec2(g.step, g.step)), resp)
         }
         None => ui.allocate_exact_size(vec2(w, (w * 0.66).min(220.0)), Sense::hover()),
@@ -202,24 +213,19 @@ pub fn show(app: &mut LccApp, ui: &mut egui::Ui) {
             p.rect_filled(well, 0.0, t.inset);
         }
     }
-    let Some(id) = app.session.selection.active else {
+    let Some(id) = active else {
         p.text(well.center(), Align2::CENTER_CENTER, crate::i18n::tr("No photo selected"), t.font(11.0), t.text_dim);
         return;
     };
-    let inner = well.shrink(if dense.is_some() { 2.0 } else { 10.0 });
+    let inner = match dense {
+        Some(s) => well.shrink2(vec2(s.grid.margin - s.grid.step, s.grid.step * 2.0)),
+        None => well.shrink(10.0),
+    };
     // Ask for the thumbnail ourselves (launched straight into Develop, no grid or filmstrip has
     // requested it yet), only when missing so we don't fight the grid over its size.
     if app.renderer.thumb(id).is_none() {
         super::grid::request_thumb(app, id, 256, 8);
     }
-    // The thumbnail is rendered with the photo's edits, crop included, so its own shape is the
-    // shape to show (issue #455); the catalog's pixel size is the uncropped original, used only
-    // until the thumbnail arrives.
-    let aspect = match app.renderer.thumb(id).map(|t| t.tex.size()) {
-        Some([tw, th]) if tw > 0 && th > 0 => tw as f32 / th as f32,
-        _ => app.session.catalog.photo(id).map(|ph| ph.width.max(1) as f32 / ph.height.max(1) as f32).unwrap_or(1.5),
-    };
-    let aspect = if aspect.is_finite() && aspect > 0.0 { aspect } else { 1.5 };
     let (iw, ih) = if inner.width() / inner.height().max(1.0) > aspect {
         (inner.height() * aspect, inner.height())
     } else {

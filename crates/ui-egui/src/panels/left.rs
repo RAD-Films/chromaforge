@@ -280,8 +280,14 @@ fn dense_row(
         register(ui.ctx(), format!("highlight:{id}"), bar);
     }
     let y = r.center().y;
-    let icon_x = r.left() + look.name_x + indent - g.tick - g.step - 2.0 * g.line;
-    d.icon(pos2(icon_x + g.tick / 2.0, y), g.tick, icon, if selected { s.ink } else { s.icon });
+    // a By Date row has no icon: its name takes the icon's place
+    let iconless = id.starts_with("date:");
+    let icon_w = g.tick + g.step + 2.0 * g.line;
+    let name_x = if iconless { look.name_x - icon_w } else { look.name_x };
+    if !iconless {
+        let icon_x = r.left() + look.name_x + indent - icon_w;
+        d.icon(pos2(icon_x + g.tick / 2.0, y), g.tick, icon, if selected { s.ink } else { s.icon });
+    }
     let ink = s.ink;
     // a count of nothing is there, but fainter: the rows that hold photos stand out
     let count_ink = |n: usize| if n == 0 { s.ink_off } else if selected { s.ink } else { s.ink_dim };
@@ -301,7 +307,7 @@ fn dense_row(
         register(ui.ctx(), format!("labelMark:{id}"), dot);
         name_right -= 6.0 + g.pad;
     }
-    let name_left = r.left() + look.name_x + indent;
+    let name_left = r.left() + name_x + indent;
     let room = Rect::from_min_max(pos2(name_left, r.top()), pos2(name_right.max(name_left), r.bottom()));
     let placed = d.text(room, egui::Align::Min, y, crate::look::parts::Text { color: ink, ..d.body() }, label);
     register(ui.ctx(), format!("label:{id}"), placed.rect);
@@ -2096,8 +2102,8 @@ fn sidebar_section_header(app: &mut LccApp, ui: &mut egui::Ui, id: &str, title: 
     (r, open)
 }
 
-/// A group's name inside a panel (By Date) in the new look: the group name in bold on the kit's margin, its
-/// fold chevron at the right end; a click folds it.
+/// A group's name inside a panel (By Date) in the new look: the fold chevron at the margin as every row has it, then
+/// the group name in bold; a click folds it.
 fn dense_group_header(app: &mut LccApp, ui: &mut egui::Ui, s: &'static crate::look::Style, id: &str, title: &str) -> (Rect, bool) {
     use crate::look::Draw;
     let g = &s.grid;
@@ -2113,8 +2119,8 @@ fn dense_group_header(app: &mut LccApp, ui: &mut egui::Ui, s: &'static crate::lo
     let edge = r.right().min(visible_right(ui));
     let d = Draw::of(ui);
     let y = r.center().y + g.step / 2.0;
-    d.icon(pos2(edge - g.margin - g.tick / 2.0, y), g.tick, if open { Icon::ChevronDown } else { Icon::ChevronRight }, if resp.hovered() { s.ink } else { s.icon });
-    let room = Rect::from_min_max(pos2(r.left() + g.margin, r.top()), pos2(edge - g.margin - g.tick - g.pad, r.bottom()));
+    d.icon(pos2(r.left() + g.margin + g.tick / 2.0, y), g.tick, if open { Icon::ChevronDown } else { Icon::ChevronRight }, if resp.hovered() { s.ink } else { s.icon });
+    let room = Rect::from_min_max(pos2(r.left() + g.margin + g.tick + g.step, r.top()), pos2(edge - g.margin, r.bottom()));
     d.text(room, egui::Align::Min, y, crate::look::parts::Text { strong: true, ..d.body() }, title);
     (r, open)
 }

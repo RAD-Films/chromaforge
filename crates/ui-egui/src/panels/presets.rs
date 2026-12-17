@@ -250,9 +250,7 @@ pub fn show(app: &mut LccApp, ui: &mut egui::Ui, side: &[PanelId], in_column: bo
         let scroll = egui::ScrollArea::vertical().id_salt("presets-scroll").auto_shrink([false, false]).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
             let visible = ui.clip_rect().expand(row_h);
-            for node in groups.iter() {
-                show_folder_node(app, ui, node, &all_user_folders, row_h, visible, &last, &marked, thumbs, amt_id);
-            }
+            show_groups(app, ui, &groups, &all_user_folders, row_h, visible, &last, &marked, thumbs, amt_id);
             let (space_r, space_resp) = ui.allocate_exact_size(vec2(ui.available_width(), 40.0), Sense::click());
             // (the empty space under the folders: a drop target and the create menu)
             crate::widgets::announce(&space_resp, crate::i18n::tr("Presets").to_string());
@@ -355,13 +353,13 @@ fn collect_all_user_folders(nodes: &[FolderNode], out: &mut Vec<String>) {
     }
 }
 
-/// One group of presets and what is in it. In the new look every top-level group is a sunken card of its
-/// own, its subgroups and presets inside it.
+/// The top-level groups of the list. In the new look each open group is a sunken tray of its own, and closed
+/// groups next to each other share one.
 #[allow(clippy::too_many_arguments)]
-fn show_folder_node(
+fn show_groups(
     app: &mut LccApp,
     ui: &mut egui::Ui,
-    node: &FolderNode,
+    nodes: &[FolderNode],
     all_user_folders: &[String],
     row_h: f32,
     visible: Rect,
@@ -370,13 +368,46 @@ fn show_folder_node(
     thumbs: bool,
     amt_id: egui::Id,
 ) {
-    if node.depth == 0 && crate::look::dense(ui).is_some() {
-        crate::look::rows::card(ui, None, |ui| show_group(app, ui, node, all_user_folders, row_h, visible, last, marked, thumbs, amt_id));
-        let step = crate::look::style_of(ui).grid.step;
-        ui.add_space(step);
-    } else {
-        show_group(app, ui, node, all_user_folders, row_h, visible, last, marked, thumbs, amt_id);
+    if crate::look::dense(ui).is_none() {
+        for node in nodes {
+            show_group(app, ui, node, all_user_folders, row_h, visible, last, marked, thumbs, amt_id);
+        }
+        return;
     }
+    let step = crate::look::style_of(ui).grid.step;
+    let mut i = 0;
+    while i < nodes.len() {
+        let closed: Vec<bool> = nodes
+            .iter()
+            .map(|n| !group_open(app, n, last.as_ref().map(|l| l.id.as_str()), marked.as_deref()))
+            .collect();
+        let mut end = i + 1;
+        if closed.get(i) == Some(&true) {
+            while closed.get(end) == Some(&true) {
+                end += 1;
+            }
+        }
+        let run = nodes.get(i..end).unwrap_or_default();
+        crate::look::rows::card(ui, None, |ui| {
+            for node in run {
+                show_group(app, ui, node, all_user_folders, row_h, visible, last, marked, thumbs, amt_id);
+            }
+        });
+        ui.add_space(step);
+        i = end;
+    }
+}
+
+/// Whether a top-level group is open: what the user chose, else open when it holds the current preset or is Favorites.
+fn group_open(app: &LccApp, node: &FolderNode, last_id: Option<&str>, marked_id: Option<&str>) -> bool {
+    let key = if node.favorites && node.path == AT_IMPORT {
+        AT_IMPORT.to_string()
+    } else if node.favorites {
+        "presetFavorites".to_string()
+    } else {
+        format!("preset:{}", node.path)
+    };
+    app.ui.group_is_open(&key, holds_current_preset(node, app, last_id, marked_id) || node.favorites)
 }
 
 #[allow(clippy::too_many_arguments)]
