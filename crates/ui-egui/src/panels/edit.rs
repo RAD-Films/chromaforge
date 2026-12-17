@@ -896,7 +896,7 @@ fn profile_menu_rows(app: &mut LccApp, ui: &mut egui::Ui, d: &DevelopSettings, b
             ui.add_space(k.grid.step);
             ui.horizontal(|ui| {
                 ui.add_space(k.grid.pad + 2.0);
-                ui.label(egui::RichText::new(crate::i18n::tr(s)).font(t.semibold(k.text.body)).color(k.ink_dim));
+                ui.label(egui::RichText::new(crate::i18n::tr(s)).font(t.semibold(k.text.body)).color(k.ink));
             });
             return;
         }
