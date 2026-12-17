@@ -444,17 +444,26 @@ impl Headless {
             self.step();
         }
         let mut times: Vec<f64> = Vec::with_capacity(n);
+        self.app.lap_totals = Some(Default::default());
         for _ in 0..n.max(1) {
             let t = Instant::now();
             self.step();
             times.push(t.elapsed().as_secs_f64() * 1e3);
         }
+        let laps: serde_json::Map<String, Value> = self
+            .app
+            .lap_totals
+            .take()
+            .unwrap_or_default()
+            .into_iter()
+            .map(|(k, v)| (k, json!((v / times.len().max(1) as f64 * 1000.0).round() / 1000.0)))
+            .collect();
         times.sort_by(f64::total_cmp);
         let at = |q: f64| times.get(((times.len() as f64 - 1.0) * q).round() as usize).copied().unwrap_or(0.0);
         let mean = times.iter().sum::<f64>() / times.len().max(1) as f64;
         let shapes = self.view.painted_shapes();
         let texts = shapes.iter().filter(|s| matches!(s, egui::epaint::Shape::Text(_))).count();
-        json!({"ok": true, "result": {"frames": times.len(), "minMs": at(0.0), "p25Ms": at(0.25), "medianMs": at(0.5), "p90Ms": at(0.9), "meanMs": mean, "shapes": shapes.len(), "texts": texts}})
+        json!({"ok": true, "result": {"frames": times.len(), "minMs": at(0.0), "p25Ms": at(0.25), "medianMs": at(0.5), "p90Ms": at(0.9), "meanMs": mean, "laps": laps, "shapes": shapes.len(), "texts": texts}})
     }
 
     /// Is anything still in progress (renders, file-system checks the sidebar waits for, the albums' counts,
