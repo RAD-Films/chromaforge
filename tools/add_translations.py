@@ -37,6 +37,9 @@ def main(batch_path):
             for lang in LANGS:
                 if not by_lang.get(lang):
                     problems.append(f"{kind}: {english!r} lacks {lang}")
+            for lang, text in by_lang.items():
+                if "\u2014" in text:
+                    problems.append(f"{kind}: {english!r} {lang} has an em dash (use a comma, colon or full stop)")
             for lang in by_lang:
                 if lang not in LANGS:
                     problems.append(f"{kind}: {english!r} has unknown language {lang}")
