@@ -22,6 +22,17 @@ impl Lay {
         Some(Lay { s, cols: s.cols(ui.available_width()) })
     }
 
+    /// The columns of the panel when this `Ui` sits in a frame inset by `m` on each side (the pickers).
+    pub fn of_inset(ui: &Ui, m: f32) -> Option<Lay> {
+        let s = look::dense(ui)?;
+        Some(Lay { s, cols: s.cols(ui.available_width() + 2.0 * m) })
+    }
+
+    /// `row` widened back to the panel's width, for a `Ui` inset by `m` on each side.
+    pub fn widen(row: Rect, m: f32) -> Rect {
+        row.expand2(vec2(m, 0.0))
+    }
+
     /// A row as wide as the panel and `h` high, at the cursor.
     pub fn row(&self, ui: &mut Ui, h: f32) -> Rect {
         ui.allocate_exact_size(vec2(ui.available_width(), h), Sense::hover()).0
@@ -71,6 +82,36 @@ impl Lay {
         }
     }
 
+    /// Tests: remember a key whose name does not fit it (`look_cut_keys` reads them back), so a layout that cuts a
+    /// label fails.
+    #[cfg(test)]
+    pub(crate) fn note_cut_pub(&self, ui: &Ui, id: &str, mark: Mark<'_>, width: f32) {
+        self.note_cut(ui, id, mark, width);
+    }
+
+    #[cfg(test)]
+    fn note_cut(&self, ui: &Ui, id: &str, mark: Mark<'_>, width: f32) {
+        let g = self.s.grid;
+        let d = Draw::of(ui);
+        let need = match mark {
+            Mark::Text(t) => d.wide(t) + g.pad,
+            Mark::Both(_, t) => g.pad + g.icon + g.step + 2.0 * g.line + d.wide(t) + g.step,
+            _ => return,
+        };
+        if width + 0.5 < need {
+            let key = egui::Id::new("lookCutKeys");
+            let mut cut: Vec<String> = ui.ctx().data(|d| d.get_temp(key)).unwrap_or_default();
+            cut.push(format!("{id}: \"{}\" needs {need:.0} has {width:.0}", mark.name()));
+            ui.ctx().data_mut(|d| d.insert_temp(key, cut));
+        }
+    }
+
+    /// Whether an icon with `text` beside it fits a key of `width`.
+    pub fn both_fits(&self, ui: &Ui, width: f32, text: &str) -> bool {
+        let g = self.s.grid;
+        width + 0.5 >= g.pad + g.icon + g.step + 2.0 * g.line + Draw::of(ui).wide(text) + g.step
+    }
+
     /// Whether the names of `texts` each fit a text key of `width`.
     pub fn text_fits(&self, ui: &Ui, width: f32, texts: &[&str]) -> bool {
         let d = Draw::of(ui);
@@ -91,6 +132,10 @@ impl Lay {
         let counts: Vec<usize> = rows.iter().map(|r| r.len()).collect();
         let cells = d.joined(rect, &counts);
         let mut marks: Vec<Mark<'_>> = rows.iter().flat_map(|r| r.iter().copied()).collect();
+        #[cfg(test)]
+        for ((mark, cell), id) in marks.iter().zip(&cells).zip(ids) {
+            self.note_cut(ui, id, *mark, cell.content.width());
+        }
         for (mark, cell) in marks.iter_mut().zip(&cells) {
             *mark = self.fit(ui, cell.content.width(), *mark);
         }
@@ -115,6 +160,8 @@ impl Lay {
     /// One raised key, addressable as `button:{id}`.
     pub fn key(&self, ui: &Ui, rect: Rect, id: &str, mark: Mark<'_>, is: Is) -> Response {
         register(ui.ctx(), format!("button:{id}"), rect);
+        #[cfg(test)]
+        self.note_cut(ui, id, mark, rect.width());
         parts::key(ui, rect, ("look-key", id), self.fit(ui, rect.width(), mark), is)
     }
 

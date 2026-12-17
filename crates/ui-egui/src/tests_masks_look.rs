@@ -257,3 +257,40 @@ fn paint_and_erase_and_a_and_b_keep_their_own_values_when_the_panel_closes_and_o
     let (p, e) = (h.app.ui.brush_set(false), h.app.ui.brush_set(true));
     assert_eq!((p.size, e.size), (61.0, 23.0), "switching sides changes no value");
 }
+
+/// Every key's text fits its key in Masks and Remove at the panel widths of the app: 300, 318 and 450 px.
+#[test]
+fn no_key_in_masks_or_remove_cuts_its_text_at_300_318_and_450() {
+    let mut cut = Vec::new();
+    for width in [300.0, 318.0, 450.0] {
+        for right in ["masking", "remove"] {
+            let mut h = layout(right, true);
+            assert_eq!(h.request("ui.set", json!({"rightWidth": width}), T)["ok"], true);
+            if right == "masking" {
+                run(&mut h, "mask.add", json!({"kind": "linear"}));
+                run(&mut h, "mask.addComponent", json!({"kind": "brush", "op": "add"}));
+                click(&mut h, "maskNew:brush");
+                h.app.ui.people_pick = Some((0, Vec::new()));
+            } else {
+                run(&mut h, "spot.add", json!({"mode": "clone", "points": [[0.4, 0.4]], "source": [0.1, 0.0]}));
+                redraw(&mut h);
+                click(&mut h, "button:removeMode-remove");
+            }
+            for state in 0..2 {
+                // (the second pass has the spot or the mask selected)
+                if state == 1 && right == "remove" {
+                    run(&mut h, "spot.select", json!({"index": 0}));
+                }
+                h.view.ctx.data_mut(|d| d.remove::<Vec<String>>(egui::Id::new("lookCutKeys")));
+                redraw(&mut h);
+                let found: Vec<String> = h.view.ctx.data(|d| d.get_temp(egui::Id::new("lookCutKeys"))).unwrap_or_default();
+                for f in found {
+                    cut.push(format!("{right} at {width}: {f}"));
+                }
+            }
+        }
+    }
+    cut.sort();
+    cut.dedup();
+    assert!(cut.is_empty(), "keys whose text does not fit:\n{}", cut.join("\n"));
+}

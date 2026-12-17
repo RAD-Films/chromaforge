@@ -17,11 +17,14 @@ use crate::widgets::{register, slider};
 pub(super) fn kinds(app: &mut LccApp, ui: &mut Ui, lay: Lay) {
     let g = lay.s.grid;
     let n = MASK_KINDS.len();
-    let rows = n.div_ceil(3);
+    // three columns, or two when a name would not fit a third of the width
+    let width = lay.cols.width - 2.0 * lay.cols.margin;
+    let cols = if MASK_KINDS.iter().all(|(_, label)| lay.both_fits(ui, width / 3.0 - 1.0, crate::i18n::tr(label))) { 3 } else { 2 };
+    let rows = n.div_ceil(cols);
     let row = lay.row(ui, rows as f32 * g.control_h + g.step);
     let area = lay.whole(row);
     let area = Rect::from_min_size(area.min, vec2(area.width(), rows as f32 * g.control_h));
-    let counts: Vec<usize> = (0..rows).map(|r| (n - r * 3).min(3)).collect();
+    let counts: Vec<usize> = (0..rows).map(|r| (n - r * cols).min(cols)).collect();
     let d = Draw::of(ui);
     let cells = d.joined(area, &counts);
     let active: Vec<bool> = MASK_KINDS.iter().map(|(kind, _)| masking::kind_active(app, kind)).collect();
@@ -35,6 +38,8 @@ pub(super) fn kinds(app: &mut LccApp, ui: &mut Ui, lay: Lay) {
         crate::widgets::announce_selected(&resp, label.to_string(), on);
         register(ui.ctx(), format!("maskNew:{kind}"), cell.content);
         register(ui.ctx(), format!("maskNewLabel:{kind}"), cell.content.shrink2(vec2(g.pad, 0.0)));
+        #[cfg(test)]
+        lay.note_cut_pub(ui, &format!("maskNew:{kind}"), Mark::Both(masking::kind_icon(kind), label), cell.content.width());
         d.joint(cell, Mark::Both(masking::kind_icon(kind), label), parts::state_of(&resp, Is { selected: on, enabled: true }));
         if resp.clicked() {
             masking::click_kind(app, ui.ctx(), kind, on);
@@ -74,7 +79,17 @@ pub(super) fn action_row(app: &mut LccApp, ui: &mut Ui, lay: Lay, m: Option<&Mas
         Mark::Both(Icon::MaskInvert, crate::i18n::tr("Invert")),
     ];
     let ids = ["maskAddComp", "maskSubComp", "maskIntComp", "maskInvert"];
-    let resps = lay.keys(ui, ctl, &[&marks], &ids, invert.then_some(3), &|_| have);
+    // four across when the names fit, else two rows of two
+    let one_row = [crate::i18n::tr("Add"), crate::i18n::tr("Subtract"), crate::i18n::tr("Intersect"), crate::i18n::tr("Invert")]
+        .iter()
+        .all(|n| lay.both_fits(ui, ctl.width() / 4.0, n));
+    let resps = if one_row {
+        lay.keys(ui, ctl, &[&marks], &ids, invert.then_some(3), &|_| have)
+    } else {
+        let area = Rect::from_min_size(ctl.min, vec2(ctl.width(), 2.0 * g.control_h));
+        ui.add_space(g.control_h);
+        lay.keys(ui, area, &[&marks[..2], &marks[2..]], &ids, invert.then_some(3), &|_| have)
+    };
     for (i, resp) in resps.iter().enumerate() {
         if let Some(id) = ids.get(i) {
             register(ui.ctx(), format!("icon:{id}"), resp.rect);

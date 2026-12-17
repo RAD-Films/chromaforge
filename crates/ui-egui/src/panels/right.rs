@@ -203,7 +203,8 @@ fn look_sync_bar(app: &mut LccApp, ui: &mut egui::Ui, r: Rect, s: &'static crate
     register(ui.ctx(), "button:autoSyncSwitch", sw);
     let mut lit = auto;
     let tip = crate::i18n::tr(if auto { "Auto Sync is on: edits apply to every selected photo" } else { "Turn on Auto Sync" });
-    let resp = parts::switch(ui, sw, "autoSyncSwitch", crate::i18n::tr("Auto Sync"), &mut lit, Is { selected: auto, enabled: ui.is_enabled() }).on_hover_text(tip);
+    let resp = parts::switch(ui, sw, "autoSyncSwitch", crate::i18n::tr("Auto Sync"), &mut lit, Is { selected: auto, enabled: ui.is_enabled() })
+        .on_hover_text(tip);
     if resp.clicked() {
         let _ = app.run("develop.autoSync", json!({"on": !auto}));
     }
@@ -779,6 +780,8 @@ fn fill_model_section(app: &mut LccApp, ui: &mut egui::Ui) {
 /// The Remove tools in the new look: Remove, Heal and Clone over Content-Aware and Generative, as joined keys.
 fn dense_mode_bar(ui: &mut egui::Ui, lay: super::look_rows::Lay, id: &str, active_key: &str) -> Option<&'static str> {
     let g = lay.s.grid;
+    // a step of air under the tool strip
+    ui.add_space(g.step * 2.0);
     let row = lay.row(ui, 2.0 * g.form_row + g.step);
     let area = lay.whole(row);
     let area = Rect::from_min_size(area.min, vec2(area.width(), 2.0 * g.form_row));
@@ -941,7 +944,16 @@ fn special_card(app: &mut LccApp, ui: &mut egui::Ui, lay: super::look_rows::Lay,
         let several = app.session.selection.ids.len() > 1;
         let busy = app.session.sensor_job.as_ref().is_some_and(|j| !j.finished.load(std::sync::atomic::Ordering::Relaxed));
         let label = if several { crate::i18n::tr("Remove Dust from Selected") } else { crate::i18n::tr("Remove Dust") };
-        let a = Rect::from_min_size(ctl.min, vec2(half, g.control_h));
+        let a = if lay.text_fits(ui, half, &[label]) {
+            Rect::from_min_size(ctl.min, vec2(half, g.control_h))
+        } else {
+            // the name needs more than half the track: a line across the panel
+            let second = lay.line(ui);
+            Rect::from_min_size(
+                lay.whole(second).min,
+                vec2(lay.whole(second).width().min(lay.cols.track_w.max(lay.whole(second).width())), g.control_h),
+            )
+        };
         if lay.key(ui, a, "findDust", Mark::Text(label), PLAIN).on_hover_text(crate::i18n::tr(FIND_DUST_TIP)).clicked() && !busy {
             find_dust(app, ui.ctx());
         }
@@ -2196,32 +2208,32 @@ pub(crate) fn versions_body(app: &mut LccApp, ui: &mut egui::Ui, id: PhotoId) {
                 let d = crate::look::Draw::new(ui.painter(), s);
                 d.row(r, &row, crate::look::parts::state_of(&resp, crate::look::Is { selected: current, enabled: true }));
             } else {
-            if resp.hovered() {
-                ui.painter().rect_filled(r, 4.0, t.hover.gamma_multiply(0.7));
-            }
-            // thumbnail of the version's look
-            let tr = Rect::from_min_size(r.min + vec2(4.0, 5.0), vec2(72.0, 48.0));
-            ui.painter().rect_filled(tr, 2.0, t.canvas);
-            // (only the versions in view: a photo can have many)
-            if ui.is_rect_visible(tr)
-                && let Some(job) = app.session.variant_job(id, &v.settings, 160)
-                && let Some(tex) = app.renderer.variant(job)
-            {
-                ui.painter().image(tex.id(), tr, crate::panels::presets::cover_uv(tr, tex.size), egui::Color32::WHITE);
-            }
-            let x = tr.right() + 10.0;
-            ui.painter().with_clip_rect(r.with_max_x(r.right() - 24.0)).text(
-                pos2(x, r.top() + 18.0),
-                Align2::LEFT_CENTER,
-                &v.name,
-                t.semibold(13.0),
-                t.text,
-            );
-            let painter = ui.painter().with_clip_rect(r);
-            painter.text(pos2(x, r.top() + 38.0), Align2::LEFT_CENTER, short_time(&v.created), t.font(11.0), t.text_dim);
-            if current {
-                paint(ui.painter(), Rect::from_center_size(pos2(r.right() - 14.0, r.center().y), vec2(14.0, 14.0)), Icon::Check, t.accent);
-            }
+                if resp.hovered() {
+                    ui.painter().rect_filled(r, 4.0, t.hover.gamma_multiply(0.7));
+                }
+                // thumbnail of the version's look
+                let tr = Rect::from_min_size(r.min + vec2(4.0, 5.0), vec2(72.0, 48.0));
+                ui.painter().rect_filled(tr, 2.0, t.canvas);
+                // (only the versions in view: a photo can have many)
+                if ui.is_rect_visible(tr)
+                    && let Some(job) = app.session.variant_job(id, &v.settings, 160)
+                    && let Some(tex) = app.renderer.variant(job)
+                {
+                    ui.painter().image(tex.id(), tr, crate::panels::presets::cover_uv(tr, tex.size), egui::Color32::WHITE);
+                }
+                let x = tr.right() + 10.0;
+                ui.painter().with_clip_rect(r.with_max_x(r.right() - 24.0)).text(
+                    pos2(x, r.top() + 18.0),
+                    Align2::LEFT_CENTER,
+                    &v.name,
+                    t.semibold(13.0),
+                    t.text,
+                );
+                let painter = ui.painter().with_clip_rect(r);
+                painter.text(pos2(x, r.top() + 38.0), Align2::LEFT_CENTER, short_time(&v.created), t.font(11.0), t.text_dim);
+                if current {
+                    paint(ui.painter(), Rect::from_center_size(pos2(r.right() - 14.0, r.center().y), vec2(14.0, 14.0)), Icon::Check, t.accent);
+                }
             }
             // resting on a version shows it in the loupe (nothing is changed)
             if resp.hovered() && !current {
@@ -2385,7 +2397,9 @@ pub(crate) fn history_body(app: &mut LccApp, ui: &mut egui::Ui, id: PhotoId) {
             }
             if resp.clicked() {
                 // the chevron expands; the rest of the row goes to the group's newest step
-                if several && resp.interact_pointer_pos().is_some_and(|pos| pos.x < r.left() + if crate::look::dense(ui).is_some() { 44.0 } else { 20.0 }) {
+                if several
+                    && resp.interact_pointer_pos().is_some_and(|pos| pos.x < r.left() + if crate::look::dense(ui).is_some() { 44.0 } else { 20.0 })
+                {
                     ui.ctx().data_mut(|d| d.insert_temp(open_id, !open));
                 } else {
                     let _ = app.run("history.restore", json!({"index": g.end}));
@@ -2583,9 +2597,16 @@ fn selection_card(
         let line = lay.line(ui);
         lay.label(ui, line, crate::i18n::tr("Selection"));
         let ctl = lay.control(line);
-        // three quarters of the column, all of it when the names would not fit
-        let part = if lay.text_fits(ui, ctl.width() * 0.75 / 3.0, &[crate::i18n::tr("Subtract")]) { 0.75 } else { 1.0 };
-        let keys = Rect::from_min_size(ctl.min, vec2(ctl.width() * part, g.control_h));
+        // three quarters of the column, all of it, or a line of its own across the panel: whichever holds the names
+        let fits = |w: f32| lay.text_fits(ui, w / 3.0, &[crate::i18n::tr("Subtract")]) && lay.both_fits(ui, w / 3.0, crate::i18n::tr("New"));
+        let keys = if fits(ctl.width() * 0.75) {
+            Rect::from_min_size(ctl.min, vec2(ctl.width() * 0.75, g.control_h))
+        } else if fits(ctl.width()) {
+            Rect::from_min_size(ctl.min, vec2(ctl.width(), g.control_h))
+        } else {
+            let second = lay.line(ui);
+            Rect::from_min_size(lay.whole(second).min, vec2(lay.whole(second).width(), g.control_h))
+        };
         let (refine, subtract) = (app.ui.remove_sel_refine, app.ui.remove_sel_subtract);
         // latched like Add: while it is, every click or stroke starts a Remove of its own (Heal and Clone always do)
         let latched = !refine || !selectable;
