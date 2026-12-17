@@ -543,7 +543,7 @@ fn the_import_bar_keeps_the_folder_name_whole_and_stays_inside_its_row() {
             .widgets
             .iter()
             .filter(|(w, r)| {
-                (w.starts_with("button:browse")
+                ((w.starts_with("button:browse") && !w.starts_with("button:browseShow"))
                     || w.starts_with("button:importTake-")
                     || w.starts_with("importCrumb:")
                     || w.contains("importDevelop"))
