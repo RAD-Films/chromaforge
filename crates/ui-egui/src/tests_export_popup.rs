@@ -213,7 +213,7 @@ fn the_popup_writes_what_the_export_command_writes() {
     h.request("engine.execute", json!({"command": "dialog.export", "params": {}}), T);
     h.step();
     if let Some(Dialog::Export { opts, full_size, resize, limit_kb, dir, preset_name }) = &mut h.app.ui.dialog {
-        let mut f = crate::panels::dialogs::ExportForm { opts, full_size, resize, preset_name, limit_kb, dir };
+        let f = crate::panels::dialogs::ExportForm { opts, full_size, resize, preset_name, limit_kb, dir };
         let p = lcc_engine::export::ExportOptions::from_json(&params);
         *f.full_size = p.resize.is_none();
         *f.resize = p.resize.unwrap_or_default();

@@ -113,10 +113,10 @@ fn changed(app: &LccApp, f: &ExportForm<'_>) -> bool {
     let Ok(saved) = app.session.export_params(&json!({"preset": m.loaded})) else { return false };
     let remember = m.remember_folder;
     let mut now = on_screen(f);
-    if !(remember && f.opts.destination_mode == lcc_engine::export::DestinationMode::SpecificFolder) {
-        if let Some(o) = now.as_object_mut() {
-            o.remove("dir");
-        }
+    if !(remember && f.opts.destination_mode == lcc_engine::export::DestinationMode::SpecificFolder)
+        && let Some(o) = now.as_object_mut()
+    {
+        o.remove("dir");
     }
     // a preset without a destination leaves the one on screen alone
     if saved.get("destinationMode").is_none()
@@ -691,10 +691,9 @@ fn run(app: &mut LccApp, ctx: &egui::Context, f: &mut ExportForm<'_>, a: Action,
             let id = egui::Id::new(UNDO);
             if let Some((n, params)) = ctx.data(|d| d.get_temp::<(String, Value)>(id))
                 && n == name
+                && go(app, ctx, "export.savePreset", json!({"name": name, "params": params}))
             {
-                if go(app, ctx, "export.savePreset", json!({"name": name, "params": params})) {
-                    ctx.data_mut(|d| d.remove::<(String, Value)>(id));
-                }
+                ctx.data_mut(|d| d.remove::<(String, Value)>(id));
             }
         }
         Action::Copy(name) => {

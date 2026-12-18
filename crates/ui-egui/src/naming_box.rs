@@ -210,6 +210,22 @@ fn add_menu(ui: &mut egui::Ui, scope: &str, template: &mut String) -> bool {
     changed
 }
 
+/// A block as a pill: its text on a small rounded plate. A click opens the block's menu.
+fn pill(ui: &mut egui::Ui, id: &str, text: &str) -> egui::Response {
+    let t = crate::theme::Tokens::get(ui.ctx());
+    let font = egui::FontId::proportional(12.5);
+    let galley = ui.painter().layout_no_wrap(text.to_string(), font, t.text);
+    let size = egui::vec2(galley.size().x + 16.0, 22.0);
+    let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
+    let r = ui.interact(rect, ui.id().with(id), egui::Sense::click());
+    let fill = if r.hovered() { t.pressed } else { t.button };
+    ui.painter().rect_filled(rect, 11.0, fill);
+    ui.painter().galley(egui::pos2(rect.left() + 8.0, rect.center().y - galley.size().y / 2.0), galley, t.text);
+    crate::widgets::register(ui.ctx(), id, rect);
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, text));
+    r
+}
+
 /// The blocks of the template in a row. Text between tags is typed in place; a tag block opens a
 /// menu to move or remove it.
 fn blocks_row(ui: &mut egui::Ui, scope: &str, template: &mut String, start: u32) -> bool {
@@ -221,7 +237,7 @@ fn blocks_row(ui: &mut egui::Ui, scope: &str, template: &mut String, start: u32)
         match b {
             Block::Tag(tag) => {
                 let name = block_name(tag, start);
-                let r = crate::widgets::text_button(ui, &format!("{scope}Block-{i}"), &name, false);
+                let r = pill(ui, &format!("button:{scope}Block-{i}"), &name);
                 egui::Popup::menu(&r).show(|ui| {
                     if ui.button(crate::i18n::tr("Move left")).clicked() {
                         action = Some((i, -1));
@@ -282,7 +298,7 @@ pub(crate) fn show(app: &mut LccApp, ui: &mut egui::Ui, mut n: Naming<'_>) -> bo
         ui.horizontal(|ui| {
             let shown = loaded.clone().unwrap_or_else(|| crate::i18n::tr("Custom").to_string());
             let width = (ui.available_width() - if differs { 124.0 } else { 0.0 }).max(120.0);
-            let c = crate::widgets::combo_box(&format!("{scope}NamingPreset")).width(width).selected_text(shown).show_ui(ui, |ui| {
+            let c = crate::widgets::combo_box(format!("{scope}NamingPreset")).width(width).selected_text(shown).show_ui(ui, |ui| {
                 let mine: Vec<_> = app.session.naming_presets.iter().map(|p| (p.name.clone(), p.template.clone())).collect();
                 for (name, tpl) in &mine {
                     let r = ui.selectable_label(loaded.as_deref() == Some(name.as_str()), name).on_hover_text(tpl.as_str());
@@ -466,38 +482,6 @@ fn remember_preset(app: &mut LccApp, scope: &str, preset: &str) {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn blocks_have_plain_names() {
-        assert_eq!(block_name("seq:4", 7), "0007");
-        assert_eq!(block_name("seq", 7), "7");
-        assert_eq!(block_name("text:Couple", 1), "Couple");
-        assert_eq!(block_name("date:%Y", 1), "Year");
-        assert_eq!(block_name("something:odd", 1), "something:odd");
-    }
-
-    #[test]
-    fn a_new_block_goes_before_the_number_with_a_dash() {
-        let mut t = "{text:Couple}-{seq:4}".to_string();
-        insert_tag(&mut t, "date:%Y".into());
-        assert_eq!(t, "{text:Couple}-{date:%Y}-{seq:4}");
-        let mut t = "{name}".to_string();
-        insert_tag(&mut t, "camera".into());
-        assert_eq!(t, "{name}-{camera}");
-        let mut t = String::new();
-        insert_tag(&mut t, "name".into());
-        assert_eq!(t, "{name}");
-    }
-
-    #[test]
-    fn new_text_labels_do_not_repeat() {
-        assert_eq!(new_text_label("{name}"), "Text");
-        assert_eq!(new_text_label("{text:Text}-{name}"), "Text 2");
-    }
-}
 
 /// Rows of new names the Rename window lists before "and N more".
 pub(crate) const PREVIEW_ROWS: usize = 6;
@@ -620,4 +604,37 @@ pub(crate) fn rename_body(app: &mut LccApp, ui: &mut egui::Ui, template: &mut St
         None => {}
     }
     let _ = total;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn blocks_have_plain_names() {
+        assert_eq!(block_name("seq:4", 7), "0007");
+        assert_eq!(block_name("seq", 7), "7");
+        assert_eq!(block_name("text:Couple", 1), "Couple");
+        assert_eq!(block_name("date:%Y", 1), "Year");
+        assert_eq!(block_name("something:odd", 1), "something:odd");
+    }
+
+    #[test]
+    fn a_new_block_goes_before_the_number_with_a_dash() {
+        let mut t = "{text:Couple}-{seq:4}".to_string();
+        insert_tag(&mut t, "date:%Y".into());
+        assert_eq!(t, "{text:Couple}-{date:%Y}-{seq:4}");
+        let mut t = "{name}".to_string();
+        insert_tag(&mut t, "camera".into());
+        assert_eq!(t, "{name}-{camera}");
+        let mut t = String::new();
+        insert_tag(&mut t, "name".into());
+        assert_eq!(t, "{name}");
+    }
+
+    #[test]
+    fn new_text_labels_do_not_repeat() {
+        assert_eq!(new_text_label("{name}"), "Text");
+        assert_eq!(new_text_label("{text:Text}-{name}"), "Text 2");
+    }
 }

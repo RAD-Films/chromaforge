@@ -43,7 +43,13 @@ pub struct RenamePlan {
     pub from_path: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub to_path: Option<String>,
+    /// Why this photo has no free name (the search for one gave up); such a plan is never applied.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub problem: Option<String>,
 }
+
+/// How many names (`-1`, `-2`, …) are tried for one photo before the search gives up.
+const MAX_NAME_TRIES: usize = 10_000;
 
 pub fn split_ext(name: &str) -> (&str, &str) {
     match name.rsplit_once('.') {
@@ -1339,11 +1345,16 @@ fn plan_rename_core(
                 format!("{stem}-{k}.{ext}")
             }
         };
+        let mut problem = None;
         let (to, to_path) = match &p.source {
             Source::File { path } => {
                 let dir = Path::new(path).parent().map(Path::to_path_buf).unwrap_or_default();
                 let mut k = 0;
                 loop {
+                    if k > MAX_NAME_TRIES {
+                        problem = Some(format!("No free name for {} after {MAX_NAME_TRIES} tries", p.file_name));
+                        break (p.file_name.clone(), Some(path.clone()));
+                    }
                     let name = candidate(k);
                     let tp = dir.join(&name).to_string_lossy().to_string();
                     let key = folded_path(&tp);
@@ -1363,6 +1374,10 @@ fn plan_rename_core(
             Source::Demo { .. } => {
                 let mut k = 0;
                 loop {
+                    if k > MAX_NAME_TRIES {
+                        problem = Some(format!("No free name for {} after {MAX_NAME_TRIES} tries", p.file_name));
+                        break (p.file_name.clone(), None);
+                    }
                     let name = candidate(k);
                     if taken.insert(format!("demo:{}", name.to_lowercase())) {
                         break (name, None);
@@ -1375,7 +1390,7 @@ fn plan_rename_core(
             Source::File { path } => Some(path.clone()),
             _ => None,
         };
-        out.push(RenamePlan { id: p.id.0, from: p.file_name.clone(), to, from_path, to_path });
+        out.push(RenamePlan { id: p.id.0, from: p.file_name.clone(), to, from_path, to_path, problem });
     }
     out
 }
@@ -1456,6 +1471,9 @@ impl Session {
 
     /// [`Session::apply_rename`] on the file system `fs`.
     pub(crate) fn apply_rename_with(&mut self, fs: &dyn MoveFs, plans: &[RenamePlan]) -> Result<usize> {
+        if let Some(why) = plans.iter().find_map(|p| p.problem.clone()) {
+            return Err(EngineError::Other(why));
+        }
         self.apply_file_plans(fs, plans, &|n| format!("Rename {n} Photo{}", if n == 1 { "" } else { "s" }))
     }
 
@@ -1962,6 +1980,19 @@ pub(crate) mod tests {
 
     /// Issue #95: a case-only rename is a real change on a case-insensitive volume and never
     /// replaces a different file that differs only by case on a case-sensitive one.
+    #[test]
+    fn a_stuck_exists_check_ends_with_a_readable_error() {
+        let mut s = Session::new();
+        s.catalog.apply(Op::AddPhoto { photo: Box::new(file_photo(1, "/p/IMG_1.JPG")) }).unwrap();
+        let fs = FakeFs::new(false, &[("/p/IMG_1.JPG", "x")]);
+        let photos = rename_photos(&s.catalog, &[PhotoId(1)]);
+        // every name is "taken": the search must stop
+        let plans = plan_rename_core(&photos, "Trip", 1, &|_| true, &|_, _| false);
+        assert!(plans[0].problem.as_deref().is_some_and(|p| p.contains("No free name")), "{plans:?}");
+        let err = s.apply_rename_with(&fs, &plans).unwrap_err().to_string();
+        assert!(err.contains("No free name"), "{err}");
+    }
+
     #[test]
     fn case_only_renames_never_replace_another_file() {
         // case-sensitive: IMG_1.JPG and img_1.JPG are two photos

@@ -1563,10 +1563,15 @@ pub fn show(app: &mut LccApp, ctx: &egui::Context) {
                         add_label = crate::export_popup::confirm_label(app);
                         add_label.as_str()
                     }
+                    Dialog::Rename { .. } => {
+                        let n = crate::export_module::targets(app).len().max(1);
+                        add_label = format!("{} {n}", crate::i18n::tr("Rename"));
+                        add_label.as_str()
+                    }
                     Dialog::NewAlbum { .. } | Dialog::NewSmartAlbum { .. } | Dialog::SmartRules { id: None, .. } | Dialog::CreatePreset { .. } => "Create",
                     Dialog::SmartRules { .. } | Dialog::LabelNames { .. } => "Save",
                     Dialog::RenameKeyword { from, to } if app.session.catalog.has_keyword(to) && !lcc_catalog::keywords::same(from, to) => "Merge Keywords",
-                    Dialog::RenameAlbum { .. } | Dialog::Rename { .. } | Dialog::RenameKeyword { .. } | Dialog::RenamePerson { .. } => "Rename",
+                    Dialog::RenameAlbum { .. } | Dialog::RenameKeyword { .. } | Dialog::RenamePerson { .. } => "Rename",
                     Dialog::MergeKeywords { .. } => "Merge Keywords",
                     Dialog::AutoStack { .. } => "Create Stacks",
                     Dialog::AdvancedSearch { .. } => "Search",
@@ -3818,8 +3823,6 @@ fn trailing_button_row(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
 }
 
 /// A labelled row of mutually exclusive choice buttons (ids `button:{id}-{index}`).
-/// The Export dialog's File Naming templates (Lightroom Classic's), as `naming` templates.
-
 fn choices<V: PartialEq + Copy>(ui: &mut egui::Ui, label: &str, id: &str, options: &[(V, &str)], value: &mut V) {
     field(ui, label, |ui| {
         ui.spacing_mut().item_spacing.x = 4.0;
