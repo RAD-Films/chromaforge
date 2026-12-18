@@ -61,6 +61,7 @@ pub fn show(app: &mut LccApp, ui: &mut egui::Ui) {
         .frame(egui::Frame::NONE.fill(dense.map_or(t.chrome, |s| s.panel)).inner_margin(egui::Margin { left, right: 12, top: 0, bottom: 0 }))
         .show(ui, |ui| {
             let full = ui.max_rect();
+            let mut lap = crate::now_ms();
             // The whole bar, its margins included. The search field is centred on this and not on
             // `full`, which is only what the margins leave: on macOS the left margin holds the
             // traffic lights' room, and full screen gives that room back. Centring on `full` moved
@@ -80,6 +81,7 @@ pub fn show(app: &mut LccApp, ui: &mut egui::Ui) {
                     cx = menus_right + sw / 2.0;
                 }
             }
+            app.lap(&mut lap, "top.barwidth");
             let search_left = cx - sw / 2.0;
             let (sw, sh) = match dense {
                 Some(s) => (sw.min(s.grid.control_w), s.grid.control_h),
@@ -103,6 +105,7 @@ pub fn show(app: &mut LccApp, ui: &mut egui::Ui) {
                     crate::menubar::show_in_window(app, ui, room);
                 }
             });
+            app.lap(&mut lap, "top.menus");
             // search field (centred on the window)
             let id = crate::text_field::id("field:search");
             if std::mem::take(&mut app.ui.focus_search) {
@@ -231,6 +234,7 @@ pub fn show(app: &mut LccApp, ui: &mut egui::Ui) {
                     }
                 }
             }
+            app.lap(&mut lap, "top.search");
             // filter icon right of the search field
             let fr = match dense {
                 Some(s) => Rect::from_min_size(pos2(ai_r.right() + s.grid.step, sr.center().y - s.grid.control_h / 2.0), vec2(s.grid.control_h, s.grid.control_h)),
@@ -273,6 +277,7 @@ pub fn show(app: &mut LccApp, ui: &mut egui::Ui) {
             if fresp.clicked() {
                 let _ = app.run("view.filterBar", json!({}));
             }
+            app.lap(&mut lap, "top.filter");
             // right icons; rightmost, mirroring the sidebar button: show/hide the module bar
             let ch = dense.map_or(30.0, |s| s.grid.control_h);
             let step = dense.map_or(8.0, |s| s.grid.step);
@@ -298,6 +303,7 @@ pub fn show(app: &mut LccApp, ui: &mut egui::Ui) {
                 let _ = app.run(if closed { "panel.edit" } else { "panel.collapseRight" }, json!({}));
             }
             x -= if dense.is_some() { 0.0 } else { 42.0 };
+            app.lap(&mut lap, "top.icons1");
             // saving is failing: the cloud icon turns into a warning until a save succeeds
             let unsaved = app.session.unsaved().map(|(n, e)| {
                 crate::i18n::tr_format!(

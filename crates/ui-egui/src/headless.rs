@@ -372,6 +372,12 @@ impl Headless {
             cursor = ui.ctx().output(|output| output.cursor_icon);
         });
         self.last_cursor = cursor;
+        // (tests only) A frame takes a few real milliseconds, as it did before the menu bar got cheaper: many tests
+        // wait for worker threads (thumbnails, scans) by stepping a fixed number of frames, and a frame that costs
+        // less than the work behind it ends that wait early. FOLLOW-UP: those tests should wait for their condition
+        // (`step_until`), after which this floor can go.
+        #[cfg(test)]
+        std::thread::sleep(Duration::from_millis(6));
         self.time += FRAME_DT;
         self.frames += 1;
         for c in commands {
@@ -404,10 +410,15 @@ impl Headless {
     /// asked (`file:line reason`, with a count).
     pub fn idle(&mut self, secs: f64) -> Value {
         self.settle(Duration::from_secs(20));
-        // give the worker threads (renders, scans) three real seconds to finish and the screen to catch up
-        let t0 = Instant::now();
-        while t0.elapsed() < Duration::from_secs(3) {
+        // Let the worker threads (renders, scans) finish and the screen catch up: at least three real seconds, then
+        // until nothing has been busy for a second and a half (a loaded machine finishes them later), at most a
+        // minute.
+        let (t0, mut last_busy) = (Instant::now(), Instant::now());
+        while t0.elapsed() < Duration::from_secs(3) || (last_busy.elapsed() < Duration::from_millis(1500) && t0.elapsed() < Duration::from_secs(60)) {
             self.step();
+            if self.busy() {
+                last_busy = Instant::now();
+            }
             std::thread::sleep(Duration::from_millis(50));
         }
         self.settle(Duration::from_secs(20));
@@ -422,6 +433,9 @@ impl Headless {
             let advance = delay.as_secs_f64().max(FRAME_DT);
             self.time += advance - FRAME_DT;
             elapsed += advance;
+            // (the real clock moves too: timers that wait on it, like the idle memory trim, finish as they do for a
+            // user, whatever else the machine is doing)
+            std::thread::sleep(Duration::from_secs_f64((advance - FRAME_DT).max(0.0)));
             self.step();
             if self.busy() {
                 busy += 1;
@@ -432,7 +446,7 @@ impl Headless {
         }
         let mut top: Vec<(&String, &u64)> = causes.iter().collect();
         top.sort_by(|a, b| b.1.cmp(a.1));
-        let top: Vec<Value> = top.into_iter().take(8).map(|(k, v)| json!({"cause": k, "count": v})).collect();
+        let top: Vec<Value> = top.into_iter().take(16).map(|(k, v)| json!({"cause": k, "count": v})).collect();
         json!({"ok": true, "result": {"seconds": secs, "frames": self.frames - frames0, "passes": self.view.ctx.cumulative_pass_nr() - passes0, "busyFrames": busy, "causes": top}})
     }
 
@@ -444,17 +458,26 @@ impl Headless {
             self.step();
         }
         let mut times: Vec<f64> = Vec::with_capacity(n);
+        self.app.lap_totals = Some(Default::default());
         for _ in 0..n.max(1) {
             let t = Instant::now();
             self.step();
             times.push(t.elapsed().as_secs_f64() * 1e3);
         }
+        let laps: serde_json::Map<String, Value> = self
+            .app
+            .lap_totals
+            .take()
+            .unwrap_or_default()
+            .into_iter()
+            .map(|(k, v)| (k, json!((v / times.len().max(1) as f64 * 1000.0).round() / 1000.0)))
+            .collect();
         times.sort_by(f64::total_cmp);
         let at = |q: f64| times.get(((times.len() as f64 - 1.0) * q).round() as usize).copied().unwrap_or(0.0);
         let mean = times.iter().sum::<f64>() / times.len().max(1) as f64;
         let shapes = self.view.painted_shapes();
         let texts = shapes.iter().filter(|s| matches!(s, egui::epaint::Shape::Text(_))).count();
-        json!({"ok": true, "result": {"frames": times.len(), "minMs": at(0.0), "p25Ms": at(0.25), "medianMs": at(0.5), "p90Ms": at(0.9), "meanMs": mean, "shapes": shapes.len(), "texts": texts}})
+        json!({"ok": true, "result": {"frames": times.len(), "minMs": at(0.0), "p25Ms": at(0.25), "medianMs": at(0.5), "p90Ms": at(0.9), "meanMs": mean, "laps": laps, "shapes": shapes.len(), "texts": texts}})
     }
 
     /// Is anything still in progress (renders, file-system checks the sidebar waits for, the albums' counts,

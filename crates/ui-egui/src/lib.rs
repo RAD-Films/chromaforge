@@ -844,6 +844,8 @@ pub struct LccApp {
     /// What this frame ran (commands, control requests, slow panels), for [`SlowFrame`]: at most
     /// [`FRAME_LOG_LEN`] names.
     frame_log: Vec<String>,
+    /// Harness only (`harness.frameTime`): the time each lapped part of the frame took, summed.
+    pub(crate) lap_totals: Option<std::collections::BTreeMap<String, f64>>,
     /// The slowest frame since start that took [`SLOW_FRAME_MS`] or more (`ui.inspect` →
     /// `perf.slowestFrame`), with what ran in it.
     pub slowest_frame: Option<SlowFrame>,
@@ -1319,6 +1321,7 @@ impl LccApp {
             renderer: render::Renderer::default(),
             perf: Perf::default(),
             frame_log: Vec::new(),
+            lap_totals: None,
             slowest_frame: None,
             caches: Caches::default(),
             integrated_titlebar: false,
@@ -3075,6 +3078,9 @@ impl LccApp {
         let now = now_ms();
         let ms = now - *t;
         *t = now;
+        if let Some(totals) = self.lap_totals.as_mut() {
+            *totals.entry(what.to_string()).or_default() += ms;
+        }
         if ms >= SLOW_PANEL_MS {
             self.note_ran(&format!("{what} {ms:.0} ms"));
         }
@@ -3277,6 +3283,7 @@ impl LccApp {
             bg
         };
         self.lap(&mut lap, "panel.edges");
+        let mut center_lap = now_ms();
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(bg)).show(ui, |ui| {
             if importing {
                 let mut lap = now_ms();
@@ -3288,6 +3295,7 @@ impl LccApp {
                 m.center(ui, self)
             }
         });
+        self.lap(&mut center_lap, "panel.center");
         let mut lap = now_ms();
         module::lights_out(self, &ctx);
         help_overlay::show(self, &ctx);
