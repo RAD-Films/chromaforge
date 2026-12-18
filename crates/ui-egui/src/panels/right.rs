@@ -2180,7 +2180,13 @@ pub(crate) fn versions_body(app: &mut LccApp, ui: &mut egui::Ui, id: PhotoId) {
         }
         let shown: Vec<(usize, &lcc_catalog::Version)> = p.versions.iter().enumerate().filter(|(_, v)| v.auto == auto).collect();
         if shown.is_empty() {
-            let msg = if auto { "No automatic versions." } else { "Create a version to keep this look." };
+            let msg = if auto {
+                "No automatic versions."
+            } else if crate::look::dense(ui).is_some() {
+                "Create a version to keep this look."
+            } else {
+                "No versions yet. Create one to keep this look."
+            };
             inset(ui, |ui| {
                 ui.label(egui::RichText::new(crate::i18n::tr(msg)).color(t.text_dim));
             });
