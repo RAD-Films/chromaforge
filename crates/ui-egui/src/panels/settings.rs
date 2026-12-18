@@ -606,6 +606,7 @@ pub(super) fn check(ui: &mut egui::Ui, id: &str, value: &mut bool, label: &str) 
         // in a line of controls the tick box takes its own width, so what follows it stays in view
         let font = Tokens::get(ui.ctx()).font(style.text.body);
         let w = ui.painter().layout_no_wrap(crate::i18n::tr(label).to_string(), font, style.ink).size().x + style.grid.tick + style.grid.pad + 8.0;
+        let w = w.min(ui.available_width());
         return ui.allocate_ui(egui::vec2(w, style.grid.tick_row), |ui| crate::dialog_frame::form_check(ui, id, value, label)).inner;
     }
     crate::dialog_frame::form_check(ui, id, value, label)
