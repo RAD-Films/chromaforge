@@ -1756,7 +1756,10 @@ pub fn show(app: &mut LccApp, ctx: &egui::Context) {
                 }
                 // (the count is already placed: only the buttons are still to come)
                 let _ = counted;
-                let room = (ui.available_width() - buttons_w).max(0.0);
+                // (the keys are each a gap apart, and so is the first from the room before it: a row a gap too wide
+                // makes the Export window, which can be widened, grow a gap with every frame)
+                let room_gap = if export && !ok.is_empty() { gap } else { 0.0 };
+                let room = (ui.available_width() - buttons_w - room_gap).max(0.0);
                 if let Dialog::Export { opts, full_size, resize, limit_kb, dir, preset_name } = &dlg {
                     // the bottom bar says what the export will do and where
                     let (mut o, mut fs, mut rz, mut lk, mut d, mut pn) = (opts.clone(), *full_size, *resize, *limit_kb, dir.clone(), preset_name.clone());
