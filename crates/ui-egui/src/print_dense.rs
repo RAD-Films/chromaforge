@@ -108,11 +108,10 @@ fn len_row(ui: &mut egui::Ui, id: &str, label: &str, pt: f32, unit: Unit, pos: b
 fn named(ui: &mut egui::Ui, app: &mut LccApp, id: &str, widget: &str, label: &str, hint: &str, key: Key<'_>) -> Option<String> {
     let id = egui::Id::new(id);
     let mut name: String = ui.data_mut(|d| d.get_temp(id)).unwrap_or_default();
-    mf::card(ui, None, |ui| {
-        let r = mf::text(ui, widget, label, &mut name, hint);
-        crate::access::label(&r, label);
-        app.text_focus |= r.has_focus();
-    });
+    // on the column's own ground, like the rows above it (a card would be a darker plate)
+    let r = mf::text(ui, widget, label, &mut name, hint);
+    crate::access::label(&r, label);
+    app.text_focus |= r.has_focus();
     ui.data_mut(|d| d.insert_temp(id, name.clone()));
     if mf::keys(ui, "", &[key]).is_some() && !name.trim().is_empty() {
         ui.data_mut(|d| d.insert_temp(id, String::new()));
