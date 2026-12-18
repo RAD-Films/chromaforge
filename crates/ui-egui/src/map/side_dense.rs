@@ -125,7 +125,7 @@ fn style_section(app: &mut LccApp, ui: &mut Ui) {
         // Add Tile Server folds like a list row
         let key = egui::Id::new("map-add-server-open");
         let open = ui.data(|d| d.get_temp::<bool>(key)).unwrap_or(false);
-        if mf::list_row_full(ui, "map:addServer", &tr("Add Tile Server"), "", false, 0, Some(open)).clicked() {
+        if mf::list_row_full(ui, "map:addServer", tr("Add Tile Server"), "", false, 0, Some(open)).clicked() {
             ui.data_mut(|d| d.insert_temp(key, !open));
         }
         if open {
@@ -133,7 +133,7 @@ fn style_section(app: &mut LccApp, ui: &mut Ui) {
                 let (n, u, a) = &mut app.map.new_server;
                 mf::text(ui, "field:map:serverName", "Name", n, "");
                 mf::text(ui, "field:map:serverUrl", "Tile URL", u, "https://…/{z}/{x}/{y}.png");
-                mf::text(ui, "field:map:serverAttribution", "Attribution", a, &tr("Attribution (shown on the map)"));
+                mf::text(ui, "field:map:serverAttribution", "Attribution", a, tr("Attribution (shown on the map)"));
             });
             if mf::keys(ui, "", &[Key::new("Add", "button:map:addServer")]).is_some() {
                 let (n, u, a) = app.map.new_server.clone();
@@ -279,7 +279,7 @@ fn locations_section(app: &mut LccApp, ui: &mut Ui) {
             mf::card(ui, None, |ui| mf::note(ui, "Name a place, set its radius and save it at the map's centre (or right-click the map)."));
         }
         mf::card(ui, None, |ui| {
-            let r = mf::text(ui, "field:map:newLocation", "Name", &mut app.map.new_name, &tr("New location name"));
+            let r = mf::text(ui, "field:map:newLocation", "Name", &mut app.map.new_name, tr("New location name"));
             if r.has_focus() {
                 app.text_focus = true;
             }
@@ -370,7 +370,7 @@ fn geocode_section(app: &mut LccApp, ui: &mut Ui) {
         mf::card(ui, None, |ui| {
             mf::note(ui, "Fills Sublocation, City, State and Country from GPS. Off until you choose a provider.");
             let cur = app.map.prefs.geocoder.clone();
-            let providers = [("off", "Off"), ("offline", "Offline (GeoNames place list)"), ("online", "Online (Nominatim-compatible server)")];
+            let providers = [("off", "Off"), ("offline", "Offline places"), ("online", "Online (Nominatim)")];
             let names: Vec<&str> = providers.iter().map(|(_, l)| *l).collect();
             let chosen = providers.iter().position(|(k, _)| *k == cur).unwrap_or(0);
             if let Some(i) = mf::radios(ui, "map-geocoder", "", &names, &[], chosen)
@@ -378,6 +378,7 @@ fn geocode_section(app: &mut LccApp, ui: &mut Ui) {
             {
                 let _ = app.run("map.geocoder", json!({"provider": key}));
             }
+            mf::note(ui, "Offline uses the GeoNames place list. Online asks a Nominatim-compatible server.");
             match cur.as_str() {
                 "offline" => {
                     #[cfg(not(target_arch = "wasm32"))]
