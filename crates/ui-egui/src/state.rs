@@ -1960,6 +1960,10 @@ pub struct UiState {
     pub rechecked_library: Option<u64>,
     #[serde(skip)]
     pub status: String,
+    /// The last refused command's message and how many refusals there have been: the status line keeps such a
+    /// message for [`crate::module::REFUSAL_STATUS_SECS`], and a new identical one restarts that time.
+    #[serde(skip)]
+    pub status_refusal: (String, u64),
     #[serde(skip)]
     pub dialog: Option<Dialog>,
     /// A naming box holds something the library's preferences file doesn't have yet.
@@ -2847,6 +2851,7 @@ impl Default for UiState {
             find_missing_test_delay: None,
             rechecked_library: None,
             status: String::new(),
+            status_refusal: (String::new(), 0),
             dialog: None,
             naming_dirty: false,
             settings_section: None,
