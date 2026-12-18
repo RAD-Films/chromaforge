@@ -51,6 +51,8 @@ pub const TABLE: &[(&str, Class)] = &[
     ("updater", Class::Layer(0)),
     ("credentials", Class::Layer(0)),
     ("hash", Class::Layer(0)),
+    // the ONNX runtime loader (depends on brand only)
+    ("onnxrt", Class::Layer(0)),
     ("notes", Class::Standalone),
     ("psd", Class::Standalone),
     ("actions", Class::Standalone),
