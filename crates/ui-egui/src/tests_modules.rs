@@ -681,6 +681,8 @@ fn every_way_into_export_opens_the_popup_in_library_and_develop() {
                 let r = h.request("ui.menu.invoke", json!({"id": id}), T);
                 assert_eq!(r["ok"], true, "{name}: {r}");
             } else if let Some(w) = how.get("widget").and_then(|c| c.as_str()) {
+                let r = h.request("ui.set", json!({"leftPanel": true}), T);
+                assert_eq!(r["ok"], true, "{r}");
                 for _ in 0..4 {
                     h.step();
                 }
