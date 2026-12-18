@@ -990,37 +990,61 @@ pub fn center(app: &mut LccApp, ui: &mut egui::Ui) {
     let dense = crate::look::dense(ui);
     // the side columns are split off the window's width (as Book, Print and Web do), then the filmstrip under what is left
     let mut area = ui.available_rect_before_wrap();
-    let paint_side = |ui: &mut egui::Ui, col: Rect| {
-        let fill = match dense {
-            Some(s) => s.panel,
-            None => t.chrome,
-        };
-        ui.painter().rect_filled(col, 0.0, fill);
-    };
-    if crate::module::module_edge(app, crate::module::Edge::Right) {
-        let col = crate::panels::split_side(ui, &mut area, false, "slideshow-right", &mut app.ui.right_width, crate::state::RIGHT_WIDTH);
-        paint_side(ui, col);
-        if dense.is_some() {
-            ui.scope_builder(egui::UiBuilder::new().max_rect(col), |ui| {
-                crate::module_form::column(ui, col, "slideshow-right-scroll", |ui| right_column(app, ui));
+    if dense.is_none() {
+        // Classic: the side columns as they were (panels with their own frame), then what is left
+        let frame = egui::Frame::NONE.fill(t.chrome).inner_margin(egui::Margin::symmetric(10, 8));
+        if crate::module::module_edge(app, crate::module::Edge::Left) {
+            let width = app.ui.left_width;
+            let resized = crate::panels::resizable_side(ui, true, "slideshow-left", frame, width, crate::state::LEFT_WIDTH, 0.0, |ui| {
+                egui::ScrollArea::vertical().id_salt("slideshow-left-scroll").show(ui, |ui| classic::left_column(app, ui));
             });
-        } else {
-            ui.scope_builder(egui::UiBuilder::new().max_rect(col.shrink2(vec2(10.0, 8.0))), |ui| {
-                egui::ScrollArea::vertical().id_salt("slideshow-right-scroll").show(ui, |ui| right_column(app, ui));
-            });
+            if let Some(w) = resized {
+                app.ui.left_width = w;
+            }
         }
-    }
-    if crate::module::module_edge(app, crate::module::Edge::Left) {
-        let col = crate::panels::split_side(ui, &mut area, true, "slideshow-left", &mut app.ui.left_width, crate::state::LEFT_WIDTH);
-        paint_side(ui, col);
-        if dense.is_some() {
-            ui.scope_builder(egui::UiBuilder::new().max_rect(col), |ui| {
-                crate::module_form::column(ui, col, "slideshow-left-scroll", |ui| left_column(app, ui));
+        if crate::module::module_edge(app, crate::module::Edge::Right) {
+            let width = app.ui.right_width;
+            let resized = crate::panels::resizable_side(ui, false, "slideshow-right", frame, width, crate::state::RIGHT_WIDTH, 0.0, |ui| {
+                egui::ScrollArea::vertical().id_salt("slideshow-right-scroll").show(ui, |ui| classic::right_column(app, ui));
             });
-        } else {
-            ui.scope_builder(egui::UiBuilder::new().max_rect(col.shrink2(vec2(10.0, 8.0))), |ui| {
-                egui::ScrollArea::vertical().id_salt("slideshow-left-scroll").show(ui, |ui| left_column(app, ui));
-            });
+            if let Some(w) = resized {
+                app.ui.right_width = w;
+            }
+        }
+        area = ui.available_rect_before_wrap();
+    } else {
+        let paint_side = |ui: &mut egui::Ui, col: Rect| {
+            let fill = match dense {
+                Some(s) => s.panel,
+                None => t.chrome,
+            };
+            ui.painter().rect_filled(col, 0.0, fill);
+        };
+        if crate::module::module_edge(app, crate::module::Edge::Right) {
+            let col = crate::panels::split_side(ui, &mut area, false, "slideshow-right", &mut app.ui.right_width, crate::state::RIGHT_WIDTH);
+            paint_side(ui, col);
+            if dense.is_some() {
+                ui.scope_builder(egui::UiBuilder::new().max_rect(col), |ui| {
+                    crate::module_form::column(ui, col, "slideshow-right-scroll", |ui| right_column(app, ui));
+                });
+            } else {
+                ui.scope_builder(egui::UiBuilder::new().max_rect(col.shrink2(vec2(10.0, 8.0))), |ui| {
+                    egui::ScrollArea::vertical().id_salt("slideshow-right-scroll").show(ui, |ui| right_column(app, ui));
+                });
+            }
+        }
+        if crate::module::module_edge(app, crate::module::Edge::Left) {
+            let col = crate::panels::split_side(ui, &mut area, true, "slideshow-left", &mut app.ui.left_width, crate::state::LEFT_WIDTH);
+            paint_side(ui, col);
+            if dense.is_some() {
+                ui.scope_builder(egui::UiBuilder::new().max_rect(col), |ui| {
+                    crate::module_form::column(ui, col, "slideshow-left-scroll", |ui| left_column(app, ui));
+                });
+            } else {
+                ui.scope_builder(egui::UiBuilder::new().max_rect(col.shrink2(vec2(10.0, 8.0))), |ui| {
+                    egui::ScrollArea::vertical().id_salt("slideshow-left-scroll").show(ui, |ui| left_column(app, ui));
+                });
+            }
         }
     }
     if crate::module::edge_visible(app, crate::module::Edge::Bottom) {
@@ -1465,6 +1489,338 @@ fn right_column(app: &mut LccApp, ui: &mut egui::Ui) {
                 }
             }
             Err(e) => log::warn!("slideshow settings: {e}"),
+        }
+    }
+}
+
+/// Classic's own side columns: the rows as they were before the new look (folding headers, plain checkboxes and
+/// sliders), so Classic stays as it was. The new look's columns are `left_column` and `right_column` above.
+mod classic {
+    use super::*;
+
+    fn heading(ui: &mut egui::Ui, text: &str) -> bool {
+        let r = crate::widgets::folding_section(ui, &format!("slideshow:{text}"), egui::RichText::new(crate::i18n::tr(text)).strong(), true, |_| ());
+        r.fully_open() || r.openness > 0.0
+    }
+
+    pub(super) fn left_column(app: &mut LccApp, ui: &mut egui::Ui) {
+        ui.label(egui::RichText::new(crate::i18n::tr("Template Browser")).strong());
+        let current = app.ui.slides.template.clone();
+        tidy_folders(app);
+        // built-in templates show in the UI language, the user's own as named
+        let mut rows: Vec<crate::template_browser::Row> = builtin_templates()
+            .into_iter()
+            .map(|t| crate::template_browser::Row { shown: crate::i18n::tr(&t.name).to_string(), name: t.name, builtin: true, folder: None })
+            .collect();
+        rows.extend(app.ui.slides.templates.iter().map(|t| crate::template_browser::Row {
+            name: t.name.clone(),
+            shown: t.name.clone(),
+            builtin: false,
+            folder: t.folder.clone(),
+        }));
+        let ids =
+            crate::template_browser::Ids { template: "slideshowTemplate:", folder: "slideshowTemplateFolder:", salt: "slideshow-template-folder" };
+        let actions = crate::template_browser::show(ui, &ids, &rows, &app.ui.slides.template_folders, Some(current.as_str()));
+        let ctx = ui.ctx().clone();
+        crate::template_browser::dispatch(app, &ctx, actions, &TEMPLATE_CMDS);
+        let draft_id = egui::Id::new("slideshow-template-name");
+        let mut draft: String = ui.data(|d| d.get_temp(draft_id)).unwrap_or_default();
+        ui.horizontal(|ui| {
+            let r = ui.add(egui::TextEdit::singleline(&mut draft).desired_width(120.0).hint_text(crate::i18n::tr("Name")));
+            crate::access::label(&r, "Template name");
+            if ui.button(crate::i18n::tr("Save Template")).clicked()
+                && let Err(e) = app.run("slideshow.saveTemplate", json!({"name": draft}))
+            {
+                app.toast_error(ui.ctx(), e);
+            }
+        });
+        ui.add_space(10.0);
+        ui.label(egui::RichText::new(crate::i18n::tr("Saved Slideshows")).strong());
+        migrate_saved(app);
+        let saved: Vec<(u64, String, usize)> = saved_list(app).into_iter().map(|s| (s.id.0, s.name, s.photos.len())).collect();
+        let count = saved.len();
+        let open = app.ui.slides.open_id;
+        for (id, name, n) in saved {
+            let r = ui.selectable_label(open == Some(id), format!("{name} ({n})"));
+            if r.clicked() {
+                let _ = app.run("slideshow.openSaved", json!({"id": id}));
+            }
+            r.context_menu(|ui| {
+                if ui.button(crate::i18n::tr("Delete")).clicked() {
+                    let _ = app.run("slideshow.deleteSaved", json!({"id": id}));
+                }
+            });
+        }
+        if ui.button(crate::i18n::tr("Create Saved Slideshow")).clicked() {
+            let name = if draft.trim().is_empty() { crate::i18n::tr_format!("Slideshow {n}", n = count + 1) } else { draft.clone() };
+            if let Err(e) = app.run("slideshow.saveSlideshow", json!({"name": name})) {
+                app.toast_error(ui.ctx(), e);
+            }
+        }
+        ui.data_mut(|d| d.insert_temp(draft_id, draft));
+    }
+
+    fn rgb(ui: &mut egui::Ui, c: &mut [u8; 3]) -> bool {
+        let r = crate::color_readout::on_picker(ui.color_edit_button_srgb(c), *c);
+        crate::access::label(&r, "Color");
+        r.changed()
+    }
+
+    fn pct(ui: &mut egui::Ui, label: &str, v: &mut f32, max: f32) -> bool {
+        ui.add(egui::Slider::new(v, 0.0..=max).text(crate::i18n::tr(label))).changed()
+    }
+
+    fn anchor_combo(ui: &mut egui::Ui, id: impl std::hash::Hash + std::fmt::Debug, a: &mut Anchor) -> bool {
+        const ALL: [Anchor; 9] = [
+            Anchor::TopLeft,
+            Anchor::Top,
+            Anchor::TopRight,
+            Anchor::Left,
+            Anchor::Center,
+            Anchor::Right,
+            Anchor::BottomLeft,
+            Anchor::Bottom,
+            Anchor::BottomRight,
+        ];
+        let name = |x: Anchor| {
+            crate::i18n::tr(match x {
+                Anchor::TopLeft => "Top Left",
+                Anchor::Top => "Top",
+                Anchor::TopRight => "Top Right",
+                Anchor::Left => "Left",
+                Anchor::Center => "Center",
+                Anchor::Right => "Right",
+                Anchor::BottomLeft => "Bottom Left",
+                Anchor::Bottom => "Bottom",
+                Anchor::BottomRight => "Bottom Right",
+            })
+        };
+        let mut changed = false;
+        egui::ComboBox::from_id_salt(id).selected_text(name(*a)).show_ui(ui, |ui| {
+            for x in ALL {
+                if ui.selectable_label(*a == x, name(x)).clicked() {
+                    *a = x;
+                    changed = true;
+                }
+            }
+        });
+        changed
+    }
+
+    /// Options, Layout, Overlays, Backdrop, Titles, Playback, Music — edited on a copy, applied with
+    /// `slideshow.set` when anything changed (so the control channel sees the same path).
+    pub(super) fn right_column(app: &mut LccApp, ui: &mut egui::Ui) {
+        let before = app.ui.slides.settings.clone();
+        let mut s = before.clone();
+        let mut ch = false;
+        if heading(ui, "Options") {
+            ch |= ui.checkbox(&mut s.options.zoom_to_fill, crate::i18n::tr("Zoom to Fill Frame")).changed();
+            ui.horizontal(|ui| {
+                ch |= ui.checkbox(&mut s.options.stroke, crate::i18n::tr("Stroke Border")).changed();
+                ch |= rgb(ui, &mut s.options.stroke_color);
+            });
+            if s.options.stroke {
+                ch |= pct(ui, "Width", &mut s.options.stroke_width, 0.05);
+            }
+            ch |= ui.checkbox(&mut s.options.shadow, crate::i18n::tr("Cast Shadow")).changed();
+            if s.options.shadow {
+                ch |= pct(ui, "Opacity", &mut s.options.shadow_opacity, 1.0);
+                ch |= pct(ui, "Offset", &mut s.options.shadow_offset, 0.1);
+                ch |= pct(ui, "Radius", &mut s.options.shadow_radius, 0.1);
+                ch |= ui.add(egui::Slider::new(&mut s.options.shadow_angle, -180.0..=180.0).text(crate::i18n::tr("Angle"))).changed();
+            }
+        }
+        if heading(ui, "Layout") {
+            ch |= ui.checkbox(&mut s.layout.show_guides, crate::i18n::tr("Show Guides")).changed();
+            ch |= ui.checkbox(&mut s.layout.linked, crate::i18n::tr("Link All")).changed();
+            let names = ["Left", "Top", "Right", "Bottom"];
+            for k in 0..4 {
+                let mut v = s.layout.margins[k];
+                if pct(ui, names[k], &mut v, 0.45) {
+                    ch = true;
+                    if s.layout.linked {
+                        s.layout.margins = [v; 4];
+                    } else {
+                        s.layout.margins[k] = v;
+                    }
+                }
+            }
+            let aspect = |a: Aspect| {
+                crate::i18n::tr(match a {
+                    Aspect::Screen => "Screen",
+                    Aspect::Wide16x9 => "Wide (16:9)",
+                    Aspect::Classic4x3 => "Classic (4:3)",
+                })
+            };
+            egui::ComboBox::from_id_salt("slideshow-aspect").selected_text(aspect(s.layout.aspect)).show_ui(ui, |ui| {
+                for a in [Aspect::Screen, Aspect::Wide16x9, Aspect::Classic4x3] {
+                    if ui.selectable_label(s.layout.aspect == a, aspect(a)).clicked() {
+                        s.layout.aspect = a;
+                        ch = true;
+                    }
+                }
+            });
+        }
+        if heading(ui, "Overlays") {
+            let o = &mut s.overlays;
+            ch |= ui.checkbox(&mut o.identity_plate, crate::i18n::tr("Identity Plate")).changed();
+            if o.identity_plate {
+                let r = ui.add(egui::TextEdit::singleline(&mut o.plate_text).hint_text(crate::i18n::tr("Identity plate text")));
+                crate::access::label(&r, "Identity plate text");
+                ch |= r.changed();
+                ch |= anchor_combo(ui, "slideshow-plate-anchor", &mut o.plate_anchor);
+                ch |= pct(ui, "Opacity", &mut o.plate_opacity, 1.0);
+                ch |= pct(ui, "Scale", &mut o.plate_size, 0.3);
+            }
+            ui.horizontal(|ui| {
+                ch |= ui.checkbox(&mut o.rating, crate::i18n::tr("Rating Stars")).changed();
+                ch |= rgb(ui, &mut o.rating_color);
+            });
+            ui.horizontal(|ui| {
+                ui.label(crate::i18n::tr("Watermark"));
+                let r = ui.text_edit_singleline(&mut o.watermark);
+                crate::access::label(&r, "Watermark");
+                ch |= r.changed();
+            });
+            let mut remove = None;
+            for (k, t) in o.texts.iter_mut().enumerate() {
+                ui.separator();
+                ui.horizontal(|ui| {
+                    let r = ui.add(egui::TextEdit::singleline(&mut t.text).desired_width(170.0));
+                    crate::access::label(&r, "Text");
+                    ch |= r.changed();
+                    ch |= rgb(ui, &mut t.color);
+                    if ui.small_button("✕").clicked() {
+                        remove = Some(k);
+                    }
+                });
+                ui.horizontal(|ui| {
+                    ch |= anchor_combo(ui, ("slideshow-text-anchor", k), &mut t.anchor);
+                    ch |= ui.checkbox(&mut t.on_photo, crate::i18n::tr("On photo")).changed();
+                    ch |= ui.checkbox(&mut t.shadow, crate::i18n::tr("Shadow")).changed();
+                });
+                ch |= pct(ui, "Size", &mut t.size, 0.3);
+                ch |= pct(ui, "Opacity", &mut t.opacity, 1.0);
+            }
+            if let Some(k) = remove {
+                o.texts.remove(k);
+                ch = true;
+            }
+            ui.horizontal(|ui| {
+                if ui.button(crate::i18n::tr("Add Text")).clicked() {
+                    o.texts.push(TextOverlay::default());
+                    ch = true;
+                }
+                ui.menu_button(crate::i18n::tr("Tokens"), |ui| {
+                    for tok in TOKENS {
+                        if ui.button(*tok).clicked() {
+                            match o.texts.last_mut() {
+                                Some(t) => t.text.push_str(&format!("{{{tok}}}")),
+                                None => o.texts.push(TextOverlay { text: format!("{{{tok}}}"), ..TextOverlay::default() }),
+                            }
+                            ch = true;
+                        }
+                    }
+                });
+            });
+        }
+        if heading(ui, "Backdrop") {
+            let b = &mut s.backdrop;
+            ui.horizontal(|ui| {
+                ui.label(crate::i18n::tr("Background Color"));
+                ch |= rgb(ui, &mut b.color);
+            });
+            ui.horizontal(|ui| {
+                ch |= ui.checkbox(&mut b.wash, crate::i18n::tr("Color Wash")).changed();
+                ch |= rgb(ui, &mut b.wash_color);
+            });
+            if b.wash {
+                ch |= pct(ui, "Opacity", &mut b.wash_opacity, 1.0);
+                ch |= ui.add(egui::Slider::new(&mut b.wash_angle, -180.0..=180.0).text(crate::i18n::tr("Angle"))).changed();
+            }
+            ui.horizontal(|ui| {
+                ui.label(crate::i18n::tr("Background Image"));
+                let r = ui.add(egui::TextEdit::singleline(&mut b.image).hint_text(crate::i18n::tr("image file path")));
+                crate::access::label(&r, "Background Image");
+                ch |= r.changed();
+            });
+            ch |= pct(ui, "Opacity", &mut b.image_opacity, 1.0);
+        }
+        if heading(ui, "Titles") {
+            for (label, tt) in [("Intro Screen", &mut s.titles.intro), ("Ending Screen", &mut s.titles.ending)] {
+                ui.horizontal(|ui| {
+                    ch |= ui.checkbox(&mut tt.enabled, crate::i18n::tr(label)).changed();
+                    ch |= rgb(ui, &mut tt.color);
+                });
+                if tt.enabled {
+                    ch |= ui.checkbox(&mut tt.plate, crate::i18n::tr("Add Identity Plate")).changed();
+                    let r = ui.add(egui::TextEdit::singleline(&mut tt.text).hint_text(crate::i18n::tr("Text")));
+                    crate::access::label(&r, "Text");
+                    ch |= r.changed();
+                }
+            }
+        }
+        if heading(ui, "Playback") {
+            let p = &mut s.playback;
+            ch |= ui.checkbox(&mut p.manual, crate::i18n::tr("Manual Slideshow")).changed();
+            ch |= ui.add(egui::Slider::new(&mut p.slide_secs, 0.5..=30.0).text(crate::i18n::tr("Slides"))).changed();
+            ch |= ui.add(egui::Slider::new(&mut p.fade_secs, 0.0..=10.0).text(crate::i18n::tr("Fades"))).changed();
+            ui.horizontal(|ui| {
+                ch |= ui.checkbox(&mut p.color_fade, crate::i18n::tr("Color")).changed();
+                ch |= rgb(ui, &mut p.fade_color);
+            });
+            ch |= ui.checkbox(&mut p.random, crate::i18n::tr("Random Order")).changed();
+            ch |= ui.checkbox(&mut p.repeat, crate::i18n::tr("Repeat Slideshow")).changed();
+            ch |= ui.checkbox(&mut p.pan_zoom, crate::i18n::tr("Pan and Zoom")).changed();
+            if p.pan_zoom {
+                ch |= pct(ui, "Amount", &mut p.pan_zoom_amount, 1.0);
+            }
+            ch |= ui.checkbox(&mut p.draft, crate::i18n::tr("Draft Quality")).changed();
+        }
+        if heading(ui, "Music") {
+            let m = &mut s.music;
+            ch |= ui.checkbox(&mut m.enabled, crate::i18n::tr("Soundtrack")).changed();
+            if !lcc_classic_slideshow::music::CAN_PLAY {
+                ui.label(egui::RichText::new(crate::i18n::tr("This build plays without sound")).small());
+            }
+            for tr in &m.tracks {
+                ui.label(egui::RichText::new(std::path::Path::new(tr).file_name().and_then(|f| f.to_str()).unwrap_or(tr)).small());
+            }
+            ch |= ui.checkbox(&mut m.fit_to_music, crate::i18n::tr("Fit to Music")).changed();
+            ch |= pct(ui, "Volume", &mut m.volume, 1.0);
+            ch |= ui.add(egui::Slider::new(&mut m.balance, -1.0..=1.0).text(crate::i18n::tr("Balance"))).changed();
+            let path_id = egui::Id::new("slideshow-music-path");
+            let mut path: String = ui.data(|d| d.get_temp(path_id)).unwrap_or_default();
+            ui.horizontal(|ui| {
+                let r = ui.add(egui::TextEdit::singleline(&mut path).desired_width(160.0).hint_text("track.flac"));
+                crate::access::label(&r, "Music");
+                if ui.button(crate::i18n::tr("Add")).clicked() {
+                    match app.run("slideshow.addMusic", json!({"path": path})) {
+                        Ok(_) => path.clear(),
+                        Err(e) => app.toast_error(ui.ctx(), e),
+                    }
+                }
+            });
+            ui.data_mut(|d| d.insert_temp(path_id, path));
+            if !m.tracks.is_empty() && ui.button(crate::i18n::tr("Clear Music")).clicked() {
+                m.tracks.clear();
+                ch = true;
+            }
+        }
+        // addMusic changed the settings under us: keep its tracks
+        if app.ui.slides.settings.music.tracks != before.music.tracks {
+            s.music.tracks = app.ui.slides.settings.music.tracks.clone();
+            s.music.enabled = app.ui.slides.settings.music.enabled;
+        }
+        if ch && s != before {
+            match serde_json::to_value(&s) {
+                Ok(v) => {
+                    if let Err(e) = app.run("slideshow.set", v) {
+                        app.toast_error(ui.ctx(), e);
+                    }
+                }
+                Err(e) => log::warn!("slideshow settings: {e}"),
+            }
         }
     }
 }

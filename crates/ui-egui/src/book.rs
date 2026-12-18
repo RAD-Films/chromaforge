@@ -1470,7 +1470,7 @@ fn left_panels(ui: &mut egui::Ui, app: &mut LccApp, r: Rect) {
 }
 
 fn templates_panel(ui: &mut egui::Ui, app: &mut LccApp) {
-    crate::module_form::note(ui, "Click to apply to the current page; ★ marks favourites.");
+    classic_note(ui, "Click to apply to the current page; ★ marks favourites.", true);
     let all = lcc_book::templates::builtin();
     let favs = app.ui.book.book.favorites.clone();
     let mut groups: Vec<(String, Vec<&lcc_book::templates::Template>)> = Vec::new();
@@ -1720,14 +1720,28 @@ fn auto_panel(ui: &mut egui::Ui, app: &mut LccApp) {
     let ctx = ui.ctx().clone();
     let names: Vec<String> = lcc_book::auto::builtin_presets().into_iter().map(|p| p.name).collect();
     let shown = crate::i18n::tr(&app.ui.book.preset).to_string();
-    crate::module_form::dropdown(ui, "book-preset", "Preset", &shown, |ui| {
-        for n in &names {
-            if ui.selectable_label(*n == app.ui.book.preset, crate::i18n::tr(n)).clicked() {
-                app.ui.book.preset = n.clone();
-                ui.close();
+    if crate::look::dense(ui).is_none() {
+        // Classic: the preset box keeps its set width
+        ui.horizontal(|ui| {
+            ui.label(crate::i18n::tr("Preset"));
+            egui::ComboBox::from_id_salt("book-preset").selected_text(shown.clone()).width(170.0).show_ui(ui, |ui| {
+                for n in &names {
+                    if ui.selectable_label(*n == app.ui.book.preset, crate::i18n::tr(n)).clicked() {
+                        app.ui.book.preset = n.clone();
+                    }
+                }
+            });
+        });
+    } else {
+        crate::module_form::dropdown(ui, "book-preset", "Preset", &shown, |ui| {
+            for n in &names {
+                if ui.selectable_label(*n == app.ui.book.preset, crate::i18n::tr(n)).clicked() {
+                    app.ui.book.preset = n.clone();
+                    ui.close();
+                }
             }
-        }
-    });
+        });
+    }
     match buttons(ui, &[("Auto Layout", "book:autoLayout"), ("Clear Layout", "book:clearLayout")]) {
         Some(0) => op(app, &ctx, "book.autoLayout", json!({})),
         Some(_) => op(app, &ctx, "book.clearLayout", json!({})),
@@ -1756,6 +1770,29 @@ fn page_panel(ui: &mut egui::Ui, app: &mut LccApp) {
     }
     let n = app.ui.book.book.numbers.clone();
     let mut show = n.show;
+    if crate::look::dense(ui).is_none() {
+        // Classic: the number switch and its position on one row, the page's switch and Apply to All on the next
+        ui.horizontal(|ui| {
+            if ui.checkbox(&mut show, crate::i18n::tr("Page Numbers")).changed() {
+                op(app, &ctx, "book.pageNumbers", json!({"show": show}));
+            }
+            if let Some(p) = combo(ui, "book-numpos", "", n.position, &lcc_book::NumberPos::ALL, |p| p.label().into()) {
+                op(app, &ctx, "book.pageNumbers", json!({"position": enum_key(p)}));
+            }
+        });
+        if let PageRef::Page(i) = cur {
+            let mut hide = app.ui.book.book.pages.get(i).is_some_and(|p| p.hide_number);
+            ui.horizontal(|ui| {
+                if ui.checkbox(&mut hide, crate::i18n::tr("Hide Number on This Page")).changed() {
+                    op(app, &ctx, "book.pageNumbers", json!({"page": i + 1, "hide": hide}));
+                }
+                if ui.button(crate::i18n::tr("Apply to All")).clicked() {
+                    op(app, &ctx, "book.pageNumbers", json!({"applyToAll": true}));
+                }
+            });
+        }
+        return;
+    }
     if crate::module_form::check(ui, &mut show, "Page Numbers").changed() {
         op(app, &ctx, "book.pageNumbers", json!({"show": show}));
     }
@@ -1797,7 +1834,7 @@ fn selected_cell(app: &LccApp) -> Option<lcc_book::BookCell> {
 fn cell_panel(ui: &mut egui::Ui, app: &mut LccApp) {
     let ctx = ui.ctx().clone();
     let Some(c) = selected_cell(app) else {
-        crate::module_form::note(ui, "Click a cell on a page to edit it.");
+        classic_note(ui, "Click a cell on a page to edit it.", false);
         return;
     };
     let mut pad = c.padding;
@@ -2001,7 +2038,7 @@ fn type_panel(ui: &mut egui::Ui, app: &mut LccApp) {
     }
     let target = app.ui.book.type_target.key();
     let Some(s) = type_style(app) else {
-        crate::module_form::note(ui, "Select a text cell, or turn on photo or page text.");
+        classic_note(ui, "Select a text cell, or turn on photo or page text.", false);
         return;
     };
     let set = |app: &mut LccApp, patch: Value| op(app, &ctx, "book.type", json!({"target": target, "style": patch}));
@@ -2221,6 +2258,17 @@ fn background_panel(ui: &mut egui::Ui, app: &mut LccApp) {
     {
         set(app, json!({"graphicOpacity": go / 100.0}));
     }
+}
+
+/// A hint line: in Classic as it was (small for the template note, weak for the others), in the new look the
+/// kit's quiet line.
+fn classic_note(ui: &mut egui::Ui, text: &str, small: bool) {
+    if crate::look::dense(ui).is_some() {
+        crate::module_form::note(ui, text);
+        return;
+    }
+    let rich = egui::RichText::new(crate::i18n::tr(text));
+    ui.label(if small { rich.small() } else { rich.weak() });
 }
 
 #[cfg(test)]
