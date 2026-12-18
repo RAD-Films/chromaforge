@@ -1837,9 +1837,11 @@ fn keywording_dense(app: &mut LccApp, ui: &mut egui::Ui, selection: &[PhotoId], 
         let key = |i: usize| crate::menubar::shortcut_text(&format!("Alt+{}", i + 1), mac);
         // a set with nothing in it is one quiet line, not nine empty keys
         let toggled = if none_in_set {
-            form::row(ui, "", g.number_h, |ui, rect| {
+            // (two lines when the column is narrow)
+            form::row(ui, "", 2.0 * g.number_h, |ui, rect| {
                 let d = Draw::of(ui);
-                d.text(rect, egui::Align::Min, rect.center().y, d.dim(), crate::i18n::tr("Photos you add to this set appear here."));
+                let dim = d.dim();
+                ui.put(rect, egui::Label::new(egui::RichText::new(crate::i18n::tr("Photos you add to this set appear here.")).size(dim.size).color(dim.color)).wrap());
                 None
             })
         } else {
