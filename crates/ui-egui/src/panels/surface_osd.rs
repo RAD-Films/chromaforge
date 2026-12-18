@@ -367,13 +367,13 @@ pub fn settings_section(app: &mut LccApp, ui: &mut egui::Ui, t: &Tokens) {
     // the kit slider, as every other slider of the new look (the old one keeps its own in Classic and Modern)
     let kit = crate::look::dense(ui).is_some();
     if kit {
-        let mut size = f64::from(s.size);
+        let mut size = s.size;
         if osd_slider(ui, "osd.size", "Size", &mut size, 0.5, 2.0, 0.05, 2) {
-            s.size = size as f32;
+            s.size = size;
         }
-        let mut opacity = f64::from(s.opacity);
+        let mut opacity = s.opacity;
         if osd_slider(ui, "osd.opacity", "Opacity", &mut opacity, 0.1, 1.0, 0.05, 2) {
-            s.opacity = opacity as f32;
+            s.opacity = opacity;
         }
         let mut ms = s.display_ms as f64;
         if osd_slider(ui, "osd.duration", "Shown for", &mut ms, 500.0, 10_000.0, 100.0, 0) {

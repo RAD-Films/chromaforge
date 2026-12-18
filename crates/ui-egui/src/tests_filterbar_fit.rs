@@ -12,6 +12,7 @@ const T: Duration = Duration::from_secs(60);
 fn filter_bar_fields_never_overlap_or_leave_the_bar() {
     for size in [[1920.0, 1080.0], [1440.0, 900.0], [2560.0, 1552.0]] {
         let mut app = LccApp::new(lcc_engine::Session::with_demo(), Services { png: None, ..Default::default() });
+        app.ui.view = crate::state::ViewMode::PhotoGrid;
         app.ui.settings.compact_layout = true;
         let mut h = Headless::new(app, size, 1.0);
         h.settle(T);

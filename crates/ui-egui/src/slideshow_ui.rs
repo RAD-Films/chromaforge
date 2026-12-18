@@ -983,37 +983,41 @@ pub fn center(app: &mut LccApp, ui: &mut egui::Ui) {
         full_screen_show(app, &ctx);
     }
     let dense = crate::look::dense(ui);
-    let frame = match dense {
-        Some(s) => egui::Frame::NONE.fill(s.panel),
-        None => egui::Frame::NONE.fill(t.chrome).inner_margin(egui::Margin::symmetric(10, 8)),
-    };
-    if crate::module::module_edge(app, crate::module::Edge::Left) {
-        let width = app.ui.left_width;
-        let resized = crate::panels::resizable_side(ui, true, "slideshow-left", frame, width, crate::state::LEFT_WIDTH, 0.0, |ui| {
-            if dense.is_some() {
-                crate::module_form::column(ui, ui.max_rect(), "slideshow-left-scroll", |ui| left_column(app, ui));
-            } else {
-                egui::ScrollArea::vertical().id_salt("slideshow-left-scroll").show(ui, |ui| left_column(app, ui));
-            }
-        });
-        if let Some(w) = resized {
-            app.ui.left_width = w;
-        }
-    }
-    if crate::module::module_edge(app, crate::module::Edge::Right) {
-        let width = app.ui.right_width;
-        let resized = crate::panels::resizable_side(ui, false, "slideshow-right", frame, width, crate::state::RIGHT_WIDTH, 0.0, |ui| {
-            if dense.is_some() {
-                crate::module_form::column(ui, ui.max_rect(), "slideshow-right-scroll", |ui| right_column(app, ui));
-            } else {
-                egui::ScrollArea::vertical().id_salt("slideshow-right-scroll").show(ui, |ui| right_column(app, ui));
-            }
-        });
-        if let Some(w) = resized {
-            app.ui.right_width = w;
-        }
-    }
+    // the side columns are split off the window's width (as Book, Print and Web do), then the filmstrip under what is left
     let mut area = ui.available_rect_before_wrap();
+    let paint_side = |ui: &mut egui::Ui, col: Rect| {
+        let fill = match dense {
+            Some(s) => s.panel,
+            None => t.chrome,
+        };
+        ui.painter().rect_filled(col, 0.0, fill);
+    };
+    if crate::module::module_edge(app, crate::module::Edge::Right) {
+        let col = crate::panels::split_side(ui, &mut area, false, "slideshow-right", &mut app.ui.right_width, crate::state::RIGHT_WIDTH);
+        paint_side(ui, col);
+        if dense.is_some() {
+            ui.scope_builder(egui::UiBuilder::new().max_rect(col), |ui| {
+                crate::module_form::column(ui, col, "slideshow-right-scroll", |ui| right_column(app, ui));
+            });
+        } else {
+            ui.scope_builder(egui::UiBuilder::new().max_rect(col.shrink2(vec2(10.0, 8.0))), |ui| {
+                egui::ScrollArea::vertical().id_salt("slideshow-right-scroll").show(ui, |ui| right_column(app, ui));
+            });
+        }
+    }
+    if crate::module::module_edge(app, crate::module::Edge::Left) {
+        let col = crate::panels::split_side(ui, &mut area, true, "slideshow-left", &mut app.ui.left_width, crate::state::LEFT_WIDTH);
+        paint_side(ui, col);
+        if dense.is_some() {
+            ui.scope_builder(egui::UiBuilder::new().max_rect(col), |ui| {
+                crate::module_form::column(ui, col, "slideshow-left-scroll", |ui| left_column(app, ui));
+            });
+        } else {
+            ui.scope_builder(egui::UiBuilder::new().max_rect(col.shrink2(vec2(10.0, 8.0))), |ui| {
+                egui::ScrollArea::vertical().id_salt("slideshow-left-scroll").show(ui, |ui| left_column(app, ui));
+            });
+        }
+    }
     if crate::module::edge_visible(app, crate::module::Edge::Bottom) {
         let film = Rect::from_min_max(pos2(area.left(), area.bottom() - app.ui.film_height()), area.max);
         area.max.y = film.top();
