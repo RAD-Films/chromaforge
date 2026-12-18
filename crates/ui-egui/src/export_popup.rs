@@ -874,7 +874,6 @@ pub(crate) fn summary(app: &mut LccApp, f: &ExportForm<'_>) -> [String; 2] {
         F::Dng | F::RenderedDng => "DNG",
         F::Original => crate::i18n::tr("original"),
     };
-    let plural = if files == 1 { "" } else { "s" };
     let sub = f.opts.subfolder.trim();
     let place = match f.opts.destination_mode {
         D::SpecificFolder if f.dir.trim().is_empty() => crate::i18n::tr("a folder you choose").to_string(),
@@ -884,7 +883,7 @@ pub(crate) fn summary(app: &mut LccApp, f: &ExportForm<'_>) -> [String; 2] {
         D::SameAsOriginal if sub.is_empty() => crate::i18n::tr("the folder of each original").to_string(),
         D::SameAsOriginal => crate::i18n::tr_format!("“{}” next to the originals", sub),
     };
-    let first = crate::i18n::tr_format!("{files} {kind} file{plural} into {place}", files = files, kind = kind, plural = plural, place = place);
+    let first = crate::i18n::tr_format!("{files} × {kind} into {place}", files = files, kind = kind, place = place);
     let two = lcc_engine::gpu::adapters().iter().filter(|e| e.usable).count() >= 2;
     let st = &app.ui.settings;
     let cards = if two && !st.export_cpu_only && st.export_cards == lcc_engine::export::ExportCards::Both { crate::i18n::tr("Using both graphics cards").to_string() } else { String::new() };
