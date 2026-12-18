@@ -85,6 +85,7 @@ pub mod lightroom_destination;
 pub mod lightroom_import;
 pub mod links;
 pub mod look;
+pub mod module_form;
 pub mod loupe_timing;
 pub mod lrc_menus;
 pub mod machine_test;
@@ -243,6 +244,10 @@ mod tests_develop_panels;
 #[cfg(test)]
 mod tests_dialog_fit;
 #[cfg(test)]
+mod tests_nui_dialogs;
+#[cfg(test)]
+mod tests_nui_modules;
+#[cfg(test)]
 mod tests_dialog_frame;
 #[cfg(test)]
 mod tests_dialog_settings;
@@ -355,6 +360,8 @@ mod tests_loading_cell;
 #[cfg(test)]
 mod tests_look_perf;
 #[cfg(test)]
+mod tests_quiet;
+#[cfg(test)]
 mod tests_loupe_area;
 #[cfg(test)]
 mod tests_lrc_menus;
@@ -398,8 +405,6 @@ mod tests_modules;
 mod tests_mouse_nav;
 #[cfg(test)]
 mod tests_new_grid;
-#[cfg(test)]
-mod tests_nui_dialogs;
 #[cfg(test)]
 mod tests_offline;
 #[cfg(test)]

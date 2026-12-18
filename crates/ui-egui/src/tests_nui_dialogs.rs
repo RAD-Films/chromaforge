@@ -206,3 +206,64 @@ fn small_dialogs_draw_in_the_compact_look() {
         shot(&mut h, "menu-bar");
     }
 }
+
+/// Every dialog a command opens keeps each of its rows inside its window's sides, at a normal window size
+/// (no label, key or field runs out past the card's edge).
+#[test]
+fn no_dialog_row_passes_its_card() {
+    let mut h = app(true, [1366.0, 768.0]);
+    h.app.session.trash = Some(std::sync::Arc::new(|_| Ok(())));
+    h.settle(Duration::from_secs(60));
+    let listed: Vec<String> = crate::menus::ui_commands().map(|c| c.0.to_string()).filter(|id| id.starts_with("dialog.")).collect();
+    let mut bad: Vec<String> = Vec::new();
+    for id in listed.iter().map(String::as_str).chain(["view.viewOptions", "app.about"]) {
+        let _ = h.request("engine.execute", json!({"command": "module.library", "params": {}}), T);
+        h.settle(Duration::from_secs(60));
+        // (what the window behind the dialog already shows is not the dialog's)
+        let behind: Vec<(String, egui::Rect)> = h.app.widgets.clone();
+        let _ = h.request("engine.execute", json!({"command": id, "params": {}}), T);
+        h.settle(Duration::from_secs(60));
+        if id != "dialog.print" && h.app.ui.dialog.is_some()
+            && let Some(window) = h.app.widgets.iter().find(|(w, _)| w == "dialog:window").map(|(_, r)| *r)
+        {
+            for (w, r) in h.app.widgets.iter() {
+                // (the rows a dialog draws: ticks, fields, drop-downs, sliders, radios and its own keys)
+                let mine = ["check:", "field:", "combo:", "radio:", "slider:", "formBand:", "button:dialog", "dropdown:"].iter().any(|p| w.starts_with(p));
+                let skip = !mine || w.starts_with("dialog:");
+                if skip || behind.iter().any(|(b, br)| b == w && br == r) || !window.contains(r.center()) || r.width() < 2.0 || r.width() > window.width() * 0.95 || r.height() > window.height() * 0.95 {
+                    continue;
+                }
+                if r.right() > window.right() - 6.0 || r.left() < window.left() + 6.0 {
+                    bad.push(format!("{id}: {w} {r:?} past the window {window:?}"));
+                }
+            }
+        }
+        h.app.ui.dialog = None;
+        let _ = h.request("engine.execute", json!({"command": "dialog.identityPlateSetup", "params": {"close": "cancel"}}), T);
+        let _ = h.request("ui.key", json!({"key": "Escape"}), T);
+        h.step();
+    }
+    assert!(bad.is_empty(), "rows past their card:\n{}", bad.join("\n"));
+}
+
+/// The profile menu under the Profile row, with Favorites and Recent as named groups.
+#[test]
+fn the_profile_menu_names_its_favorites_and_recent() {
+    let dir = std::env::var_os("NUI_SHOTS").map(std::path::PathBuf::from);
+    let mut h = app(true, [1366.0, 900.0]);
+    let r = h.request("ui.set", json!({"view": "detail"}), T);
+    assert_eq!(r["ok"], true, "{r}");
+    h.app.ui.right = crate::state::RightPanel::Edit;
+    h.app.session.profile_favorites = vec!["lc.portrait".into()];
+    h.app.session.profile_recent = vec!["lc.vivid".into()];
+    h.settle(Duration::from_secs(60));
+    let r = h.request("ui.clickWidget", json!({"id": "dropdown:profile"}), T);
+    assert_eq!(r["ok"], true, "{r}");
+    h.settle(Duration::from_secs(60));
+    let has = |id: &str| h.app.widgets.iter().any(|(w, _)| w == id);
+    assert!(has("profileMenu:fav:lc.portrait"), "the Favorites group lists its profile");
+    assert!(has("profileMenu:recent:lc.vivid"), "the Recent group lists its profile");
+    if let Some(d) = &dir {
+        save(d, "profile-menu.png", &h.paint());
+    }
+}

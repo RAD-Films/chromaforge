@@ -786,3 +786,71 @@ fn the_how_and_apply_cards_draw_for_copy_and_move_in_compact() {
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// Narrow Import settings in Compact (318 and 450 px wide): Copy / Move / Add in place read whole (two rows when the
+/// keys do not fit), and no key or label there ends in "…" unless that is its own text (the full text of a cut one is
+/// its hover text, which is not painted until the pointer is over it).
+#[test]
+fn narrow_import_settings_cut_no_key_or_label_in_compact() {
+    let dir = folder("narrow", 2);
+    // (every text these panels draw that ends in … by itself)
+    let own = [
+        "Choose…",
+        "Manage Presets…",
+        "Add a preset…",
+        "Add another preset…",
+        "Custom…",
+        "Import Collection…",
+        "Browse Folder…",
+        "Import Individual Files…",
+        "Save as Smart Collection…",
+    ];
+    for width in [318.0_f32, 450.0] {
+        let services =
+            crate::Services { png: None, pick_folder: Some(Box::new(|| Some("E:/Photos/2026/Weddings".to_string()))), ..Default::default() };
+        let mut app = LccApp::new(lcc_engine::Session::new(), services);
+        app.ui.view = ViewMode::PhotoGrid;
+        app.ui.settings.compact_layout = true;
+        let mut h = Headless::new(app, [1920.0, 1080.0], 1.0);
+        exec(&mut h, "library.browse", json!({"path": dir.to_string_lossy()}));
+        exec(&mut h, "library.selectAll", json!({}));
+        h.app.ui.import_settings_width = width;
+        let ids: Vec<String> = h.app.session.presets.iter().take(2).map(|p| p.id.clone()).collect();
+        let o = &mut h.app.ui.settings.import_tab.opts;
+        o.copy = true;
+        o.move_files = false;
+        o.destination = "E:/Photos/2026/Weddings/Harbour Wedding/Originals/Day One".into();
+        o.organize = "date".into();
+        o.rename = "HW_{seq:4}".into();
+        o.presets = ids;
+        h.settle(SETTLE);
+        for id in ["button:importHow-0", "button:importHow-1", "button:importHow-2"] {
+            let r = widget_rect(&h, id).unwrap_or_else(|| panic!("{width}: {id} is drawn"));
+            assert!(r.width() >= 40.0, "{width}: {id} {r:?} has room for its name");
+        }
+        let column = widget_rect(&h, "importSettings").or_else(|| widget_rect(&h, "panel:importTab")).expect("the settings column");
+        for id in ["button:importHow-0", "button:importHow-1", "button:importHow-2", "label:importExample", "button:importDest"] {
+            let r = widget_rect(&h, id).unwrap_or_else(|| panic!("{width}: {id} is drawn"));
+            assert!(column.expand(1.0).contains_rect(r), "{width}: {id} {r:?} stays inside {column:?}");
+        }
+        if let Ok(out) = std::env::var("LCC_SNAP_DIR") {
+            let img = h.snapshot(SETTLE);
+            let rgba = lcc_raster::Rgba8::from_fn(img.size[0], img.size[1], |x, y| {
+                img.pixels.get(y * img.size[0] + x).map_or([0, 0, 0, 255], |c| c.to_array())
+            });
+            let o = lcc_engine::export::ExportOptions { format: lcc_engine::export::ExportFormat::Png, ..Default::default() };
+            let _ = std::fs::write(
+                std::path::Path::new(&out).join(format!("import-narrow-{width}.png")),
+                lcc_engine::export::encode_image(&rgba, &o).unwrap_or_default(),
+            );
+        }
+        let cut: Vec<String> = h
+            .painted_text()
+            .into_iter()
+            .filter(|t| t.ends_with('…') && !own.contains(&t.as_str()) && t != "…" && !t.starts_with("lc-ui-importtab"))
+            .collect();
+        assert!(cut.is_empty(), "{width}: texts cut with … and no hover of their own: {cut:?}");
+        assert!(!h.painted_text().iter().any(|t| t.starts_with('…') && t != "…"), "{width}: no text is cut at its front");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}

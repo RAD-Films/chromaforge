@@ -1186,7 +1186,14 @@ fn cmd(app: &mut LccApp, ctx: &egui::Context, id: &str, p: Value) {
     }
 }
 
+/// The new look's panels and bars.
+#[path = "print_dense.rs"]
+mod dense;
+
 fn toolbar(ui: &mut egui::Ui, app: &mut LccApp) {
+    if let Some(s) = crate::look::dense(ui) {
+        return dense::toolbar(ui, app, s);
+    }
     let t = Tokens::get(ui.ctx());
     let n = document(app).map(|d| d.0.pages.len()).unwrap_or(0);
     let photos = job_photos(app, false).len();
@@ -1244,15 +1251,25 @@ fn center(ui: &mut egui::Ui, app: &mut LccApp) {
         let left = crate::panels::split_side(ui, &mut area, true, "print:left", &mut app.ui.left_width, crate::state::LEFT_WIDTH);
         p.rect_filled(left, 0.0, t.chrome);
         p.line_segment([left.right_top(), left.right_bottom()], Stroke::new(1.0, t.divider));
-        let mut child = ui.new_child(egui::UiBuilder::new().max_rect(left.shrink(10.0)));
-        template_browser(&mut child, app);
+        if crate::look::dense(ui).is_some() {
+            let mut child = ui.new_child(egui::UiBuilder::new().max_rect(left));
+            dense::template_browser(&mut child, app);
+        } else {
+            let mut child = ui.new_child(egui::UiBuilder::new().max_rect(left.shrink(10.0)));
+            template_browser(&mut child, app);
+        }
     }
     if crate::module::module_edge(app, Edge::Right) {
         let right = crate::panels::split_side(ui, &mut area, false, "print:right", &mut app.ui.right_width, crate::state::RIGHT_WIDTH);
         p.rect_filled(right, 0.0, t.chrome);
         p.line_segment([right.left_top(), right.left_bottom()], Stroke::new(1.0, t.divider));
-        let mut child = ui.new_child(egui::UiBuilder::new().max_rect(right.shrink(10.0)));
-        settings_panels(&mut child, app);
+        if crate::look::dense(ui).is_some() {
+            let mut child = ui.new_child(egui::UiBuilder::new().max_rect(right));
+            dense::settings_panels(&mut child, app);
+        } else {
+            let mut child = ui.new_child(egui::UiBuilder::new().max_rect(right.shrink(10.0)));
+            settings_panels(&mut child, app);
+        }
     }
     app.canvas_rect = Some(area);
     canvas(ui, app, area);
@@ -1832,6 +1849,9 @@ fn color_management(ui: &mut egui::Ui, app: &mut LccApp, ctx: &egui::Context) {
 }
 
 fn page_setup_bar(ui: &mut egui::Ui, app: &mut LccApp, r: Rect) {
+    if crate::look::dense(ui).is_some() {
+        return dense::page_setup_bar(ui, app, r);
+    }
     let ctx = ui.ctx().clone();
     let mut child = ui.new_child(egui::UiBuilder::new().max_rect(r).layout(egui::Layout::left_to_right(egui::Align::Center)));
     let s = app.print.settings.page.size;
@@ -1878,7 +1898,10 @@ fn canvas(ui: &mut egui::Ui, app: &mut LccApp, area: Rect) {
     let t = Tokens::get(ui.ctx());
     let p = ui.painter_at(area);
     p.rect_filled(area, 0.0, t.canvas);
-    let bar = Rect::from_min_size(area.min + vec2(12.0, 6.0), vec2(area.width() - 24.0, 28.0));
+    let bar = match crate::look::dense(ui) {
+        Some(s) => Rect::from_min_size(area.min, vec2(area.width(), s.grid.footer_h)),
+        None => Rect::from_min_size(area.min + vec2(12.0, 6.0), vec2(area.width() - 24.0, 28.0)),
+    };
     page_setup_bar(ui, app, bar);
     let (doc, _) = match document(app) {
         Ok(d) => d,

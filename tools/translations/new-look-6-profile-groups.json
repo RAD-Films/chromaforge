@@ -1,0 +1,24 @@
+{
+  "messages": {
+    "Groups with built-in profiles can be hidden.": {
+      "cs": "Skupiny s vestavěnými profily lze skrýt.",
+      "de": "Gruppen mit eingebauten Profilen lassen sich ausblenden.",
+      "es": "Los grupos con perfiles integrados se pueden ocultar.",
+      "fi": "Sisäänrakennettuja profiileja sisältävät ryhmät voi piilottaa.",
+      "fr": "Les groupes contenant des profils intégrés peuvent être masqués.",
+      "id": "Grup dengan profil bawaan dapat disembunyikan.",
+      "it": "I gruppi con profili integrati si possono nascondere.",
+      "ja": "内蔵プロファイルを含むグループは非表示にできます。",
+      "ka": "ჩაშენებული პროფილების მქონე ჯგუფების დამალვა შეიძლება.",
+      "pl": "Grupy z wbudowanymi profilami można ukryć.",
+      "pt-br": "Grupos com perfis integrados podem ser ocultados.",
+      "ru": "Группы со встроенными профилями можно скрыть.",
+      "sv": "Grupper med inbyggda profiler kan döljas.",
+      "uk": "Групи з вбудованими профілями можна приховати.",
+      "vi": "Nhóm có hồ sơ tích hợp có thể ẩn.",
+      "zh-hans": "含内置配置文件的分组可以隐藏。",
+      "zh-hant": "含內建描述檔的群組可以隱藏。"
+    }
+  },
+  "formats": {}
+}

@@ -447,17 +447,9 @@ pub fn checkbox(ui: &mut Ui, value: &mut bool, text: impl Into<egui::WidgetText>
     let text = text.into();
     if lib_form(ui) {
         let h = crate::look::style_of(ui).grid.control_h;
-        return crate::panels::lib_form::row(ui, "", h, |ui, rect| {
-            // a long name is cut at its end to fit the column (its whole text is the tooltip)
-            let s = crate::look::style_of(ui);
-            let full = text.text().to_string();
-            let font = egui::FontId::proportional(s.text.body);
-            let painter = ui.painter().clone();
-            let room = rect.width() - s.grid.tick - 2.0 * s.grid.step;
-            let shown = crate::panels::lib_form::cut_end(&full, room, |t| painter.layout_no_wrap(t.to_string(), font.clone(), s.ink).size().x);
-            let r = crate::look::parts::check(ui, value, &shown);
-            if shown != full { r.on_hover_text(full) } else { r }
-        });
+        let _ = h;
+        // a name too long for the column wraps under itself
+        return crate::panels::lib_form::flow(ui, "", |ui| dense_check(ui, value, text.text()));
     }
     in_control_column(ui, |ui| if crate::look::active(ui.ctx()) { dense_check(ui, value, text.text()) } else { ui.checkbox(value, text) })
 }
@@ -538,7 +530,11 @@ pub fn group_begin(ui: &mut Ui, title: Option<&str>) {
         ui.add_space(s.grid.step);
         if let Some(title) = title.filter(|s| !s.is_empty()) {
             ui.label(RichText::new(crate::i18n::tr(title)).font(t.semibold(s.text.body)).color(s.ink));
-            crate::widgets::register(ui.ctx(), format!("formBand:{title}"), Rect::from_min_size(egui::pos2(rect.left(), top), vec2(rect.width(), 18.0)));
+            crate::widgets::register(
+                ui.ctx(),
+                format!("formBand:{title}"),
+                Rect::from_min_size(egui::pos2(rect.left(), top), vec2(rect.width(), 18.0)),
+            );
         }
         let open = OpenGroup { shape, top, left: rect.left() - DENSE_CARD_PAD, right: rect.right() + DENSE_CARD_PAD };
         ui.ctx().data_mut(|d| d.insert_temp(group_key(ui), open));

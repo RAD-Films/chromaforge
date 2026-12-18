@@ -117,6 +117,29 @@ pub fn cut_end(text: &str, room: f32, measure: impl Fn(&str) -> f32) -> String {
     "…".to_string()
 }
 
+/// A path (or a line holding one) cut in its middle with "…" so that it fits `room`: its drive or first folder
+/// stays at the head, and as much of the end as fits stays at the tail ("E:/…/2026/Weddings").
+pub fn cut_path(text: &str, room: f32, measure: impl Fn(&str) -> f32) -> String {
+    if measure(text) <= room {
+        return text.to_string();
+    }
+    let chars: Vec<char> = text.chars().collect();
+    // the head ends at the first separator that follows the drive or first name
+    let head_end = chars.iter().position(|c| *c == '/' || *c == '\\').map_or(0, |i| i + 1);
+    let head: String = chars.iter().take(head_end).collect();
+    for start in 0..chars.len() {
+        if start < head_end {
+            continue;
+        }
+        let tail: String = chars.iter().skip(start).collect();
+        let candidate = format!("{head}…{tail}");
+        if measure(&candidate) <= room {
+            return candidate;
+        }
+    }
+    cut_end(text, room, measure)
+}
+
 /// A sunken field of the look with the shared text field drawn inside it, frameless: `field` is the text field
 /// (its hint, id and width are the caller's), `lines` how many lines the box holds. The face follows the focus.
 pub fn text_in(ui: &mut Ui, rect: Rect, field: crate::text_field::TextField<'_>, widget: &str, lines: usize) -> crate::text_field::TextFieldResponse {

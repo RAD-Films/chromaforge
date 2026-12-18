@@ -85,6 +85,8 @@ pub struct HeadlessView {
     owed: Vec<egui::Event>,
     /// The last AccessKit tree update (when `ctx.enable_accesskit()` is on): what a screen reader sees.
     pub access: Option<egui::accesskit::TreeUpdate>,
+    /// When the last frame asked to be drawn again (`Duration::MAX`: not until something happens).
+    pub repaint_delay: Duration,
 }
 
 impl Default for HeadlessView {
@@ -108,6 +110,7 @@ impl HeadlessView {
             clipboard: String::new(),
             owed: vec![],
             access: None,
+            repaint_delay: Duration::MAX,
         }
     }
 
@@ -162,6 +165,7 @@ impl HeadlessView {
                 self.clipboard.clone_from(text);
             }
         }
+        self.repaint_delay = out.viewport_output.get(&ViewportId::ROOT).map_or(Duration::MAX, |v| v.repaint_delay);
         let commands = out.viewport_output.remove(&ViewportId::ROOT).map(|v| v.commands).unwrap_or_default();
         // what a desktop host does with a cut, copy or paste request (egui-winit): the event, next frame
         for c in &commands {
@@ -392,6 +396,65 @@ impl Headless {
                 _ => {}
             }
         }
+    }
+
+    /// Harness measure (`harness.idle`): settle, then play `secs` seconds of a screen nobody touches, the way a
+    /// desktop host does: a frame only when the last one asked for another (`request_repaint`,
+    /// `request_repaint_after`, a discarded pass). Returns the frames drawn, the passes they took, and who
+    /// asked (`file:line reason`, with a count).
+    pub fn idle(&mut self, secs: f64) -> Value {
+        self.settle(Duration::from_secs(20));
+        // give the worker threads (renders, scans) three real seconds to finish and the screen to catch up
+        let t0 = Instant::now();
+        while t0.elapsed() < Duration::from_secs(3) {
+            self.step();
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        self.settle(Duration::from_secs(20));
+        let (frames0, passes0) = (self.frames, self.view.ctx.cumulative_pass_nr());
+        let mut causes: std::collections::BTreeMap<String, u64> = std::collections::BTreeMap::new();
+        let (mut elapsed, mut busy) = (0.0, 0u64);
+        while elapsed < secs {
+            let delay = self.view.repaint_delay;
+            if delay >= Duration::from_secs(3600) {
+                break;
+            }
+            let advance = delay.as_secs_f64().max(FRAME_DT);
+            self.time += advance - FRAME_DT;
+            elapsed += advance;
+            self.step();
+            if self.busy() {
+                busy += 1;
+            }
+            for c in self.view.ctx.repaint_causes() {
+                *causes.entry(format!("{}:{} {}", c.file, c.line, c.reason)).or_default() += 1;
+            }
+        }
+        let mut top: Vec<(&String, &u64)> = causes.iter().collect();
+        top.sort_by(|a, b| b.1.cmp(a.1));
+        let top: Vec<Value> = top.into_iter().take(8).map(|(k, v)| json!({"cause": k, "count": v})).collect();
+        json!({"ok": true, "result": {"seconds": secs, "frames": self.frames - frames0, "passes": self.view.ctx.cumulative_pass_nr() - passes0, "busyFrames": busy, "causes": top}})
+    }
+
+    /// Harness measure (`harness.frameTime`): settle, then the wall time of `n` frames of the screen as it stands
+    /// (layout and logic of one frame; painting is not counted).
+    pub fn frame_time(&mut self, n: usize) -> Value {
+        self.settle(Duration::from_secs(20));
+        for _ in 0..30 {
+            self.step();
+        }
+        let mut times: Vec<f64> = Vec::with_capacity(n);
+        for _ in 0..n.max(1) {
+            let t = Instant::now();
+            self.step();
+            times.push(t.elapsed().as_secs_f64() * 1e3);
+        }
+        times.sort_by(f64::total_cmp);
+        let at = |q: f64| times.get(((times.len() as f64 - 1.0) * q).round() as usize).copied().unwrap_or(0.0);
+        let mean = times.iter().sum::<f64>() / times.len().max(1) as f64;
+        let shapes = self.view.painted_shapes();
+        let texts = shapes.iter().filter(|s| matches!(s, egui::epaint::Shape::Text(_))).count();
+        json!({"ok": true, "result": {"frames": times.len(), "minMs": at(0.0), "p25Ms": at(0.25), "medianMs": at(0.5), "p90Ms": at(0.9), "meanMs": mean, "shapes": shapes.len(), "texts": texts}})
     }
 
     /// Is anything still in progress (renders, file-system checks the sidebar waits for, the albums' counts,
