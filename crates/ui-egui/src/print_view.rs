@@ -18,6 +18,17 @@ use crate::LccApp;
 use crate::theme::Tokens;
 use crate::widgets::{register, text_button};
 
+#[path = "print_view_dense.rs"]
+mod dense;
+
+/// A key: the kit's in the new look, the classic text button before.
+fn btn(ui: &mut Ui, id: &str, label: &str) -> bool {
+    if crate::module_form::dense(ui).is_some() {
+        return crate::module_form::key(ui, &format!("button:{id}"), label, true).clicked();
+    }
+    text_button(ui, id, label, false).clicked()
+}
+
 /// Width of the settings column.
 const SETTINGS_W: f32 = 290.0;
 /// Handle for resizing the selected cell, screen points.
@@ -183,6 +194,10 @@ pub fn body(app: &mut LccApp, ui: &mut Ui, t: &Tokens) {
         pu.selected = pu.selected.filter(|c| st.layout.cell(*c).is_some());
     }
     ui.horizontal_top(|ui| {
+        if crate::module_form::dense(ui).is_some() {
+            let (rect, _) = ui.allocate_exact_size(vec2(SETTINGS_W, height), Sense::hover());
+            crate::module_form::column(ui, rect, "print-settings", |ui| dense::settings(app, ui, &mut pu, &st, ids.len()));
+        } else {
         ui.allocate_ui_with_layout(vec2(SETTINGS_W, height), egui::Layout::top_down(egui::Align::Min), |ui| {
             ui.set_min_size(vec2(SETTINGS_W, height));
             egui::ScrollArea::vertical().id_salt("print-settings").max_height(height).auto_shrink([false, false]).show(ui, |ui| {
@@ -190,6 +205,7 @@ pub fn body(app: &mut LccApp, ui: &mut Ui, t: &Tokens) {
                 settings(app, ui, t, &mut pu, &st, ids.len());
             });
         });
+        }
         // (a `separator` would take the dialog's whole free height)
         let (line, _) = ui.allocate_exact_size(vec2(1.0, height), Sense::hover());
         ui.painter().line_segment([line.center_top(), line.center_bottom()], Stroke::new(1.0, t.divider));
@@ -735,13 +751,13 @@ fn preview(app: &mut LccApp, ui: &mut Ui, t: &Tokens, pu: &mut PrintUi, st: &Pri
 
     // footer: page navigation and the selected cell
     ui.horizontal(|ui| {
-        if text_button(ui, "printPagePrev", "◀", false).clicked() && pu.page > 0 {
+        if btn(ui, "printPagePrev", "◀") && pu.page > 0 {
             pu.page -= 1;
             pu.selected = None;
         }
         let label = ui.label(egui::RichText::new(format!("{} {} / {}", crate::i18n::tr("Page"), pu.page + 1, pages)).color(t.text));
         register(ui.ctx(), "print:pageLabel", label.rect);
-        if text_button(ui, "printPageNext", "▶", false).clicked() && pu.page + 1 < pages {
+        if btn(ui, "printPageNext", "▶") && pu.page + 1 < pages {
             pu.page += 1;
             pu.selected = None;
         }
@@ -873,20 +889,20 @@ fn inspector(app: &mut LccApp, ui: &mut Ui, t: &Tokens, pu: &mut PrintUi, st: &P
         }
         for (i, (how, label)) in [("toBack", "Back"), ("backward", "Backward"), ("forward", "Forward"), ("toFront", "Front")].into_iter().enumerate()
         {
-            if text_button(ui, &format!("printStack-{i}"), label, false).clicked() {
+            if btn(ui, &format!("printStack-{i}"), label) {
                 run(app, &ctx, "print.cell.stack", json!({"id": id, "order": how}));
             }
         }
         if st.layout.style == Style::CustomPackage {
-            if text_button(ui, "printCellPhoto", "Use Active Photo", false).clicked() {
+            if btn(ui, "printCellPhoto", "Use Active Photo") {
                 let active = app.session.active().map(|p| p.0);
                 run(app, &ctx, "print.cell.photo", json!({"id": id, "photo": active}));
             }
-            if cell.photo.is_some() && text_button(ui, "printCellPhotoClear", "Clear Photo", false).clicked() {
+            if cell.photo.is_some() && btn(ui, "printCellPhotoClear", "Clear Photo") {
                 run(app, &ctx, "print.cell.photo", json!({"id": id, "photo": null}));
             }
         }
-        if text_button(ui, "printCellDelete", "Delete", false).clicked() {
+        if btn(ui, "printCellDelete", "Delete") {
             run(app, &ctx, "print.cell.delete", json!({"id": id}));
             pu.selected = None;
         }

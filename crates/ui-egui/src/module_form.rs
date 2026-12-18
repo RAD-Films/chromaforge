@@ -521,7 +521,6 @@ pub struct Slide<'a> {
     pub decimals: Option<usize>,
 }
 
-
 impl<'a> Slide<'a> {
     pub fn suffix(mut self, suffix: &'a str) -> Self {
         self.suffix = suffix;
@@ -542,7 +541,7 @@ impl<'a> Slide<'a> {
 }
 
 fn to_share(v: f64, lo: f64, hi: f64, log: bool) -> f64 {
-    if hi <= lo || hi.is_nan() || lo.is_nan() || !v.is_finite() {
+    if hi.partial_cmp(&lo) != Some(std::cmp::Ordering::Greater) || !v.is_finite() {
         return 0.0;
     }
     let share = if log && lo > 0.0 && v > 0.0 { (v.ln() - lo.ln()) / (hi.ln() - lo.ln()) } else { (v - lo) / (hi - lo) };

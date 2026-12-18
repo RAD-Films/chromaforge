@@ -370,7 +370,7 @@ fn geocode_section(app: &mut LccApp, ui: &mut Ui) {
         mf::card(ui, None, |ui| {
             mf::note(ui, "Fills Sublocation, City, State and Country from GPS. Off until you choose a provider.");
             let cur = app.map.prefs.geocoder.clone();
-            let providers = [("off", "Off"), ("offline", "Offline (GeoNames place list)"), ("online", "Online (Nominatim-compatible server)")];
+            let providers = [("off", "Off"), ("offline", "Offline places"), ("online", "Online (Nominatim)")];
             let names: Vec<&str> = providers.iter().map(|(_, l)| *l).collect();
             let chosen = providers.iter().position(|(k, _)| *k == cur).unwrap_or(0);
             if let Some(i) = mf::radios(ui, "map-geocoder", "", &names, &[], chosen)
@@ -378,6 +378,7 @@ fn geocode_section(app: &mut LccApp, ui: &mut Ui) {
             {
                 let _ = app.run("map.geocoder", json!({"provider": key}));
             }
+            mf::note(ui, "Offline uses the GeoNames place list. Online asks a Nominatim-compatible server.");
             match cur.as_str() {
                 "offline" => {
                     #[cfg(not(target_arch = "wasm32"))]

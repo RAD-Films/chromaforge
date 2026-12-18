@@ -97,3 +97,23 @@ fn the_modules_draw_in_the_compact_look() {
         }
     }
 }
+
+/// The File > Print dialog in the Compact look: two columns, the kit's parts, the footer keys. With `NUI_MOD_SHOTS`
+/// set it writes `print-dialog-<style>.png`.
+#[test]
+fn the_print_dialog_draws_in_the_compact_look() {
+    let mut h = demo();
+    let ids: Vec<u64> = h.app.session.visible_cloned().iter().take(3).map(|p| p.0).collect();
+    run(&mut h, "library.select", json!({"ids": ids}));
+    run(&mut h, "dialog.print", json!({}));
+    h.step();
+    h.step();
+    open_all(&mut h);
+    assert!(h.app.widgets.iter().any(|(id, _)| id == "print:page"), "the page is on screen");
+    save("print-dialog-single.png", &h.paint(), None);
+    run(&mut h, "print.set", json!({"layout": {"style": "picturePackage"}}));
+    h.step();
+    h.step();
+    open_all(&mut h);
+    save("print-dialog-package.png", &h.paint(), None);
+}

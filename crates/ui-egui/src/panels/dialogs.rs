@@ -1788,6 +1788,20 @@ pub fn show(app: &mut LccApp, ctx: &egui::Context) {
                     .id_salt(kind)
                     .min_width(min_w)
                     .min_height(min_h);
+                // (the keys of one size, whatever the longest name needs: the estimate above leaves out the key's padding)
+                let (cancel_button, ok_button, min_w) = if shell {
+                    let mut w = min_w;
+                    if !informational {
+                        w = w.max(cancel_button.desired_size(ui).x);
+                    }
+                    if !ok.is_empty() {
+                        w = w.max(ok_button.desired_size(ui).x);
+                    }
+                    let w = w.ceil();
+                    (cancel_button.min_width(w), ok_button.min_width(w), w)
+                } else {
+                    (cancel_button, ok_button, min_w)
+                };
                 // (Cancel first, then the confirm: the keyboard goes through them as the eye does)
                 let gap = ui.spacing().item_spacing.x;
                 let mut buttons_w = 0.0;
