@@ -690,8 +690,11 @@ fn sources(app: &mut LccApp, ui: &mut egui::Ui) {
         let room = Rect::from_min_max(pos2(hr.left() + g.margin, hr.top()), pos2(hr.right() - g.margin, hr.bottom()));
         d.text(room, egui::Align::Min, y, crate::look::parts::Text { size: s.text.title, strong: false, color: s.ink }, title);
         let hint = Rect::from_min_max(pos2(hr.left() + g.margin + title_w + g.pad, hr.top()), pos2(hr.right() - g.margin, hr.bottom()));
-        if hint.width() > 40.0 {
-            d.text(hint, egui::Align::Max, y, d.dim(), crate::i18n::tr("A card, a drive or a folder"));
+        // the hint shows only when it fits whole; a cut line reads as a mistake
+        let hint_text = crate::i18n::tr("A card, a drive or a folder");
+        let hint_w = d.p.layout_no_wrap(hint_text.to_owned(), egui::FontId::proportional(d.dim().size), s.ink).size().x;
+        if hint.width() >= hint_w {
+            d.text(hint, egui::Align::Max, y, d.dim(), hint_text);
         }
     } else {
         ui.painter().text(pos2(hr.left() + 14.0, hr.center().y - 7.0), Align2::LEFT_CENTER, crate::i18n::tr("Import from"), t.semibold(14.0), t.text);

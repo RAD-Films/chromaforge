@@ -51,7 +51,7 @@ impl SidebarSection {
             SidebarSection::Albums => "No collections yet",
             SidebarSection::Local => "No folders to browse",
             SidebarSection::ByDate => "No photos yet",
-            SidebarSection::Folders => "No imported folders yet",
+            SidebarSection::Folders => "Imported folders appear here.",
             SidebarSection::Keywords => "No keywords yet",
         }
     }

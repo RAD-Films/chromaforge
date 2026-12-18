@@ -364,18 +364,35 @@ pub fn settings_section(app: &mut LccApp, ui: &mut egui::Ui, t: &Tokens) {
         }
     });
     hint(ui, t, "A short note in the window for every change: a slider's value, a rating, a profile applied, and how many photos it changed.");
-    row(ui, t, "Size", |ui| {
-        let r = ui.add(egui::Slider::new(&mut s.size, 0.5..=2.0).fixed_decimals(2).suffix("×"));
-        crate::widgets::register(ui.ctx(), "slider:osd.size", r.rect);
-    });
-    row(ui, t, "Opacity", |ui| {
-        let r = ui.add(egui::Slider::new(&mut s.opacity, 0.1..=1.0).fixed_decimals(2));
-        crate::widgets::register(ui.ctx(), "slider:osd.opacity", r.rect);
-    });
-    row(ui, t, "Shown for", |ui| {
-        let r = ui.add(egui::Slider::new(&mut s.display_ms, 500..=10_000).suffix(" ms"));
-        crate::widgets::register(ui.ctx(), "slider:osd.duration", r.rect);
-    });
+    // the kit slider, as every other slider of the new look (the old one keeps its own in Classic and Modern)
+    let kit = crate::look::dense(ui).is_some();
+    if kit {
+        let mut size = f64::from(s.size);
+        if osd_slider(ui, "osd.size", "Size", &mut size, 0.5, 2.0, 0.05, 2) {
+            s.size = size as f32;
+        }
+        let mut opacity = f64::from(s.opacity);
+        if osd_slider(ui, "osd.opacity", "Opacity", &mut opacity, 0.1, 1.0, 0.05, 2) {
+            s.opacity = opacity as f32;
+        }
+        let mut ms = s.display_ms as f64;
+        if osd_slider(ui, "osd.duration", "Shown for", &mut ms, 500.0, 10_000.0, 100.0, 0) {
+            s.display_ms = ms.round() as _;
+        }
+    } else {
+        row(ui, t, "Size", |ui| {
+            let r = ui.add(egui::Slider::new(&mut s.size, 0.5..=2.0).fixed_decimals(2).suffix("×"));
+            crate::widgets::register(ui.ctx(), "slider:osd.size", r.rect);
+        });
+        row(ui, t, "Opacity", |ui| {
+            let r = ui.add(egui::Slider::new(&mut s.opacity, 0.1..=1.0).fixed_decimals(2));
+            crate::widgets::register(ui.ctx(), "slider:osd.opacity", r.rect);
+        });
+        row(ui, t, "Shown for", |ui| {
+            let r = ui.add(egui::Slider::new(&mut s.display_ms, 500..=10_000).suffix(" ms"));
+            crate::widgets::register(ui.ctx(), "slider:osd.duration", r.rect);
+        });
+    }
     row(ui, t, "Position", |ui| {
         choices(ui, "osdPosition", POSITIONS, &mut s.position);
     });
@@ -392,6 +409,20 @@ pub fn settings_section(app: &mut LccApp, ui: &mut egui::Ui, t: &Tokens) {
             // keep the half-typed colour in the field without applying it
             rt.osd.background = s.background;
         }
+    }
+}
+
+/// A kit slider row for an overlay setting; true when it changed.
+fn osd_slider(ui: &mut egui::Ui, id: &'static str, label: &'static str, v: &mut f64, min: f64, max: f64, step: f64, decimals: u8) -> bool {
+    use lcc_develop::{ControlSpec, Section, Shade, Track};
+    let spec = ControlSpec { id, label, section: Section::Light, min, max, default: min, step, decimals, track: Track::Plain, shade: Shade::Plain };
+    let out = crate::widgets::form_slider(ui, &spec, *v, true);
+    match out.value {
+        Some(n) => {
+            *v = n;
+            true
+        }
+        None => false,
     }
 }
 

@@ -1,0 +1,43 @@
+{
+  "messages": {
+    "Imported folders appear here.": {
+      "cs": "Importované složky se zobrazí zde.",
+      "de": "Importierte Ordner erscheinen hier.",
+      "es": "Las carpetas importadas aparecen aquí.",
+      "fi": "Tuodut kansiot näkyvät tässä.",
+      "fr": "Les dossiers importés apparaissent ici.",
+      "id": "Folder yang diimpor muncul di sini.",
+      "it": "Le cartelle importate appaiono qui.",
+      "ja": "読み込んだフォルダーがここに表示されます。",
+      "ka": "იმპორტირებული საქაღალდეები აქ გამოჩნდება.",
+      "pl": "Zaimportowane foldery pojawią się tutaj.",
+      "pt-br": "As pastas importadas aparecem aqui.",
+      "ru": "Импортированные папки появятся здесь.",
+      "sv": "Importerade mappar visas här.",
+      "uk": "Імпортовані папки з’являться тут.",
+      "vi": "Thư mục đã nhập sẽ hiện ở đây.",
+      "zh-hans": "导入的文件夹会显示在这里。",
+      "zh-hant": "匯入的資料夾會顯示在這裡。"
+    },
+    "Create a version to keep this look.": {
+      "cs": "Vytvořte verzi, abyste tento vzhled zachovali.",
+      "de": "Erstellen Sie eine Version, um diesen Look zu behalten.",
+      "es": "Crea una versión para conservar este aspecto.",
+      "fi": "Luo versio tämän ilmeen säilyttämiseksi.",
+      "fr": "Créez une version pour conserver ce rendu.",
+      "id": "Buat versi untuk menyimpan tampilan ini.",
+      "it": "Crea una versione per conservare questo aspetto.",
+      "ja": "この仕上がりを残すにはバージョンを作成します。",
+      "ka": "შექმენით ვერსია ამ იერსახის შესანახად.",
+      "pl": "Utwórz wersję, aby zachować ten wygląd.",
+      "pt-br": "Crie uma versão para manter este visual.",
+      "ru": "Создайте версию, чтобы сохранить этот вид.",
+      "sv": "Skapa en version för att behålla den här looken.",
+      "uk": "Створіть версію, щоб зберегти цей вигляд.",
+      "vi": "Hãy tạo một phiên bản để giữ giao diện này.",
+      "zh-hans": "创建一个版本即可保留这个效果。",
+      "zh-hant": "建立一個版本即可保留這個效果。"
+    }
+  },
+  "formats": {}
+}

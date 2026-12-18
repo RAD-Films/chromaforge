@@ -1841,7 +1841,9 @@ fn keywording_dense(app: &mut LccApp, ui: &mut egui::Ui, selection: &[PhotoId], 
             form::row(ui, "", 2.0 * g.number_h, |ui, rect| {
                 let d = Draw::of(ui);
                 let dim = d.dim();
-                ui.put(rect, egui::Label::new(egui::RichText::new(crate::i18n::tr("Photos you add to this set appear here.")).size(dim.size).color(dim.color)).wrap());
+                ui.scope_builder(egui::UiBuilder::new().max_rect(rect).layout(egui::Layout::top_down(egui::Align::Min)), |ui| {
+                    ui.add(egui::Label::new(egui::RichText::new(crate::i18n::tr("Photos you add to this set appear here.")).size(dim.size).color(dim.color)).wrap());
+                });
                 None
             })
         } else {
@@ -2173,7 +2175,7 @@ pub(crate) fn versions_body(app: &mut LccApp, ui: &mut egui::Ui, id: PhotoId) {
         }
         let shown: Vec<(usize, &lcc_catalog::Version)> = p.versions.iter().enumerate().filter(|(_, v)| v.auto == auto).collect();
         if shown.is_empty() {
-            let msg = if auto { "No automatic versions." } else { "No versions yet. Create one to keep this look." };
+            let msg = if auto { "No automatic versions." } else { "Create a version to keep this look." };
             inset(ui, |ui| {
                 ui.label(egui::RichText::new(crate::i18n::tr(msg)).color(t.text_dim));
             });

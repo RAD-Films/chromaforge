@@ -17,6 +17,10 @@ use crate::widgets::register;
 pub const HEIGHT: f32 = 40.0;
 /// Bar width (points) below which the controls take two rows.
 const WIDE: f32 = 1300.0;
+/// The new look: the width one row needs (rating, flags, labels, four drop-downs, the columns key and three keys), and the
+/// width two rows need (the second holds the drop-downs and the three keys); below that the keys take a third row.
+const DENSE_ONE_ROW: f32 = 1700.0;
+const DENSE_TWO_ROWS: f32 = 1090.0;
 
 /// The kit's drop-down widths in the filter bar: Camera, Lens, Keyword and Faces; Raw and Edited.
 const FIELD_W: f32 = 130.0;
@@ -208,12 +212,20 @@ pub fn show(app: &mut LccApp, outer: &mut egui::Ui) {
     let ui = &mut *outer;
     let t = Tokens::get(ui.ctx());
     // one row when there is room, else the metadata pickers and actions go to a second row
-    let two_rows = ui.available_width() < WIDE;
     let look = if app.compact() { Some(crate::look::style_of(ui)) } else { None };
+    let w_now = ui.available_width();
+    let rows: u8 = if look.is_some() {
+        if w_now >= DENSE_ONE_ROW { 1 } else if w_now >= DENSE_TWO_ROWS { 2 } else { 3 }
+    } else if w_now < WIDE {
+        2
+    } else {
+        1
+    };
+    let two_rows = rows >= 2;
     // the kit: 7 above the first row and under the last, a row every control height and 5
     let (pad_y, pitch) = look.map_or((4.0, HEIGHT - 8.0), |s| (7.0, s.grid.control_h + 5.0));
     let rows_height = match look {
-        Some(s) => 2.0 * pad_y + s.grid.control_h + if two_rows { pitch } else { 0.0 },
+        Some(s) => 2.0 * pad_y + s.grid.control_h + f32::from(rows - 1) * pitch,
         None if two_rows => 2.0 * HEIGHT - 8.0,
         None => HEIGHT,
     };
@@ -250,7 +262,7 @@ pub fn show(app: &mut LccApp, outer: &mut egui::Ui) {
     let mut row1 = row(ui, 0.0);
     let mut row2 = row(ui, 1.0);
     let mut right1 = group(ui, 0.0, &[FIELD_WIDE, FIELD_WIDE]);
-    let mut right2 = group(ui, if two_rows { 1.0 } else { 0.0 }, &[KEY_W, KEY_W, KEY_W]);
+    let mut right2 = group(ui, f32::from(rows - 1), &[KEY_W, KEY_W, KEY_W]);
     let ui = &mut row1;
 
     // live counts: the view's photos by mark, without the marks' own filter (worked out when the catalog,

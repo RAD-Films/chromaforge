@@ -410,6 +410,8 @@ mod tests_mouse_nav;
 #[cfg(test)]
 mod tests_new_grid;
 #[cfg(test)]
+mod tests_filterbar_fit;
+#[cfg(test)]
 mod tests_offline;
 #[cfg(test)]
 mod tests_open_lightroom;
