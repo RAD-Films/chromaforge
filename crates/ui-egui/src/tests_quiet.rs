@@ -7,11 +7,12 @@ use crate::headless::Headless;
 use crate::tests_classic::{T, run};
 use crate::{LccApp, Services};
 
-/// Frames a settled screen draws over ten simulated seconds, after one pass that lets one-shot timers (the
-/// idle memory trim, the face pump) finish.
-fn idle_frames(h: &mut Headless) -> u64 {
+/// What a settled screen draws over ten simulated seconds, after one pass that lets one-shot timers (the idle
+/// memory trim, the face pump) finish: the frames, and who asked for them.
+fn idle_window(h: &mut Headless) -> (u64, serde_json::Value) {
     let _ = h.idle(10.0);
-    h.idle(10.0)["result"]["frames"].as_u64().unwrap_or(u64::MAX)
+    let r = h.idle(10.0);
+    (r["result"]["frames"].as_u64().unwrap_or(u64::MAX), r["result"]["causes"].clone())
 }
 
 #[test]
@@ -27,8 +28,8 @@ fn a_settled_develop_and_grid_request_no_repaint() {
         ] {
             let r = h.request("ui.set", set, T);
             assert_eq!(r["ok"], true, "{r}");
-            let frames = idle_frames(&mut h);
-            assert_eq!(frames, 0, "{name} (compact {compact}) still drew {frames} frames in ten idle seconds");
+            let (frames, causes) = idle_window(&mut h);
+            assert_eq!(frames, 0, "{name} (compact {compact}) still drew {frames} frames in ten idle seconds; asked by {causes}");
         }
     }
 }
