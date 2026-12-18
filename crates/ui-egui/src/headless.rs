@@ -404,10 +404,15 @@ impl Headless {
     /// asked (`file:line reason`, with a count).
     pub fn idle(&mut self, secs: f64) -> Value {
         self.settle(Duration::from_secs(20));
-        // give the worker threads (renders, scans) three real seconds to finish and the screen to catch up
-        let t0 = Instant::now();
-        while t0.elapsed() < Duration::from_secs(3) {
+        // Let the worker threads (renders, scans) finish and the screen catch up: at least three real seconds, then
+        // until nothing has been busy for a second and a half (a loaded machine finishes them later), at most a
+        // minute.
+        let (t0, mut last_busy) = (Instant::now(), Instant::now());
+        while t0.elapsed() < Duration::from_secs(3) || (last_busy.elapsed() < Duration::from_millis(1500) && t0.elapsed() < Duration::from_secs(60)) {
             self.step();
+            if self.busy() {
+                last_busy = Instant::now();
+            }
             std::thread::sleep(Duration::from_millis(50));
         }
         self.settle(Duration::from_secs(20));
