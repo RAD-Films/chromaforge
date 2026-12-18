@@ -416,7 +416,10 @@ pub fn settings_section(app: &mut LccApp, ui: &mut egui::Ui, t: &Tokens) {
 fn osd_slider(ui: &mut egui::Ui, id: &'static str, label: &'static str, v: &mut f64, min: f64, max: f64, step: f64, decimals: u8) -> bool {
     use lcc_develop::{ControlSpec, Section, Shade, Track};
     let spec = ControlSpec { id, label, section: Section::Light, min, max, default: min, step, decimals, track: Track::Plain, shade: Shade::Plain };
-    let out = crate::widgets::form_slider(ui, &spec, *v, true);
+    // inside a Settings card the row ends at the card's inner edge
+    let card_right: Option<f32> = ui.ctx().data(|d| d.get_temp(egui::Id::new("settings-card-right")));
+    let room = card_right.map_or(ui.available_width(), |r| (r - ui.cursor().left()).min(ui.available_width()));
+    let out = ui.allocate_ui(egui::vec2(room, 0.0), |ui| crate::widgets::form_slider(ui, &spec, *v, true)).inner;
     match out.value {
         Some(n) => {
             *v = n;
