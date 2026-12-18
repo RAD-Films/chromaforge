@@ -299,3 +299,43 @@ fn two_ticked_presets_write_real_files() {
     };
     assert_eq!((count("Full", "jpg"), count("Web", "png")), (3, 3), "three of each, in each preset's folder");
 }
+
+/// Real files: two target names already exist, so the Rename window counts them, offers "Start at N",
+/// and pressing it sets the start number so no name is in use.
+#[test]
+fn rename_offers_the_first_free_start_number_for_real_files() {
+    let dir = std::env::temp_dir().join("cf-rename-free-start");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let jpeg = |name: &str| {
+        let mut bytes = Vec::new();
+        image::DynamicImage::new_rgb8(32, 24).write_to(&mut std::io::Cursor::new(&mut bytes), image::ImageFormat::Jpeg).unwrap();
+        let path = dir.join(name);
+        std::fs::write(&path, bytes).unwrap();
+        path.to_string_lossy().to_string()
+    };
+    let paths: Vec<String> = (1..=4).map(|i| jpeg(&format!("IMG_{i:04}.jpg"))).collect();
+    jpeg("Trip-0002.jpg");
+    jpeg("Trip-0003.jpg");
+    let mut h = demo();
+    h.app.session.execute("library.import", &json!({"paths": paths})).unwrap();
+    h.settle(T);
+    h.app.session.execute("library.source", &json!({"kind": "all"})).unwrap();
+    let ids: Vec<u64> = h.app.session.visible_cloned().iter().filter(|p| h.app.session.catalog.photo(**p).is_some_and(|ph| ph.file_name.starts_with("IMG_"))).map(|p| p.0).collect();
+    assert_eq!(ids.len(), 4);
+    select_ids(&mut h, &ids);
+    h.request("engine.execute", json!({"command": "dialog.rename", "params": {"template": "Trip-{seq:4}"}}), T);
+    h.settle(T);
+    assert!(has(&h, "button:renameStartAtFree"), "the key shows when names are in use and a free start exists");
+    let r = h.request("ui.clickWidget", json!({"id": "button:renameStartAtFree"}), T);
+    assert_eq!(r["ok"], true, "{r}");
+    h.settle(T);
+    let Some(Dialog::Rename { start, .. }) = &h.app.ui.dialog else { panic!("no Rename dialog") };
+    assert_eq!(*start, 4, "names 2 and 3 are taken, so four photos start at 4");
+    assert!(!has(&h, "button:renameStartAtFree"), "nothing is in use any more");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+fn select_ids(h: &mut Headless, ids: &[u64]) {
+    h.request("engine.execute", json!({"command": "library.select", "params": {"ids": ids}}), T);
+}
