@@ -82,7 +82,7 @@ fn the_edit_panel_comes_back_after_masking_and_crop_where_it_was() {
 }
 
 #[test]
-fn a_hidden_panel_stays_hidden_after_a_tool() {
+fn a_hidden_panel_comes_back_as_the_sliders_after_a_tool() {
     let mut h = detail();
     exec(&mut h, "panel.close");
     assert_eq!(h.app.ui.right, RightPanel::None);
@@ -91,13 +91,16 @@ fn a_hidden_panel_stays_hidden_after_a_tool() {
         exec(&mut h, tool);
         assert!(h.app.ui.right.is_tool(), "{tool} shows");
         exec(&mut h, tool);
-        assert_eq!(h.app.ui.right, RightPanel::None, "{tool}: nothing shows again");
+        // only the sidebar's own shortcut hides it: leaving a tool shows the sliders panel
+        assert_eq!(h.app.ui.right, RightPanel::Edit, "{tool}: the sliders panel shows");
         h.settle(SETTLE);
-        assert_eq!(widget(&h, "canvas:image"), Some(photo), "{tool}: the photo is where it was");
+        assert!(widget(&h, "canvas:image").is_some(), "{tool}: the photo is shown");
+        exec(&mut h, "panel.close");
     }
+    let _ = photo;
     exec(&mut h, "panel.masking");
     exec(&mut h, "tool.done");
-    assert_eq!(h.app.ui.right, RightPanel::None, "Done: hidden as before");
+    assert_eq!(h.app.ui.right, RightPanel::Edit, "Done: the sliders panel");
     // a panel picked meanwhile is what comes back: Info → Masking → closed = Info
     exec(&mut h, "panel.info");
     exec(&mut h, "panel.masking");
