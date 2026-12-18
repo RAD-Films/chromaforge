@@ -372,6 +372,11 @@ impl Headless {
             cursor = ui.ctx().output(|output| output.cursor_icon);
         });
         self.last_cursor = cursor;
+        // (tests only) A frame takes a few real milliseconds, as it does in the app: many tests wait for worker
+        // threads (thumbnails, scans) by stepping a fixed number of frames, and a frame that costs less than
+        // the work behind it ends that wait early.
+        #[cfg(test)]
+        std::thread::sleep(Duration::from_millis(6));
         self.time += FRAME_DT;
         self.frames += 1;
         for c in commands {
