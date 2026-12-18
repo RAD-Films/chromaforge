@@ -1813,7 +1813,7 @@ fn keywording_dense(app: &mut LccApp, ui: &mut egui::Ui, selection: &[PhotoId], 
         // the set's drop-down
         form::row(ui, "Keyword Set", g.control_h, |ui, rect| {
             let shown = crate::i18n::builtin_label(&current, current == lcc_engine::cmd::keywords::RECENT);
-            let r = parts::dropdown(ui, rect, "kw-set", &shown, PLAIN);
+            let r = parts::dropdown(ui, rect, "kw-set", shown, PLAIN);
             register(ui.ctx(), "keywordSetCombo", r.rect);
             egui::Popup::menu(&r).show(|ui| keyword_set_menu(app, ui, &sets, &current));
         });

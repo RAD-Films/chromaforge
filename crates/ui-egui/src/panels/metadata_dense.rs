@@ -123,7 +123,7 @@ fn toolbar(app: &mut LccApp, ui: &mut Ui, ids: &[u64]) {
     });
     // a narrow column gives Copy and Paste a row of their own
     let narrow = form::Form::of(ui).cols.control_w < 240.0;
-    let mut copy_paste = |app: &mut LccApp, ui: &mut Ui, rect: Rect| {
+    let copy_paste = |app: &mut LccApp, ui: &mut Ui, rect: Rect| {
         let w = (rect.width() / 2.0).floor();
         let copy = Rect::from_min_size(rect.min, vec2(w - g.step / 2.0, rect.height()));
         let paste = Rect::from_min_max(pos2(rect.left() + w + g.step / 2.0, rect.top()), rect.max);
