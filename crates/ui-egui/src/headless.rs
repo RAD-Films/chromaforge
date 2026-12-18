@@ -427,6 +427,9 @@ impl Headless {
             let advance = delay.as_secs_f64().max(FRAME_DT);
             self.time += advance - FRAME_DT;
             elapsed += advance;
+            // (the real clock moves too: timers that wait on it, like the idle memory trim, finish as they do for a
+            // user, whatever else the machine is doing)
+            std::thread::sleep(Duration::from_secs_f64((advance - FRAME_DT).max(0.0)));
             self.step();
             if self.busy() {
                 busy += 1;
