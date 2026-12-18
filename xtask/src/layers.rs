@@ -130,6 +130,8 @@ pub const INTRA_LAYER_ORDER: &[&[&str]] = &[
     &["brand", "sysmem"],
     &["brand", "fetch"],
     &["brand", "net"],
+    // the ONNX runtime loader names its cache folder with the product name
+    &["brand", "onnxrt"],
     // the updater reads the release feed over the network crate, for the brand's repository
     &["brand", "net", "updater"],
     // the updater asks Windows Installer whether the MSI installed the running program
