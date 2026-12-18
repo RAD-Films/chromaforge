@@ -334,7 +334,6 @@ const WINDOW: &[&str] = &[
     "module.slideshow",
     "module.print",
     "module.web",
-    "module.export",
     "module.previous",
     "---",
     "@Modules",

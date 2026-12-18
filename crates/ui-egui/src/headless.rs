@@ -2940,7 +2940,7 @@ mod tests {
         assert!(top(&mut h, "section:exportNaming") < top(&mut h, "section:exportFileSettings"));
         assert!(shown(&mut h, "combo:exportDestinationMode"));
         // the Export screen shows every section open, one page (no folds to find a setting behind)
-        assert!(shown(&mut h, "button:exportNamingTags") && shown(&mut h, "button:exportFormat-0"));
+        assert!(shown(&mut h, "button:exportNamingAdd") && shown(&mut h, "button:exportFormat-0"));
         assert!(shown(&mut h, "check:exportFullSize"), "Image Sizing is open");
         // the rail's Metadata scrolls the page to it
         let before = top(&mut h, "section:exportMetadata");

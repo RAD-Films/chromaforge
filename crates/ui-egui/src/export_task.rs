@@ -288,6 +288,15 @@ pub fn poll_photos(_: &mut LccApp, _: &egui::Context) {}
 
 /// Per frame: keep the activity row up to date; when the batch finishes, report it.
 pub fn poll(app: &mut LccApp, ctx: &egui::Context) {
+    // the next export waiting in the queue starts once the one before it is done
+    if app.export.is_none()
+        && let Some(next) = app.export_queue.pop_front()
+    {
+        if let Err(e) = app.run("app.export", next) {
+            app.toast(ctx, e);
+        }
+        ctx.request_repaint();
+    }
     let Some(task) = &app.export else { return };
     match task.rx.try_recv() {
         Ok(r) => {

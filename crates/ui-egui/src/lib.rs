@@ -63,6 +63,8 @@ pub mod email_photo;
 mod enhance_pump;
 pub mod enhance_ui;
 pub mod export_module;
+pub mod export_popup;
+pub mod naming_box;
 pub mod export_task;
 pub mod eye_strip;
 pub mod eyedropper;
@@ -257,6 +259,8 @@ mod tests_dialog_tab;
 mod tests_dialog_width;
 #[cfg(test)]
 mod tests_dialogs;
+#[cfg(test)]
+mod tests_export_popup;
 #[cfg(test)]
 mod tests_drop_import;
 #[cfg(test)]
@@ -1071,6 +1075,10 @@ pub struct LccApp {
     pub shown_library: Option<u64>,
     /// A background export in progress.
     pub export: Option<export_task::ExportTask>,
+    /// Exports waiting for the one running (`app.export` params with their photos): the popup's
+    /// "Add to queue", and the second and later presets of one press. Each starts when the
+    /// one before it has finished.
+    pub export_queue: std::collections::VecDeque<serde_json::Value>,
     /// A background Photo ▸ Render to DNG in progress, and the last one's result.
     pub render_dng: Option<render_dng_task::RenderDngTask>,
     pub last_render_dng: Option<serde_json::Value>,
@@ -1415,6 +1423,7 @@ impl LccApp {
             review_pending: None,
             shown_library: None,
             export: None,
+            export_queue: Default::default(),
             render_dng: None,
             last_render_dng: None,
             dng_update: None,

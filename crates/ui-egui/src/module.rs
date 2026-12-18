@@ -725,6 +725,11 @@ pub fn sync(app: &mut LccApp) {
 
 /// `module.switch {module}`.
 pub fn switch(app: &mut LccApp, to: ModuleId) -> Result<Value, String> {
+    // Export is a popup over the module showing, never a module of its own
+    if to == ModuleId::Export {
+        app.run("dialog.export", json!({}))?;
+        return Ok(json!({"module": app.ui.module}));
+    }
     if app.ui.module == to {
         return Ok(json!({"module": to}));
     }
@@ -841,7 +846,7 @@ pub const SHELL_COMMANDS: &[crate::menus::UiCommand] = &[
     ("module.slideshow", "Slideshow", None, "Window>Modules"),
     ("module.print", "Print", None, "Window>Modules"),
     ("module.web", "Web", None, "Window>Modules"),
-    ("module.export", "Export", None, "Window>Modules"),
+    ("module.export", "Export", None, ""),
     ("module.previous", "Go Back to Previous Module", None, "Window"),
     ("module.help", "Module Shortcuts", None, "Help"),
     ("module.setVisible", "Show Module in Picker", None, ""),
@@ -1434,7 +1439,7 @@ pub fn module_bar(app: &mut LccApp, ui: &mut egui::Ui) {
             let tab = crate::import_tab::enabled(app);
             let importing = crate::import_tab::showing(app);
             let shown: Vec<Option<ModuleId>> =
-                tab.then_some(None).into_iter().chain(ModuleId::ALL.into_iter().filter(|m| !app.ui.hidden_modules.contains(m)).map(Some)).collect();
+                tab.then_some(None).into_iter().chain(ModuleId::ALL.into_iter().filter(|m| *m != ModuleId::Export && !app.ui.hidden_modules.contains(m)).map(Some)).collect();
             let label_of = |m: &Option<ModuleId>| m.map_or("Import", |m| m.label());
             let sizes: Vec<(Option<ModuleId>, f32)> = shown
                 .iter()
@@ -1540,7 +1545,7 @@ pub fn module_bar(app: &mut LccApp, ui: &mut egui::Ui) {
 
 /// The picker's context menu: tick a module to show it in the picker.
 fn picker_menu(app: &mut LccApp, ui: &mut egui::Ui) {
-    for m in ModuleId::ALL {
+    for m in ModuleId::ALL.into_iter().filter(|m| *m != ModuleId::Export) {
         let mut on = !app.ui.hidden_modules.contains(&m);
         if ui.add_enabled(m != app.ui.module, egui::Checkbox::new(&mut on, crate::i18n::tr(m.label()))).changed() {
             let _ = app.run("module.setVisible", json!({"module": m.key(), "visible": on}));

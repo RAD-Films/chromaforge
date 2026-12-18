@@ -554,7 +554,7 @@ fn from_lrtemplate(file: &str, text: &str) -> Option<std::result::Result<Found, 
     if let Err(e) = ExportOptions::validate("export.importPresets", &params) {
         return Some(Err(e.to_string()));
     }
-    Some(Ok(Found { preset: ExportPreset { name, params, unmapped: unmapped.clone() }, unmapped, file: file.to_string() }))
+    Some(Ok(Found { preset: ExportPreset { name, params, unmapped: unmapped.clone(), ..Default::default() }, unmapped, file: file.to_string() }))
 }
 
 /// Our own `.lcexport` file: unknown keys (a newer version's) are dropped and reported, a preset
@@ -580,7 +580,7 @@ fn from_native(file: &str, text: &str) -> Option<std::result::Result<Vec<Found>,
             continue;
         }
         out.push(Found {
-            preset: ExportPreset { name: name.chars().take(256).collect(), params, unmapped: unmapped.clone() },
+            preset: ExportPreset { name: name.chars().take(256).collect(), params, unmapped: unmapped.clone(), ..Default::default() },
             unmapped,
             file: file.to_string(),
         });
@@ -629,7 +629,7 @@ pub fn add_found(s: &mut Session, found: Vec<Found>, dry: bool) -> Result<Vec<Va
         });
         rows.push(json!({"name": name, "file": f.file, "unmapped": f.unmapped, "params": f.preset.params}));
         if !dry {
-            s.export_presets.push(ExportPreset { name, params: f.preset.params, unmapped: f.unmapped });
+            s.export_presets.push(ExportPreset { name, params: f.preset.params, unmapped: f.unmapped, group: String::new() });
             changed = true;
         }
     }
@@ -675,7 +675,7 @@ fn export(s: &mut Session, p: &Value) -> Result<Value> {
         .export_presets
         .iter()
         .filter(|x| names.as_ref().is_none_or(|n| n.iter().any(|y| y.eq_ignore_ascii_case(&x.name))))
-        .map(|x| ExportPreset { name: x.name.clone(), params: x.params.clone(), unmapped: Vec::new() })
+        .map(|x| ExportPreset { name: x.name.clone(), params: x.params.clone(), ..Default::default() })
         .collect();
     if chosen.is_empty() {
         return Err(bad(C, "no user export presets to export (save one first, or check `names`)"));
