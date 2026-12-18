@@ -436,6 +436,7 @@
   "Choose a folder or card to import from first": "Pilih dulu folder atau kartu memori sumber impor",
   "Choose a folder…": "Pilih folder…",
   "Choose a group": "Pilih grup",
+  "Choose a mask type above to start.": "Pilih jenis masker di atas untuk memulai.",
   "Choose a passphrase (at least 8 characters). Keys you add are encrypted with it; you give it once per session. It can't be recovered.": "Pilih frasa sandi (minimal 8 karakter). Kunci yang Anda tambahkan dienkripsi dengannya; Anda memasukkannya sekali per sesi. Frasa sandi ini tidak dapat dipulihkan.",
   "Choose a plug-in module (.wasm) first": "Pilih dulu modul plug-in (.wasm)",
   "Choose a preset…": "Pilih preset…",

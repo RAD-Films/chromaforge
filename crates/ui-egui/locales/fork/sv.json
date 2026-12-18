@@ -447,6 +447,7 @@
   "Choose a folder or card to browse first": "Välj först en mapp eller ett kort att bläddra i",
   "Choose a folder or card to import from first": "Välj först en mapp eller ett kort att importera från",
   "Choose a folder…": "Välj en mapp…",
+  "Choose a mask type above to start.": "Välj en masktyp ovan för att börja.",
   "Choose a passphrase (at least 8 characters). Keys you add are encrypted with it; you give it once per session. It can't be recovered.": "Välj en lösenfras (minst 8 tecken). Nycklar som du lägger till krypteras med den; du anger den en gång per session. Den kan inte återställas.",
   "Choose a plug-in module (.wasm) first": "Välj först en tilläggsmodul (.wasm)",
   "Choose a preset…": "Välj en förinställning…",

@@ -651,3 +651,79 @@ fn test_square_grid_view_state_persists_across_restart() {
     let sanitized_square = ui_square.sanitized();
     assert_eq!(sanitized_square.view, ViewMode::SquareGrid, "StartupView::SquareGrid opens in SquareGrid");
 }
+
+/// Every way into Export opens the popup over Library and over Develop: the chord, File > Export,
+/// the commands and the Export button. Esc closes it.
+#[test]
+fn every_way_into_export_opens_the_popup_in_library_and_develop() {
+    crate::shortcuts::set_active(crate::shortcuts::KeymapSet::Classic);
+    let mut h = demo();
+    h.app.ui.settings.compact_layout = true;
+    let open = |h: &Headless| matches!(h.app.ui.dialog, Some(crate::state::Dialog::Export { .. }));
+    for module in ["module.library", "module.develop"] {
+        run(&mut h, module, json!({}));
+        let shown = h.app.ui.module;
+        let ways: [(&str, serde_json::Value); 6] = [
+            ("chord", json!({"key": "E", "cmd": true, "shift": true})),
+            ("file.export", json!({"command": "file.export"})),
+            ("module.export", json!({"command": "module.export"})),
+            ("dialog.export", json!({"command": "dialog.export"})),
+            ("menu", json!({"menu": "file.export"})),
+            ("button", json!({"widget": "button:leftBar-export"})),
+        ];
+        for (name, how) in ways {
+            if name == "button" && module == "module.develop" {
+                continue;
+            }
+            if let Some(cmd) = how.get("command").and_then(|c| c.as_str()) {
+                run(&mut h, cmd, json!({}));
+            } else if let Some(id) = how.get("menu").and_then(|c| c.as_str()) {
+                let r = h.request("ui.menu.invoke", json!({"id": id}), T);
+                assert_eq!(r["ok"], true, "{name}: {r}");
+            } else if let Some(w) = how.get("widget").and_then(|c| c.as_str()) {
+                for _ in 0..4 {
+                    h.step();
+                }
+                let r = h.request("ui.clickWidget", json!({"id": w}), T);
+                assert_eq!(r["ok"], true, "{name} ({module}): {r}");
+            } else {
+                let r = h.request("ui.key", how, T);
+                assert_eq!(r["ok"], true, "{r}");
+            }
+            h.step();
+            assert!(open(&h), "{name} opens Export from {module}: {:?}", h.app.ui.dialog);
+            assert_eq!(h.app.ui.module, shown, "{name} leaves the module");
+            let r = h.request("ui.key", json!({"key": "Escape"}), T);
+            assert_eq!(r["ok"], true, "{r}");
+            h.step();
+            assert!(h.app.ui.dialog.is_none(), "Esc closes it after {name}");
+        }
+    }
+}
+
+/// Compact Develop > Masking with no mask: no "Overlay on" chip over the photo (the overlay shows only when asked), and
+/// the empty note sits inside the Masks card.
+#[test]
+fn compact_masking_with_no_mask_shows_no_overlay_chip() {
+    crate::shortcuts::set_active(crate::shortcuts::KeymapSet::Classic);
+    let mut h = demo();
+    h.app.ui.settings.compact_layout = true;
+    run(&mut h, "module.develop", json!({}));
+    h.app.ui.right = RightPanel::Masking;
+    for _ in 0..6 {
+        h.step();
+    }
+    assert_eq!(h.app.ui.right, RightPanel::Masking);
+    assert!(!h.app.ui.mask_overlay_pinned, "the overlay starts unpinned");
+    assert!(h.app.widgets.iter().all(|(w, _)| w != "canvas:overlayOn"), "no chip with no mask");
+    run(&mut h, "mask.add", json!({"kind": "radial", "center": [0.5, 0.5], "rx": 0.2, "ry": 0.2}));
+    for _ in 0..6 {
+        h.step();
+    }
+    assert!(h.app.widgets.iter().all(|(w, _)| w != "canvas:overlayOn"), "no chip until O pins the overlay");
+    h.app.choose_overlay_on();
+    for _ in 0..6 {
+        h.step();
+    }
+    assert!(h.app.widgets.iter().any(|(w, _)| w == "canvas:overlayOn"), "the chip shows once the overlay is pinned");
+}

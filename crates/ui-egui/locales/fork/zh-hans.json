@@ -427,6 +427,7 @@
   "Choose a folder or card to import from first": "请先选择要导入的文件夹或存储卡",
   "Choose a folder…": "选择文件夹…",
   "Choose a group": "选择一个组",
+  "Choose a mask type above to start.": "在上方选择蒙版类型即可开始。",
   "Choose a model below (Use) to start.": "在下方选择一个模型（使用）即可开始。",
   "Choose a passphrase (at least 8 characters). Keys you add are encrypted with it; you give it once per session. It can't be recovered.": "请设置口令（至少 8 个字符）。添加的密钥会用它加密；每次会话输入一次。口令无法找回。",
   "Choose a plug-in module (.wasm) first": "请先选择增效工具模块 (.wasm)",

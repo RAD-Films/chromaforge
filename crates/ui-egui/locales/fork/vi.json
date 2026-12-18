@@ -475,6 +475,7 @@
   "Choose a folder or card to import from first": "Trước tiên hãy chọn thư mục hoặc thẻ nhớ để nhập",
   "Choose a folder…": "Chọn thư mục…",
   "Choose a group": "Chọn nhóm",
+  "Choose a mask type above to start.": "Chọn một loại mặt nạ ở trên để bắt đầu.",
   "Choose a passphrase (at least 8 characters). Keys you add are encrypted with it; you give it once per session. It can't be recovered.": "Chọn cụm mật khẩu (ít nhất 8 ký tự). Các khóa bạn thêm được mã hóa bằng nó; bạn nhập nó một lần mỗi phiên. Không thể khôi phục nó.",
   "Choose a plug-in module (.wasm) first": "Trước tiên hãy chọn mô-đun plugin (.wasm)",
   "Choose a preset…": "Chọn thiết lập sẵn…",

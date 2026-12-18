@@ -438,6 +438,7 @@
   "Choose a folder or card to import from first": "Elija primero una carpeta o tarjeta desde la que importar",
   "Choose a folder…": "Elegir una carpeta…",
   "Choose a group": "Elige un grupo",
+  "Choose a mask type above to start.": "Elige arriba un tipo de máscara para empezar.",
   "Choose a model below (Use) to start.": "Elige un modelo abajo (Usar) para empezar.",
   "Choose a passphrase (at least 8 characters). Keys you add are encrypted with it; you give it once per session. It can't be recovered.": "Elige una frase de contraseña (al menos 8 caracteres). Las claves que añadas se cifran con ella; la introduces una vez por sesión. No se puede recuperar.",
   "Choose a plug-in module (.wasm) first": "Elija primero un módulo de plugin (.wasm)",

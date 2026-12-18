@@ -439,6 +439,7 @@
   "Choose a folder or card to import from first": "請先選擇要匯入的資料夾或記憶卡",
   "Choose a folder…": "選擇資料夾…",
   "Choose a group": "選擇群組",
+  "Choose a mask type above to start.": "在上方選擇遮色片類型即可開始。",
   "Choose a model below (Use) to start.": "在下方選擇一個模型（使用）即可開始。",
   "Choose a passphrase (at least 8 characters). Keys you add are encrypted with it; you give it once per session. It can't be recovered.": "請設定密語（至少 8 個字元）。新增的金鑰會以它加密；每個工作階段輸入一次。密語無法找回。",
   "Choose a plug-in module (.wasm) first": "請先選擇增效模組 (.wasm)",

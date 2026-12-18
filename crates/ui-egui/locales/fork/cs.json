@@ -414,6 +414,7 @@
   "Choose a folder or card to browse first": "Nejprve vyberte složku nebo kartu k procházení",
   "Choose a folder or card to import from first": "Nejprve vyberte složku nebo kartu, ze které chcete importovat",
   "Choose a folder…": "Vybrat složku…",
+  "Choose a mask type above to start.": "Začněte výběrem typu masky výše.",
   "Choose a passphrase (at least 8 characters). Keys you add are encrypted with it; you give it once per session. It can't be recovered.": "Zvolte heslo (alespoň 8 znaků). Klíče, které přidáte, se jím zašifrují; zadáváte jej jednou za relaci. Nelze jej obnovit.",
   "Choose a plug-in module (.wasm) first": "Nejprve vyberte soubor zásuvného modulu (.wasm)",
   "Choose a preset…": "Vybrat přednastavení…",

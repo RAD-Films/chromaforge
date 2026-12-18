@@ -447,6 +447,7 @@
   "Choose a folder or card to browse first": "Сначала выберите папку или карту для просмотра",
   "Choose a folder or card to import from first": "Сначала выберите папку или карту для импорта",
   "Choose a folder…": "Выбрать папку…",
+  "Choose a mask type above to start.": "Выберите тип маски выше, чтобы начать.",
   "Choose a model below (Use) to start.": "Выберите модель ниже (Использовать), чтобы начать.",
   "Choose a passphrase (at least 8 characters). Keys you add are encrypted with it; you give it once per session. It can't be recovered.": "Придумайте парольную фразу (не короче 8 символов). Добавленные ключи шифруются ею; она вводится один раз за сеанс. Восстановить её нельзя.",
   "Choose a plug-in module (.wasm) first": "Сначала выберите модуль плагина (.wasm)",

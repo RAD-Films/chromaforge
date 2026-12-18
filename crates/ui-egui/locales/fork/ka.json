@@ -468,6 +468,7 @@
   "Choose a folder or card to import from first": "ჯერ აირჩიეთ საქაღალდე ან ბარათი იმპორტისთვის",
   "Choose a folder…": "აირჩიეთ საქაღალდე…",
   "Choose a group": "აირჩიეთ ჯგუფი",
+  "Choose a mask type above to start.": "დასაწყებად ზემოთ აირჩიეთ ნიღბის ტიპი.",
   "Choose a passphrase (at least 8 characters). Keys you add are encrypted with it; you give it once per session. It can't be recovered.": "აირჩიეთ საიდუმლო ფრაზა (მინიმუმ 8 სიმბოლო). თქვენ მიერ დამატებული გასაღებები მისით დაიშიფრება; მას სესიაში ერთხელ შეიყვანთ. მისი აღდგენა შეუძლებელია.",
   "Choose a plug-in module (.wasm) first": "ჯერ აირჩიეთ დანამატის მოდული (.wasm)",
   "Choose a preset…": "აირჩიეთ პრესეტი…",

@@ -407,6 +407,7 @@
   "Choose a folder or card to import from first": "Спершу виберіть теку або картку для імпорту",
   "Choose a folder…": "Вибрати теку…",
   "Choose a group": "Виберіть групу",
+  "Choose a mask type above to start.": "Виберіть тип маски вище, щоб почати.",
   "Choose a passphrase (at least 8 characters). Keys you add are encrypted with it; you give it once per session. It can't be recovered.": "Виберіть парольну фразу (щонайменше 8 символів). Ключі, які ви додаєте, шифруються нею; ви вводите її раз за сеанс. Її не можна відновити.",
   "Choose a plug-in module (.wasm) first": "Спершу виберіть модуль плагіна (.wasm)",
   "Choose a preset…": "Виберіть набір налаштувань…",

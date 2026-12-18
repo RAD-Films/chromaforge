@@ -1,0 +1,24 @@
+{
+  "messages": {
+    "Choose a mask type above to start.": {
+      "cs": "Začněte výběrem typu masky výše.",
+      "de": "Wähle oben einen Maskentyp, um zu beginnen.",
+      "es": "Elige arriba un tipo de máscara para empezar.",
+      "fi": "Aloita valitsemalla maskin tyyppi yltä.",
+      "fr": "Choisissez un type de masque ci-dessus pour commencer.",
+      "id": "Pilih jenis masker di atas untuk memulai.",
+      "it": "Scegli qui sopra un tipo di maschera per iniziare.",
+      "ja": "上でマスクの種類を選んで始めましょう。",
+      "ka": "დასაწყებად ზემოთ აირჩიეთ ნიღბის ტიპი.",
+      "pl": "Wybierz powyżej typ maski, aby zacząć.",
+      "pt-br": "Escolha um tipo de máscara acima para começar.",
+      "ru": "Выберите тип маски выше, чтобы начать.",
+      "sv": "Välj en masktyp ovan för att börja.",
+      "uk": "Виберіть тип маски вище, щоб почати.",
+      "vi": "Chọn một loại mặt nạ ở trên để bắt đầu.",
+      "zh-hans": "在上方选择蒙版类型即可开始。",
+      "zh-hant": "在上方選擇遮色片類型即可開始。"
+    }
+  },
+  "formats": {}
+}

@@ -399,6 +399,7 @@
   "Choose a folder or card to browse first": "Choisissez d'abord un dossier ou une carte à parcourir",
   "Choose a folder or card to import from first": "Choisissez d'abord un dossier ou une carte à importer",
   "Choose a folder…": "Choisir un dossier…",
+  "Choose a mask type above to start.": "Choisissez un type de masque ci-dessus pour commencer.",
   "Choose a model below (Use) to start.": "Choisissez un modèle ci-dessous (Utiliser) pour commencer.",
   "Choose a passphrase (at least 8 characters). Keys you add are encrypted with it; you give it once per session. It can't be recovered.": "Choisissez une phrase secrète (au moins 8 caractères). Les clés que vous ajoutez sont chiffrées avec elle ; vous la saisissez une fois par session. Elle ne peut pas être récupérée.",
   "Choose a plug-in module (.wasm) first": "Choisissez d’abord un module (.wasm)",

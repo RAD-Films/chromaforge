@@ -439,6 +439,7 @@
   "Choose a folder or card to import from first": "先に読み込むフォルダーまたはカードを選択してください",
   "Choose a folder…": "フォルダーを選択…",
   "Choose a group": "グループを選択",
+  "Choose a mask type above to start.": "上でマスクの種類を選んで始めましょう。",
   "Choose a model below (Use) to start.": "下からモデルを選んで(使用)開始してください。",
   "Choose a passphrase (at least 8 characters). Keys you add are encrypted with it; you give it once per session. It can't be recovered.": "パスフレーズを決めてください（8 文字以上）。追加したキーはこれで暗号化され、入力はセッションごとに一度です。パスフレーズは復元できません。",
   "Choose a plug-in module (.wasm) first": "先にプラグインモジュール (.wasm) を選択してください",

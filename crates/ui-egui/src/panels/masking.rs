@@ -482,7 +482,19 @@ pub fn show(app: &mut LccApp, ui: &mut egui::Ui, id: PhotoId) {
     // mask list
     let mut list = |app: &mut LccApp, ui: &mut egui::Ui| {
         if d.masks.is_empty() {
-            ui.label(egui::RichText::new(crate::i18n::tr("No masks yet. Choose a mask type above.")).color(t.text_dim));
+            // the new look: inside the card, on the label column; wraps when the panel is narrow
+            let note = egui::RichText::new(crate::i18n::tr("Choose a mask type above to start.")).color(t.text_dim);
+            match lay {
+                Some(lay) => {
+                    ui.horizontal(|ui| {
+                        ui.add_space(lay.cols.margin);
+                        ui.add(egui::Label::new(note).wrap());
+                    });
+                }
+                None => {
+                    ui.label(note);
+                }
+            }
         }
         let count = d.masks.len();
         for (index, m) in d.masks.iter().enumerate() {
@@ -943,9 +955,8 @@ pub fn show(app: &mut LccApp, ui: &mut egui::Ui, id: PhotoId) {
         }
     };
     if let Some(lay) = lay {
-        let g = lay.s.grid;
         let active = d.masks.iter().find(|m| app.session.active_mask == Some(m.id));
-        look_rows::card(ui, Some((crate::i18n::tr("Masks"), lay.cols.margin + g.tick + g.step)), |ui| {
+        look_rows::card(ui, Some((crate::i18n::tr("Masks"), lay.cols.margin)), |ui| {
             list(app, ui);
             super::mask_look::action_row(app, ui, lay, active);
         });
