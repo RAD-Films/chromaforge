@@ -107,7 +107,9 @@ fn the_import_folders_panel_resizes_by_its_right_edge_and_remembers_it() {
     let row = h.app.widgets.iter().find(|(w, r)| w.starts_with("source:") && before.contains(r.center())).map(|(w, r)| (w.clone(), *r));
     let (w_id, row) = row.unwrap_or_else(|| panic!("a row in the Folders panel: {:?}", h.app.widgets.iter().map(|(w, _)| w).collect::<Vec<_>>()));
     let y = row.center().y;
-    assert!(row.right() >= x - 6.0, "{w_id} {row:?}");
+    // (the new look keeps a 12 px gutter between the rows and the panel edge; the grab is over that gutter, level with a row)
+    let gutter = 12.0;
+    assert!(row.right() >= x - 6.0 - gutter, "{w_id} {row:?}");
     let r = h.request("ui.drag", json!({"x": x, "y": y, "toX": x + 150.0, "toY": y, "steps": 12}), T);
     assert_eq!(r["ok"], true, "{r}");
     steps(&mut h, 3);

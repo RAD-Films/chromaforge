@@ -112,6 +112,8 @@ pub const TABLE: &[(&str, Class)] = &[
     ("web", Class::Exempt),
     ("android", Class::Exempt),
     ("xtask", Class::Exempt),
+    // the mock-up pictures of the new look (an egui tool, not part of the product)
+    ("ui-kit-mockups", Class::Exempt),
 ];
 
 /// Explicit orderings *within* a layer (earlier may be used by later).

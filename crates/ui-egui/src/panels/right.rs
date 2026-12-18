@@ -1839,7 +1839,7 @@ fn keywording_dense(app: &mut LccApp, ui: &mut egui::Ui, selection: &[PhotoId], 
         let toggled = if none_in_set {
             form::row(ui, "", g.number_h, |ui, rect| {
                 let d = Draw::of(ui);
-                d.text(rect, egui::Align::Min, rect.center().y, d.dim(), crate::i18n::tr("Nothing in this set yet"));
+                d.text(rect, egui::Align::Min, rect.center().y, d.dim(), crate::i18n::tr("Photos you add to this set appear here."));
                 None
             })
         } else {
@@ -2510,7 +2510,7 @@ fn one_click_selection(app: &mut LccApp, ctx: &egui::Context, kind: &str, sel: O
 /// "2 spots on this photo", with the plural of the count.
 fn spots_on_photo(n: usize) -> String {
     match n {
-        0 => crate::i18n::tr("No spots on this photo").to_string(),
+        0 => crate::i18n::tr("Spots you add appear here.").to_string(),
         1 => crate::i18n::tr("1 spot on this photo").to_string(),
         n => crate::i18n::tr_format!("{n} spots on this photo", n = n),
     }

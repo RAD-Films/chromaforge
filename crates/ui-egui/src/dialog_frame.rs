@@ -412,7 +412,7 @@ fn dense_check(ui: &mut Ui, value: &mut bool, text: &str) -> egui::Response {
     let t = Tokens::get(ui.ctx());
     let w = ui.available_width().max(40.0);
     let (side, gap) = (s.grid.tick, s.grid.pad);
-    let galley = ui.painter().layout(text.to_string(), t.font(s.text.body), s.ink, (w - side - gap).max(20.0));
+    let galley = ui.painter().layout(text.to_string(), t.font(s.text.body), s.ink, (w - side - gap - 12.0).max(20.0));
     if galley.rows.len() <= 1 {
         return crate::look::parts::check(ui, value, text);
     }
