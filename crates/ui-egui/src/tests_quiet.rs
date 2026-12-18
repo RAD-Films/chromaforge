@@ -7,12 +7,19 @@ use crate::headless::Headless;
 use crate::tests_classic::{T, run};
 use crate::{LccApp, Services};
 
-/// What a settled screen draws over ten simulated seconds, after one pass that lets one-shot timers (the idle
-/// memory trim, the face pump) finish: the frames, and who asked for them.
+/// What a settled screen draws over ten simulated seconds, after one pass that lets one-shot timers finish: the
+/// frames asked for by anything but the idle memory trim, and who asked. The trim (`render.rs`) waits for the
+/// graphics card to be free of every job in the process, so while other tests run work on it, it asks again, and
+/// that wait is the card's, not the screen's.
 fn idle_window(h: &mut Headless) -> (u64, serde_json::Value) {
     let _ = h.idle(10.0);
     let r = h.idle(10.0);
-    (r["result"]["frames"].as_u64().unwrap_or(u64::MAX), r["result"]["causes"].clone())
+    let causes = r["result"]["causes"].clone();
+    let own: u64 = causes
+        .as_array()
+        .map(|all| all.iter().filter(|c| !c["cause"].as_str().unwrap_or("").contains("render.rs")).map(|c| c["count"].as_u64().unwrap_or(0)).sum())
+        .unwrap_or(u64::MAX);
+    (own, causes)
 }
 
 #[test]
@@ -29,7 +36,7 @@ fn a_settled_develop_and_grid_request_no_repaint() {
             let r = h.request("ui.set", set, T);
             assert_eq!(r["ok"], true, "{r}");
             let (frames, causes) = idle_window(&mut h);
-            assert_eq!(frames, 0, "{name} (compact {compact}) still drew {frames} frames in ten idle seconds; asked by {causes}");
+            assert_eq!(frames, 0, "{name} (compact {compact}) still asked for {frames} repaints in ten idle seconds; asked by {causes}");
         }
     }
 }

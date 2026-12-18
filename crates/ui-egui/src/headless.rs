@@ -440,7 +440,7 @@ impl Headless {
         }
         let mut top: Vec<(&String, &u64)> = causes.iter().collect();
         top.sort_by(|a, b| b.1.cmp(a.1));
-        let top: Vec<Value> = top.into_iter().take(8).map(|(k, v)| json!({"cause": k, "count": v})).collect();
+        let top: Vec<Value> = top.into_iter().take(16).map(|(k, v)| json!({"cause": k, "count": v})).collect();
         json!({"ok": true, "result": {"seconds": secs, "frames": self.frames - frames0, "passes": self.view.ctx.cumulative_pass_nr() - passes0, "busyFrames": busy, "causes": top}})
     }
 
