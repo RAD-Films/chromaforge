@@ -161,11 +161,18 @@ fn dense_volume_bar(
     let [hover, pressed, _] = s.row;
     match state {
         State::Hover => d.block(Rect::from_min_max(pos2(r.left() + g.step + g.line, r.top()), pos2(r.right() - g.step - g.line, r.bottom())), hover),
-        State::Pressed => d.block(Rect::from_min_max(pos2(r.left() + g.step + g.line, r.top()), pos2(r.right() - g.step - g.line, r.bottom())), pressed),
+        State::Pressed => {
+            d.block(Rect::from_min_max(pos2(r.left() + g.step + g.line, r.top()), pos2(r.right() - g.step - g.line, r.bottom())), pressed)
+        }
         _ => {}
     }
     let y = r.center().y;
-    d.icon(pos2(r.left() + g.margin + g.tick / 2.0, y), g.tick, if open { Icon::ChevronDown } else { Icon::ChevronRight }, if resp.hovered() { s.ink } else { s.icon });
+    d.icon(
+        pos2(r.left() + g.margin + g.tick / 2.0, y),
+        g.tick,
+        if open { Icon::ChevronDown } else { Icon::ChevronRight },
+        if resp.hovered() { s.ink } else { s.icon },
+    );
     let light_x = r.left() + g.margin + g.tick + g.step + 3.0;
     ui.painter().circle_filled(pos2(light_x, y), 3.0, light);
     let label = if n.path == "/" || n.name.is_empty() { crate::i18n::tr("This Computer").to_string() } else { n.name.clone() };

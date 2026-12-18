@@ -94,8 +94,11 @@ fn naming_memory_comes_back_as_it_was_last_used() {
     let mut s = Session::new();
     s.open_library(&dir, false).unwrap();
     assert!(s.execute("naming.recall", &json!({"scope": "rename"})).unwrap().is_null());
-    s.execute("naming.remember", &json!({"scope": "rename", "template": "{text:Couple}-{seq:4}", "start": 17, "texts": {"Couple": "Smith-Jones"}, "preset": "Weddings"}))
-        .unwrap();
+    s.execute(
+        "naming.remember",
+        &json!({"scope": "rename", "template": "{text:Couple}-{seq:4}", "start": 17, "texts": {"Couple": "Smith-Jones"}, "preset": "Weddings"}),
+    )
+    .unwrap();
     drop(s);
     let mut again = Session::new();
     again.open_library(&dir, false).unwrap();

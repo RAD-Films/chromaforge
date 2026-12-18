@@ -102,7 +102,9 @@ pub(crate) fn end_pad(ui: &mut egui::Ui) {
 /// else (Classic, commands, the console, menus).
 pub(crate) fn short_name(id: &str) -> Option<&'static str> {
     Some(match id {
-        "vignette.amount" | "grain.amount" | "detail.sharpenAmount" | "enhance.denoise" | "optics.defringePurple" | "optics.defringeGreen" => "Amount",
+        "vignette.amount" | "grain.amount" | "detail.sharpenAmount" | "enhance.denoise" | "optics.defringePurple" | "optics.defringeGreen" => {
+            "Amount"
+        }
         "detail.sharpenRadius" => "Radius",
         "detail.sharpenDetail" => "Detail",
         "detail.sharpenMasking" => "Masking",
@@ -535,12 +537,11 @@ pub fn show_controls(app: &mut LccApp, ui: &mut egui::Ui, id: PhotoId) {
                     look_rows::choice_row(ui, "vignetteStyle", &items, active, Some("Style"), 3)
                 } else {
                     let mut chosen = None;
-                    egui::Frame::NONE.inner_margin(crate::widgets::row_margin(ui, egui::Margin { left: 12, right: 16, top: 2, bottom: 4 }, 2, 3)).show(
-                        ui,
-                        |ui| {
+                    egui::Frame::NONE
+                        .inner_margin(crate::widgets::row_margin(ui, egui::Margin { left: 12, right: 16, top: 2, bottom: 4 }, 2, 3))
+                        .show(ui, |ui| {
                             chosen = crate::widgets::segmented(ui, "vignetteStyle", &items, active, 3);
-                        },
-                    );
+                        });
                     chosen
                 };
                 if let Some(i) = chosen {
@@ -560,7 +561,16 @@ pub fn show_controls(app: &mut LccApp, ui: &mut egui::Ui, id: PhotoId) {
             // value-noise grain, which only reads Amount, Size and Roughness
             let particles = d.process.process() >= lcc_develop::Process::V7;
             let grain: &[&str] = if particles {
-                &["grain.amount", "grain.size", "grain.sizeVariation", "grain.roughness", "grain.clumping", "grain.color", "grain.response", "grain.seed"]
+                &[
+                    "grain.amount",
+                    "grain.size",
+                    "grain.sizeVariation",
+                    "grain.roughness",
+                    "grain.clumping",
+                    "grain.color",
+                    "grain.response",
+                    "grain.seed",
+                ]
             } else {
                 &["grain.amount", "grain.size", "grain.roughness"]
             };
@@ -603,67 +613,67 @@ fn check_row(ui: &mut egui::Ui, reg: &str, text: &str, value: &mut bool) -> bool
 
 /// Lens Corrections' two ticks, the lens note and the lens pickers.
 fn lens_checks(app: &mut LccApp, ui: &mut egui::Ui, id: PhotoId, d: &DevelopSettings, has_lens: bool) {
-        egui::Frame::NONE.inner_margin(crate::widgets::row_margin(ui, egui::Margin { left: 12, right: 16, top: 4, bottom: 4 }, 3, 3)).show(
-            ui,
-            |ui| {
-                let mut ca = d.optics.remove_ca;
-                if check_row(ui, "optics.removeCa", "Remove Chromatic Aberration", &mut ca) {
-                    let _ = app.run("develop.merge", json!({"settings": {"optics": {"remove_ca": ca}}, "label": "Remove CA"}));
-                }
-                let mut lp = d.optics.lens_profile;
-                if check_row(ui, "optics.lensProfile", "Enable Lens Corrections", &mut lp) {
-                    let _ = app.run("develop.merge", json!({"settings": {"optics": {"lens_profile": lp}}, "label": "Lens Corrections"}));
-                }
-                if lp {
-                    lens_note(app, ui, id, has_lens);
-                    lens_picker(app, ui, id, d);
-                }
-            },
-        );
+    egui::Frame::NONE.inner_margin(crate::widgets::row_margin(ui, egui::Margin { left: 12, right: 16, top: 4, bottom: 4 }, 3, 3)).show(ui, |ui| {
+        let mut ca = d.optics.remove_ca;
+        if check_row(ui, "optics.removeCa", "Remove Chromatic Aberration", &mut ca) {
+            let _ = app.run("develop.merge", json!({"settings": {"optics": {"remove_ca": ca}}, "label": "Remove CA"}));
+        }
+        let mut lp = d.optics.lens_profile;
+        if check_row(ui, "optics.lensProfile", "Enable Lens Corrections", &mut lp) {
+            let _ = app.run("develop.merge", json!({"settings": {"optics": {"lens_profile": lp}}, "label": "Lens Corrections"}));
+        }
+        if lp {
+            lens_note(app, ui, id, has_lens);
+            lens_picker(app, ui, id, d);
+        }
+    });
 }
 
 /// The quiet line under the lens controls: what photos imported from now on start from, and Save as….
 fn lens_default_row(app: &mut LccApp, ui: &mut egui::Ui, id: PhotoId) {
-        // What photos imported from now on start from, and one action that makes these settings it
-        // (issue #148: the two checkboxes above reset on every photo, so a batch wants a default).
-        // One quiet line under the lens controls (issue #346: it used to split them from the sliders).
-        egui::Frame::NONE.inner_margin(if crate::look::active(ui.ctx()) { egui::Margin::ZERO } else { crate::widgets::row_margin(ui, egui::Margin { left: 12, right: 16, top: 2, bottom: 4 }, 2, 3) }).show(
-            ui,
-            |ui| {
-                let photo_camera = app.session.catalog.photo(id).map(|p| p.meta.camera.trim().to_string()).unwrap_or_default();
-                let current = {
-                    let defaults = &app.session.import_defaults;
-                    if defaults.per_camera && !photo_camera.is_empty() {
-                        defaults.cameras.iter().find(|c| c.camera.eq_ignore_ascii_case(&photo_camera)).and_then(|c| c.preset.clone())
-                    } else {
-                        defaults.raw_preset.clone()
-                    }
-                };
-                // the preset the default points at: its name for the row, and — when it is one of the
-                // user's own — the name the naming dialog starts from (a built-in's would make a twin)
-                let (starts_from, suggested) = match current.as_deref().and_then(|pid| app.session.presets.iter().find(|p| p.id == pid)) {
-                    Some(p) => (crate::i18n::builtin_label(&p.name, p.builtin).to_string(), if p.builtin { String::new() } else { p.name.clone() }),
-                    None => (crate::i18n::tr("{app} Default").to_string(), String::new()),
-                };
-                // which photos it reaches, said on hover rather than as a line of its own
-                let reach = crate::i18n::tr("Photos imported from now on; photos already in the catalog keep theirs.");
-                if crate::look::active(ui.ctx()) {
-                    if look_rows::start_from_row(ui, &starts_from, reach) {
-                        app.ui.dialog = Some(crate::state::Dialog::NewPhotoDefault { name: suggested });
-                    }
-                    return;
+    // What photos imported from now on start from, and one action that makes these settings it
+    // (issue #148: the two checkboxes above reset on every photo, so a batch wants a default).
+    // One quiet line under the lens controls (issue #346: it used to split them from the sliders).
+    egui::Frame::NONE
+        .inner_margin(if crate::look::active(ui.ctx()) {
+            egui::Margin::ZERO
+        } else {
+            crate::widgets::row_margin(ui, egui::Margin { left: 12, right: 16, top: 2, bottom: 4 }, 2, 3)
+        })
+        .show(ui, |ui| {
+            let photo_camera = app.session.catalog.photo(id).map(|p| p.meta.camera.trim().to_string()).unwrap_or_default();
+            let current = {
+                let defaults = &app.session.import_defaults;
+                if defaults.per_camera && !photo_camera.is_empty() {
+                    defaults.cameras.iter().find(|c| c.camera.eq_ignore_ascii_case(&photo_camera)).and_then(|c| c.preset.clone())
+                } else {
+                    defaults.raw_preset.clone()
                 }
-                ui.horizontal_wrapped(|ui| {
-                    ui.label(RichText::new(crate::i18n::tr("New photos start from")).small().weak()).on_hover_text(reach);
-                    ui.label(RichText::new(starts_from).small()).on_hover_text(reach);
-                    // "Save as…": the name is the user's, so several named optics defaults can live side
-                    // by side (one per camera, say) instead of one fixed entry
-                    if text_button(ui, "opticsNewPhotoDefault", "Save as…", false).on_hover_text(reach).clicked() {
-                        app.ui.dialog = Some(crate::state::Dialog::NewPhotoDefault { name: suggested });
-                    }
-                });
-            },
-        );
+            };
+            // the preset the default points at: its name for the row, and — when it is one of the
+            // user's own — the name the naming dialog starts from (a built-in's would make a twin)
+            let (starts_from, suggested) = match current.as_deref().and_then(|pid| app.session.presets.iter().find(|p| p.id == pid)) {
+                Some(p) => (crate::i18n::builtin_label(&p.name, p.builtin).to_string(), if p.builtin { String::new() } else { p.name.clone() }),
+                None => (crate::i18n::tr("{app} Default").to_string(), String::new()),
+            };
+            // which photos it reaches, said on hover rather than as a line of its own
+            let reach = crate::i18n::tr("Photos imported from now on; photos already in the catalog keep theirs.");
+            if crate::look::active(ui.ctx()) {
+                if look_rows::start_from_row(ui, &starts_from, reach) {
+                    app.ui.dialog = Some(crate::state::Dialog::NewPhotoDefault { name: suggested });
+                }
+                return;
+            }
+            ui.horizontal_wrapped(|ui| {
+                ui.label(RichText::new(crate::i18n::tr("New photos start from")).small().weak()).on_hover_text(reach);
+                ui.label(RichText::new(starts_from).small()).on_hover_text(reach);
+                // "Save as…": the name is the user's, so several named optics defaults can live side
+                // by side (one per camera, say) instead of one fixed entry
+                if text_button(ui, "opticsNewPhotoDefault", "Save as…", false).on_hover_text(reach).clicked() {
+                    app.ui.dialog = Some(crate::state::Dialog::NewPhotoDefault { name: suggested });
+                }
+            });
+        });
 }
 
 /// The rows above the Develop sections: in Classic the "Edit" title, the Auto · B&W | HDR row,
@@ -681,35 +691,35 @@ fn header_rows(app: &mut LccApp, ui: &mut egui::Ui, id: PhotoId, d: &DevelopSett
     if crate::look::active(ui.ctx()) {
         look_rows::treatment_row(app, ui, id, d);
     } else {
-    egui::Frame::NONE.inner_margin(m(ui, egui::Margin { left: 12, right: 16, top: 12, bottom: 14 }, 3, 3)).show(ui, |ui| {
-        ui.horizontal(|ui| {
-            if dense {
-                ui.set_height(crate::widgets::DENSE_ROW_H - 2.0);
-            } else {
-                ui.label(egui::RichText::new(crate::i18n::tr("Edit")).font(t.semibold(15.0)).color(t.text));
-            }
-            ui.spacing_mut().item_spacing.x = 8.0;
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.spacing_mut().item_spacing.x = if dense { 4.0 } else { 8.0 };
-                if text_button(ui, "hdr", crate::i18n::tr("HDR"), d.hdr.enabled).on_hover_text(hdr_button_tip(app.hdr_display_sdr)).clicked() {
-                    let _ = app.run("develop.hdr", json!({"enabled": !d.hdr.enabled}));
+        egui::Frame::NONE.inner_margin(m(ui, egui::Margin { left: 12, right: 16, top: 12, bottom: 14 }, 3, 3)).show(ui, |ui| {
+            ui.horizontal(|ui| {
+                if dense {
+                    ui.set_height(crate::widgets::DENSE_ROW_H - 2.0);
+                } else {
+                    ui.label(egui::RichText::new(crate::i18n::tr("Edit")).font(t.semibold(15.0)).color(t.text));
                 }
-                // the separator between the treatment and HDR, as in Classic
-                let (sep, _) = ui.allocate_exact_size(vec2(1.0, if dense { 14.0 } else { 18.0 }), Sense::hover());
-                ui.painter().vline(sep.center().x, sep.y_range(), egui::Stroke::new(1.0, t.button_border));
-                let bw = crate::is_bw(d);
-                if text_button(ui, "treatment-bw", crate::i18n::tr("B&W"), bw).on_hover_text(crate::i18n::tr("Black & White")).clicked() {
-                    let _ = app.run("develop.treatment", json!({"bw": !bw}));
-                }
-                let applied = app.session.auto_is_current(id);
-                let r = ui.add_enabled_ui(!applied, |ui| text_button(ui, "auto", crate::i18n::tr("Auto"), false)).inner;
-                if r.clicked() {
-                    let _ = app.run("develop.auto", json!({}));
-                    app.toast(ui.ctx(), crate::i18n::tr("Auto settings applied"));
-                }
+                ui.spacing_mut().item_spacing.x = 8.0;
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.spacing_mut().item_spacing.x = if dense { 4.0 } else { 8.0 };
+                    if text_button(ui, "hdr", crate::i18n::tr("HDR"), d.hdr.enabled).on_hover_text(hdr_button_tip(app.hdr_display_sdr)).clicked() {
+                        let _ = app.run("develop.hdr", json!({"enabled": !d.hdr.enabled}));
+                    }
+                    // the separator between the treatment and HDR, as in Classic
+                    let (sep, _) = ui.allocate_exact_size(vec2(1.0, if dense { 14.0 } else { 18.0 }), Sense::hover());
+                    ui.painter().vline(sep.center().x, sep.y_range(), egui::Stroke::new(1.0, t.button_border));
+                    let bw = crate::is_bw(d);
+                    if text_button(ui, "treatment-bw", crate::i18n::tr("B&W"), bw).on_hover_text(crate::i18n::tr("Black & White")).clicked() {
+                        let _ = app.run("develop.treatment", json!({"bw": !bw}));
+                    }
+                    let applied = app.session.auto_is_current(id);
+                    let r = ui.add_enabled_ui(!applied, |ui| text_button(ui, "auto", crate::i18n::tr("Auto"), false)).inner;
+                    if r.clicked() {
+                        let _ = app.run("develop.auto", json!({}));
+                        app.toast(ui.ctx(), crate::i18n::tr("Auto settings applied"));
+                    }
+                });
             });
         });
-    });
     }
     if let Some(why) = &preview_only {
         let reload = egui::Frame::NONE
@@ -747,43 +757,43 @@ fn header_rows(app: &mut LccApp, ui: &mut egui::Ui, id: PhotoId, d: &DevelopSett
     if crate::look::active(ui.ctx()) {
         look_rows::profile_row(app, ui, id, d);
     } else {
-    egui::Frame::NONE.inner_margin(m(ui, egui::Margin { left: 12, right: 16, top: 12, bottom: 12 }, 2, 2)).show(ui, |ui| {
-        ui.horizontal(|ui| {
-            if dense {
-                ui.set_height(crate::widgets::DENSE_ROW_H);
-                ui.label(egui::RichText::new(crate::i18n::tr("Profile:")).font(t.font(11.0)).color(t.text_dim));
-            } else {
-                ui.label(egui::RichText::new(crate::i18n::tr("Profile")).font(t.font(13.0)).color(t.text_dim));
-            }
-            // a long name is cut short before Browse Profiles: a wider row would widen the whole panel's
-            // content, and the sliders below would run past its edge
-            let browse = if dense { 20.0 } else { 28.0 };
-            let max = ui.available_width() - browse - ui.spacing().item_spacing.x;
-            let font = t.font(if dense { 12.5 } else { 15.0 });
-            let r = crate::widgets::dropdown_within(ui, "profile", &shown_look, font, t.text_label, max);
-            let below = r.rect.bottom();
-            egui::Popup::menu(&r).show(|ui| profile_menu(app, ui, d, below));
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if crate::widgets::icon_button(
-                    ui,
-                    "profileBrowser",
-                    Icon::ProfileGrid,
-                    vec2(browse, browse),
-                    false,
-                    true,
-                    crate::i18n::tr("Browse Profiles"),
-                )
-                .clicked()
-                {
-                    let _ = app.run("panel.profiles", json!({}));
+        egui::Frame::NONE.inner_margin(m(ui, egui::Margin { left: 12, right: 16, top: 12, bottom: 12 }, 2, 2)).show(ui, |ui| {
+            ui.horizontal(|ui| {
+                if dense {
+                    ui.set_height(crate::widgets::DENSE_ROW_H);
+                    ui.label(egui::RichText::new(crate::i18n::tr("Profile:")).font(t.font(11.0)).color(t.text_dim));
+                } else {
+                    ui.label(egui::RichText::new(crate::i18n::tr("Profile")).font(t.font(13.0)).color(t.text_dim));
                 }
+                // a long name is cut short before Browse Profiles: a wider row would widen the whole panel's
+                // content, and the sliders below would run past its edge
+                let browse = if dense { 20.0 } else { 28.0 };
+                let max = ui.available_width() - browse - ui.spacing().item_spacing.x;
+                let font = t.font(if dense { 12.5 } else { 15.0 });
+                let r = crate::widgets::dropdown_within(ui, "profile", &shown_look, font, t.text_label, max);
+                let below = r.rect.bottom();
+                egui::Popup::menu(&r).show(|ui| profile_menu(app, ui, d, below));
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if crate::widgets::icon_button(
+                        ui,
+                        "profileBrowser",
+                        Icon::ProfileGrid,
+                        vec2(browse, browse),
+                        false,
+                        true,
+                        crate::i18n::tr("Browse Profiles"),
+                    )
+                    .clicked()
+                    {
+                        let _ = app.run("panel.profiles", json!({}));
+                    }
+                });
             });
+            if let Some(on) = &on {
+                let r = ui.add(egui::Label::new(egui::RichText::new(on).font(t.font(if dense { 11.0 } else { 12.0 })).color(t.text_dim)).truncate());
+                register(ui.ctx(), "label:profileCalibration", r.rect);
+            }
         });
-        if let Some(on) = &on {
-            let r = ui.add(egui::Label::new(egui::RichText::new(on).font(t.font(if dense { 11.0 } else { 12.0 })).color(t.text_dim)).truncate());
-            register(ui.ctx(), "label:profileCalibration", r.rect);
-        }
-    });
     }
     if d.profile.id != "lc.color" {
         control(app, ui, d, "profile.amount", true);
@@ -1265,11 +1275,7 @@ pub(crate) fn histogram(app: &mut LccApp, ui: &mut egui::Ui, id: PhotoId) {
     let look = crate::look::dense(ui);
     let options = if dense { crate::widgets::DENSE_ROW_H } else { 0.0 };
     let plot_h = |s: &crate::look::Style| {
-        if mode.is_waveform() || mode.is_scope() {
-            histogram_height(mode) - 32.0
-        } else {
-            s.grid.histogram_h
-        }
+        if mode.is_waveform() || mode.is_scope() { histogram_height(mode) - 32.0 } else { s.grid.histogram_h }
     };
     let height = match look {
         Some(s) => s.grid.pad + plot_h(s) + legend + s.grid.reading_row,
@@ -1557,7 +1563,14 @@ pub(crate) fn histogram(app: &mut LccApp, ui: &mut egui::Ui, id: PhotoId) {
     }
     if let Some(s) = look {
         let mid = r.bottom() - s.grid.reading_row / 2.0;
-        original_photo_box(app, ui, Rect::from_min_max(pos2(r.left() + s.grid.margin, mid - s.grid.control_h / 2.0), pos2(menu_rect.left() - 4.0, mid + s.grid.control_h / 2.0)));
+        original_photo_box(
+            app,
+            ui,
+            Rect::from_min_max(
+                pos2(r.left() + s.grid.margin, mid - s.grid.control_h / 2.0),
+                pos2(menu_rect.left() - 4.0, mid + s.grid.control_h / 2.0),
+            ),
+        );
     } else if dense {
         original_photo_box(
             app,
@@ -1578,7 +1591,16 @@ fn original_photo_box(app: &mut LccApp, ui: &mut egui::Ui, row: Rect) {
     }
     if crate::look::active(ui.ctx()) {
         let mut on = app.ui.before_after == crate::state::BeforeAfter::Original;
-        let resp = crate::look::parts::tick(ui, row.left(), row.center().y, "originalPhoto", crate::i18n::tr("Original Photo"), false, &mut on, crate::look::PLAIN);
+        let resp = crate::look::parts::tick(
+            ui,
+            row.left(),
+            row.center().y,
+            "originalPhoto",
+            crate::i18n::tr("Original Photo"),
+            false,
+            &mut on,
+            crate::look::PLAIN,
+        );
         register(ui.ctx(), "check:originalPhoto", resp.rect);
         if resp.on_hover_text(crate::i18n::tr("Show the photo without its edit while ticked")).clicked() {
             let _ = app.run("view.showOriginal", json!({"on": on}));
@@ -2406,57 +2428,49 @@ fn curve_point_fields(ui: &mut egui::Ui, target: CurveTarget, i: usize, pts: &[P
 fn curve_preset_menu(app: &mut LccApp, ui: &mut egui::Ui, target: CurveTarget, current: Option<String>) {
     use lcc_engine::cmd::curves::all_presets;
     let t = Tokens::get(ui.ctx());
-        ui.set_min_width(180.0);
-        let presets = all_presets(&app.session);
-        let mut user_seen = false;
-        for p in &presets {
-            if !p.builtin && !user_seen {
-                user_seen = true;
-                ui.separator();
-            }
-            let r = ui.selectable_label(current.as_deref() == Some(p.name.as_str()), crate::i18n::builtin_label(&p.name, p.builtin));
-            register(ui.ctx(), target.widget(&format!("Preset:{}", p.name)), r.rect);
-            if r.clicked() {
-                let _ = app.run("curve.applyPreset", target.params(json!({"name": p.name})));
-                ui.close();
-            }
-            if !p.builtin {
-                crate::widgets::context_menu(&r, |ui| {
-                    if ui.button(crate::i18n::tr("Delete Preset")).clicked() {
-                        let _ = app.run("curve.deletePreset", json!({"name": p.name}));
-                        ui.close();
-                    }
-                });
-            }
+    ui.set_min_width(180.0);
+    let presets = all_presets(&app.session);
+    let mut user_seen = false;
+    for p in &presets {
+        if !p.builtin && !user_seen {
+            user_seen = true;
+            ui.separator();
         }
-        ui.separator();
-        let shaped = current.as_deref() != Some("Linear");
-        let r = ui.add_enabled(shaped, egui::Button::new(crate::i18n::tr("Save Point Curve…")));
-        register(ui.ctx(), target.widget("PresetMenu:save"), r.rect);
+        let r = ui.selectable_label(current.as_deref() == Some(p.name.as_str()), crate::i18n::builtin_label(&p.name, p.builtin));
+        register(ui.ctx(), target.widget(&format!("Preset:{}", p.name)), r.rect);
         if r.clicked() {
-            crate::panels::dialogs::prompt(
-                app,
-                "Save Point Curve Preset",
-                "Preset name",
-                "",
-                "curve.savePreset",
-                target.params(json!({})),
-                "name",
-            );
+            let _ = app.run("curve.applyPreset", target.params(json!({"name": p.name})));
             ui.close();
         }
-        if ui.add_enabled(app.services.pick_curve_preset_files.is_some(), egui::Button::new(crate::i18n::tr("Import Presets…"))).clicked() {
-            let _ = app.run("file.importCurvePresets", json!({}));
-            ui.close();
+        if !p.builtin {
+            crate::widgets::context_menu(&r, |ui| {
+                if ui.button(crate::i18n::tr("Delete Preset")).clicked() {
+                    let _ = app.run("curve.deletePreset", json!({"name": p.name}));
+                    ui.close();
+                }
+            });
         }
-        let can_export = app.services.save_curve_preset_file.is_some() && !app.session.curve_presets.is_empty();
-        if ui.add_enabled(can_export, egui::Button::new(crate::i18n::tr("Export Presets…"))).clicked() {
-            let _ = app.run("file.exportCurvePresets", json!({}));
-            ui.close();
-        }
-        if presets.iter().any(|p| !p.builtin) {
-            ui.label(RichText::new(crate::i18n::tr("Right-click a preset to delete it")).font(t.font(11.0)).color(t.text_dim));
-        }
+    }
+    ui.separator();
+    let shaped = current.as_deref() != Some("Linear");
+    let r = ui.add_enabled(shaped, egui::Button::new(crate::i18n::tr("Save Point Curve…")));
+    register(ui.ctx(), target.widget("PresetMenu:save"), r.rect);
+    if r.clicked() {
+        crate::panels::dialogs::prompt(app, "Save Point Curve Preset", "Preset name", "", "curve.savePreset", target.params(json!({})), "name");
+        ui.close();
+    }
+    if ui.add_enabled(app.services.pick_curve_preset_files.is_some(), egui::Button::new(crate::i18n::tr("Import Presets…"))).clicked() {
+        let _ = app.run("file.importCurvePresets", json!({}));
+        ui.close();
+    }
+    let can_export = app.services.save_curve_preset_file.is_some() && !app.session.curve_presets.is_empty();
+    if ui.add_enabled(can_export, egui::Button::new(crate::i18n::tr("Export Presets…"))).clicked() {
+        let _ = app.run("file.exportCurvePresets", json!({}));
+        ui.close();
+    }
+    if presets.iter().any(|p| !p.builtin) {
+        ui.label(RichText::new(crate::i18n::tr("Right-click a preset to delete it")).font(t.font(11.0)).color(t.text_dim));
+    }
 }
 
 fn curve_footer(app: &mut LccApp, ui: &mut egui::Ui, d: &DevelopSettings, target: CurveTarget) {
@@ -2474,8 +2488,8 @@ fn curve_footer(app: &mut LccApp, ui: &mut egui::Ui, d: &DevelopSettings, target
             let label = crate::i18n::builtin_label(current.as_deref().unwrap_or("Custom"), builtin);
             let r = crate::widgets::dropdown(ui, &target.widget("Preset"), label, t.font(12.0), t.text);
             egui::Popup::menu(&r).show(|ui| {
-            curve_preset_menu(app, ui, target, current.clone());
-        });
+                curve_preset_menu(app, ui, target, current.clone());
+            });
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let tip = match target {
                     CurveTarget::Photo => {
@@ -3003,18 +3017,21 @@ fn grading(app: &mut LccApp, ui: &mut egui::Ui, d: &DevelopSettings, photo: Phot
             app.ui.grading_mode = key.to_string();
         }
     } else {
-    egui::Frame::NONE.inner_margin(crate::widgets::row_margin(ui, egui::Margin { left: 12, right: 16, top: 6, bottom: 2 }, 3, 2)).show(ui, |ui| {
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 4.0;
-            for (key, tip, icon) in GRADING_TABS {
-                if crate::widgets::icon_button(ui, &format!("grading-{key}"), icon, vec2(28.0, 28.0), key == mode, true, crate::i18n::tr(tip))
-                    .clicked()
-                {
-                    app.ui.grading_mode = key.to_string();
-                }
-            }
-        });
-    });
+        egui::Frame::NONE.inner_margin(crate::widgets::row_margin(ui, egui::Margin { left: 12, right: 16, top: 6, bottom: 2 }, 3, 2)).show(
+            ui,
+            |ui| {
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 4.0;
+                    for (key, tip, icon) in GRADING_TABS {
+                        if crate::widgets::icon_button(ui, &format!("grading-{key}"), icon, vec2(28.0, 28.0), key == mode, true, crate::i18n::tr(tip))
+                            .clicked()
+                        {
+                            app.ui.grading_mode = key.to_string();
+                        }
+                    }
+                });
+            },
+        );
     }
     let w = ui.available_width();
     if mode == "3way" {

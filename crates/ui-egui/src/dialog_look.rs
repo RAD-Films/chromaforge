@@ -62,7 +62,9 @@ pub fn card_bar(ui: &mut Ui, title: &str, close: Option<&str>) -> bool {
 /// The body of a dialog window: inset by one gutter on every side.
 pub fn body_frame(ui: &mut Ui, add: &mut dyn FnMut(&mut Ui)) {
     let gutter = look::style_of(ui).grid.gutter;
-    egui::Frame::new().inner_margin(Margin { left: gutter as i8 + 6, right: gutter as i8 + 6, top: gutter as i8, bottom: gutter as i8 }).show(ui, |ui| add(ui));
+    egui::Frame::new()
+        .inner_margin(Margin { left: gutter as i8 + 6, right: gutter as i8 + 6, top: gutter as i8, bottom: gutter as i8 })
+        .show(ui, |ui| add(ui));
 }
 
 /// The frame of a tool window in the new look: the window's own, with a gutter on the sides and below.

@@ -103,7 +103,16 @@ fn classic_zoom_keys(app: &mut LccApp, ui: &mut egui::Ui, t: &Tokens, hr: Rect, 
 /// The new look's header: the kit's bar with the chevron and the title at the left, and Fit | Fill | 1:1 | the
 /// custom level (3:1 until another is picked from its menu) as one joined strip at the right.
 #[allow(clippy::too_many_arguments)]
-fn zoom_keys(app: &mut LccApp, ui: &mut egui::Ui, s: &'static crate::look::Style, hr: Rect, hovered: bool, open: bool, custom: &'static str, cur: Option<&'static str>) {
+fn zoom_keys(
+    app: &mut LccApp,
+    ui: &mut egui::Ui,
+    s: &'static crate::look::Style,
+    hr: Rect,
+    hovered: bool,
+    open: bool,
+    custom: &'static str,
+    cur: Option<&'static str>,
+) {
     use crate::look::{Draw, Mark, State};
     let g = &s.grid;
     let d = Draw::of(ui);
@@ -148,8 +157,17 @@ fn zoom_keys(app: &mut LccApp, ui: &mut egui::Ui, s: &'static crate::look::Style
     }
     // the title keeps to the room the strip leaves it (cut with an ellipsis in a narrow column)
     let bar_y = hr.top() + g.seam + (g.header_h - g.seam) / 2.0;
-    let room = Rect::from_min_max(pos2(hr.left() + g.margin + g.tick + g.pad, hr.top()), pos2((strip.left() - g.pad).max(hr.left() + g.margin + g.tick + g.pad), hr.bottom()));
-    d.text(room, egui::Align::Min, bar_y, crate::look::parts::Text { size: s.text.title, strong: false, color: d.ink(state) }, crate::i18n::tr("Navigator"));
+    let room = Rect::from_min_max(
+        pos2(hr.left() + g.margin + g.tick + g.pad, hr.top()),
+        pos2((strip.left() - g.pad).max(hr.left() + g.margin + g.tick + g.pad), hr.bottom()),
+    );
+    d.text(
+        room,
+        egui::Align::Min,
+        bar_y,
+        crate::look::parts::Text { size: s.text.title, strong: false, color: d.ink(state) },
+        crate::i18n::tr("Navigator"),
+    );
     let marks: Vec<Mark<'_>> = keys.iter().map(|(_, label, _)| Mark::Text(crate::i18n::tr(label))).collect();
     // the keys draw their words a little wider than their cells, so in a narrow column the strip can shrink
     // (down to 22 px a key) before the title is cut

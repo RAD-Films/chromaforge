@@ -130,7 +130,10 @@ pub fn body(ui: &mut egui::Ui, search: &mut Search, app: &LccApp) {
     ui.label(RichText::new(tr("Find items that have associated all these words:")));
     if crate::look::dense(ui).is_some() {
         // the field starts where the sections start and takes the whole width
-        text_field::TextField::singleline("field:asWords", &mut q.words).hint(tr("a word per topic; every word must match")).width(ui.available_width()).show(ui);
+        text_field::TextField::singleline("field:asWords", &mut q.words)
+            .hint(tr("a word per topic; every word must match"))
+            .width(ui.available_width())
+            .show(ui);
     } else {
         text_row(ui, "field:asWords", "", &mut q.words, "a word per topic; every word must match");
     }

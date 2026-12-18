@@ -42,11 +42,13 @@ pub(crate) fn treatment_row(app: &mut LccApp, ui: &mut Ui, id: PhotoId, d: &Deve
         app.toast(ui.ctx(), crate::i18n::tr("Auto settings applied"));
     }
     let bw = crate::is_bw(d);
-    let r = key(ui, cell(1), "treatment-bw", crate::i18n::tr("B&W"), Is { selected: bw, enabled: ui.is_enabled() }).on_hover_text(crate::i18n::tr("Black & White"));
+    let r = key(ui, cell(1), "treatment-bw", crate::i18n::tr("B&W"), Is { selected: bw, enabled: ui.is_enabled() })
+        .on_hover_text(crate::i18n::tr("Black & White"));
     if r.clicked() {
         let _ = app.run("develop.treatment", json!({"bw": !bw}));
     }
-    let r = key(ui, cell(2), "hdr", crate::i18n::tr("HDR"), Is { selected: d.hdr.enabled, enabled: ui.is_enabled() }).on_hover_text(hdr_button_tip(app.hdr_display_sdr));
+    let r = key(ui, cell(2), "hdr", crate::i18n::tr("HDR"), Is { selected: d.hdr.enabled, enabled: ui.is_enabled() })
+        .on_hover_text(hdr_button_tip(app.hdr_display_sdr));
     if r.clicked() {
         let _ = app.run("develop.hdr", json!({"enabled": !d.hdr.enabled}));
     }
@@ -77,7 +79,10 @@ pub(crate) fn profile_row(app: &mut LccApp, ui: &mut Ui, id: PhotoId, d: &Develo
         let _ = app.run("panel.profiles", json!({}));
     }
     if let Some(on) = on {
-        let room = Rect::from_min_max(pos2(dd.right() + g.gutter, row.top()), pos2((browse.left() - g.pad).max(dd.right() + g.gutter + 1.0), row.top() + g.control_h));
+        let room = Rect::from_min_max(
+            pos2(dd.right() + g.gutter, row.top()),
+            pos2((browse.left() - g.pad).max(dd.right() + g.gutter + 1.0), row.top() + g.control_h),
+        );
         let placed = draw.text(room, egui::Align::Min, mid, draw.dim(), &on);
         register(ui.ctx(), "label:profileCalibration", room);
         if placed.elided {
@@ -154,13 +159,7 @@ pub(crate) fn segments(ui: &Ui, rect: Rect, id: &str, keys: &[&str], labels: &[&
 }
 
 /// A sunken card under a strip of tabs that share the card's width and open into it. Returns the tab clicked.
-pub(crate) fn tabbed_card(
-    ui: &mut Ui,
-    id: &'static str,
-    tabs: &[(&str, &str)],
-    chosen: usize,
-    add: impl FnOnce(&mut Ui),
-) -> Option<usize> {
+pub(crate) fn tabbed_card(ui: &mut Ui, id: &'static str, tabs: &[(&str, &str)], chosen: usize, add: impl FnOnce(&mut Ui)) -> Option<usize> {
     let s = look::style_of(ui);
     let g = &s.grid;
     let panel = ui.max_rect();
@@ -195,7 +194,9 @@ fn target_key(app: &mut LccApp, ui: &mut Ui, top: f32, row: Rect, key: &str, too
     let active = app.ui.tool == tool;
     register(ui.ctx(), format!("icon:tatMixer-{key}"), rect);
     let tip = crate::i18n::tr("Targeted adjustment: drag up/down on the photo to adjust the colours there");
-    if parts::key(ui, rect, format!("tatMixer-{key}"), Mark::Icon(Icon::PhotoTarget, tip), Is { selected: active, enabled: ui.is_enabled() }).clicked() {
+    if parts::key(ui, rect, format!("tatMixer-{key}"), Mark::Icon(Icon::PhotoTarget, tip), Is { selected: active, enabled: ui.is_enabled() })
+        .clicked()
+    {
         super::set_tat(app, ui.ctx(), tool, active);
     }
 }
@@ -277,7 +278,8 @@ pub(crate) fn mixer_by_color(app: &mut LccApp, ui: &mut Ui, d: &DevelopSettings)
     // a dot per colour across the control column
     let n = bands.len().max(1) as f32;
     for (i, b) in bands.iter().enumerate() {
-        let cell = Rect::from_min_size(pos2(row.left() + cols.control_x + cols.control_w / n * i as f32, row.top()), vec2(cols.control_w / n, g.control_h));
+        let cell =
+            Rect::from_min_size(pos2(row.left() + cols.control_x + cols.control_w / n * i as f32, row.top()), vec2(cols.control_w / n, g.control_h));
         let resp = ui.interact(cell, ui.id().with(("mixer-band", i)), Sense::click());
         crate::widgets::announce(&resp, crate::i18n::tr(b));
         register(ui.ctx(), format!("mixerBand:{b}"), cell);
@@ -319,7 +321,10 @@ pub(crate) fn mixer_by_color(app: &mut LccApp, ui: &mut Ui, d: &DevelopSettings)
         let (arow, acols, _) = self::row(ui, g.control_h + g.step);
         let auto = control(arow, &acols, arow.top(), 0.0, 60.0, g.control_h);
         register(ui.ctx(), "button:bwAuto", auto);
-        if parts::key(ui, auto, "bwAuto", Mark::Text(crate::i18n::tr("Auto")), PLAIN).on_hover_text(crate::i18n::tr("Set the mix from the photo's colours")).clicked() {
+        if parts::key(ui, auto, "bwAuto", Mark::Text(crate::i18n::tr("Auto")), PLAIN)
+            .on_hover_text(crate::i18n::tr("Set the mix from the photo's colours"))
+            .clicked()
+        {
             let _ = app.run("develop.autoBwMix", json!({}));
         }
         super::control(app, ui, d, &format!("bw.{b}"), true);
@@ -463,9 +468,12 @@ pub(crate) fn tick_row_tip(ui: &mut Ui, reg: &str, text: &str, value: bool, tip:
 pub(crate) fn note(ui: &mut Ui, text: &str) {
     let s = look::style_of(ui);
     let cols = s.cols(ui.available_width());
-    egui::Frame::NONE.inner_margin(egui::Margin { left: cols.control_x as i8, right: s.grid.margin as i8, top: 0, bottom: s.grid.step as i8 }).show(ui, |ui| {
-        ui.add(egui::Label::new(egui::RichText::new(text).size(s.text.body).color(s.ink_dim)).wrap().halign(egui::Align::LEFT));
-    });
+    egui::Frame::NONE.inner_margin(egui::Margin { left: cols.control_x as i8, right: s.grid.margin as i8, top: 0, bottom: s.grid.step as i8 }).show(
+        ui,
+        |ui| {
+            ui.add(egui::Label::new(egui::RichText::new(text).size(s.text.body).color(s.ink_dim)).wrap().halign(egui::Align::LEFT));
+        },
+    );
 }
 
 /// A key in the control column, `w` wide (or as wide as its words), on a row of its own.
@@ -491,7 +499,9 @@ pub(crate) fn start_from_row(ui: &mut Ui, starts_from: &str, reach: &str) -> boo
     let text = format!("{} {}", crate::i18n::tr("New photos start from"), starts_from);
     draw.text(room, egui::Align::Min, room.center().y, draw.dim(), &text);
     ui.interact(room, ui.id().with("startFromTip"), egui::Sense::hover()).on_hover_text(reach);
-    parts::key(ui, rect, "opticsNewPhotoDefault", Mark::Text(crate::i18n::tr("Save as…")), Is { selected: false, enabled: ui.is_enabled() }).on_hover_text(reach).clicked()
+    parts::key(ui, rect, "opticsNewPhotoDefault", Mark::Text(crate::i18n::tr("Save as…")), Is { selected: false, enabled: ui.is_enabled() })
+        .on_hover_text(reach)
+        .clicked()
 }
 
 /// A fold-out inside a section: the kit's bar (chevron at the left, the title) at the section's width.
@@ -569,7 +579,16 @@ pub(crate) fn point_color(app: &mut LccApp, ui: &mut Ui, d: &DevelopSettings) {
         let _ = app.run("pointColor.delete", json!({"index": sel}));
     }
     let mut v = app.ui.point_color_visualize;
-    let tick = parts::tick(ui, row.left() + cols.control_x, row.top() + g.control_h / 2.0, "pointColorVisualize", crate::i18n::tr("Visualize range"), false, &mut v, Is { selected: false, enabled: ui.is_enabled() });
+    let tick = parts::tick(
+        ui,
+        row.left() + cols.control_x,
+        row.top() + g.control_h / 2.0,
+        "pointColorVisualize",
+        crate::i18n::tr("Visualize range"),
+        false,
+        &mut v,
+        Is { selected: false, enabled: ui.is_enabled() },
+    );
     register(ui.ctx(), "check:pointColorVisualize", tick.rect);
     if tick.clicked() {
         app.ui.point_color_visualize = v;

@@ -929,7 +929,12 @@ fn toolbar_dense(app: &mut LccApp, ui: &mut egui::Ui, s: &'static crate::look::S
         strip.text(ui, true, &crate::i18n::tr_format!("{n} photos", n = n), true);
         if let Some(name) = app.ui.slides.open.clone() {
             strip.text(ui, true, &format!("· {name}"), false);
-            let close = BarKey { id: "slideshow:closeSaved".into(), mark: Mark::Icon(crate::icons::Icon::Close, ""), tip: "Close Saved Slideshow", on: false };
+            let close = BarKey {
+                id: "slideshow:closeSaved".into(),
+                mark: Mark::Icon(crate::icons::Icon::Close, ""),
+                tip: "Close Saved Slideshow",
+                on: false,
+            };
             if strip.key(ui, true, &close, None, true).clicked() {
                 let _ = app.run("slideshow.closeSaved", json!({}));
             }

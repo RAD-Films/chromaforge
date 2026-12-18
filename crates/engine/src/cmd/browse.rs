@@ -525,7 +525,14 @@ fn move_to_folder(s: &mut Session, p: &Value) -> Result<Value> {
             continue;
         }
         let name = ph.file_name.clone();
-        plans.push(crate::rename::RenamePlan { id: id.0, from: name.clone(), to: name, from_path: Some(path.clone()), to_path: Some(to_s), problem: None });
+        plans.push(crate::rename::RenamePlan {
+            id: id.0,
+            from: name.clone(),
+            to: name,
+            from_path: Some(path.clone()),
+            to_path: Some(to_s),
+            problem: None,
+        });
     }
     if !clashes.is_empty() {
         let s_ = if clashes.len() == 1 { "" } else { "s" };

@@ -109,12 +109,7 @@ pub(super) fn settings(app: &mut LccApp, ui: &mut egui::Ui, pu: &mut PrintUi, st
         if let Some(v) = chk(ui, "printRulers", "Show Rulers", g.show_rulers) {
             patch(app, &ctx, json!({"guides": {"showRulers": v}}));
         }
-        let units = [
-            (Unit::Inches, "in"),
-            (Unit::Centimeters, "cm"),
-            (Unit::Millimeters, "mm"),
-            (Unit::Points, "pt"),
-        ];
+        let units = [(Unit::Inches, "in"), (Unit::Centimeters, "cm"), (Unit::Millimeters, "mm"), (Unit::Points, "pt")];
         if let Some(u) = pick(ui, "printUnits", "Units", &units, g.units) {
             patch(app, &ctx, json!({"guides": {"units": u}}));
         }
@@ -427,7 +422,8 @@ fn job_color(app: &mut LccApp, ui: &mut egui::Ui, color: &PrintColorSettings) {
     if pick_file && let Some(path) = app.services.pick_display_profile.as_mut().and_then(|pick| pick().into_iter().next()) {
         super::patch_color(app, &ctx, "profile", json!({"kind": "icc", "path": path}));
     }
-    if let Some(v) = pick(ui, "printIntent", "Intent", &[(PrintIntent::Perceptual, "Perceptual"), (PrintIntent::Relative, "Relative")], color.intent) {
+    if let Some(v) = pick(ui, "printIntent", "Intent", &[(PrintIntent::Perceptual, "Perceptual"), (PrintIntent::Relative, "Relative")], color.intent)
+    {
         super::patch_color(app, &ctx, "intent", to_value(v));
     }
     ui.add_enabled_ui(color.intent == PrintIntent::Relative, |ui| {

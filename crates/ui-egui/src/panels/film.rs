@@ -88,10 +88,7 @@ pub(crate) fn strip(app: &mut LccApp, ui: &mut egui::Ui, r: Rect) {
     let total = ids.len() as f32 * pitch;
     let view_w = cells.width();
     // the bar under the cells: it moves the view when its thumb is dragged
-    let lane = Rect::from_min_max(
-        pos2(r.left() + LIP, r.bottom() - LIP - s.grid.scroll_w),
-        pos2(r.right() - LIP, r.bottom() - LIP),
-    );
+    let lane = Rect::from_min_max(pos2(r.left() + LIP, r.bottom() - LIP - s.grid.scroll_w), pos2(r.right() - LIP, r.bottom() - LIP));
     let width_id = egui::Id::new("film-cell-width");
     let last_w = ui.data(|dd| dd.get_temp::<f32>(width_id));
     ui.data_mut(|dd| dd.insert_temp(width_id, pitch));
@@ -128,10 +125,9 @@ pub(crate) fn strip(app: &mut LccApp, ui: &mut egui::Ui, r: Rect) {
     if let Some(off) = set_offset {
         area = area.horizontal_scroll_offset(off);
     }
-    area.id_salt("filmstrip")
-        .auto_shrink([false, false])
-        .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
-        .show_viewport(&mut child, |ui, vp| {
+    area.id_salt("filmstrip").auto_shrink([false, false]).scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden).show_viewport(
+        &mut child,
+        |ui, vp| {
             if wheel != egui::Vec2::ZERO {
                 ui.scroll_with_delta_animation(wheel, egui::style::ScrollAnimation::none());
             }
@@ -151,7 +147,8 @@ pub(crate) fn strip(app: &mut LccApp, ui: &mut egui::Ui, r: Rect) {
                 }
                 one(app, ui, &d, *id, cr, local.intersects(vp), &size, thumb_px);
             }
-        });
+        },
+    );
 }
 
 /// The line under the strip's top edge: the source, how many photos, how many are selected, the open file.
@@ -253,7 +250,8 @@ fn one(app: &mut LccApp, ui: &mut egui::Ui, d: &Draw<'_>, id: lcc_catalog::Photo
     let copy = ph.virtual_copy_name().unwrap_or_default().to_owned();
     // the plate lights under the pointer (where it stood last frame)
     let stack_key = egui::Id::new(("film-stack-rect", id.0));
-    let stack_hover = ui.data(|dd| dd.get_temp::<Rect>(stack_key)).is_some_and(|r| ui.input(|i| i.pointer.hover_pos()).is_some_and(|p| r.contains(p)));
+    let stack_hover =
+        ui.data(|dd| dd.get_temp::<Rect>(stack_key)).is_some_and(|r| ui.input(|i| i.pointer.hover_pos()).is_some_and(|p| r.contains(p)));
     let data = Cell {
         name: &stem,
         kind: &ph.format,

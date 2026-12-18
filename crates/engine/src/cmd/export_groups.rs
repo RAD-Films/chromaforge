@@ -200,8 +200,24 @@ pub fn specs() -> Vec<CommandSpec> {
         cmd!("export.addGroup", "New Export Preset Group", [], None, "{name} → groups", always, add_group),
         cmd!("export.renameGroup", "Rename Export Preset Group", [], None, "{name, newName} → groups", always, rename_group),
         cmd!("export.deleteGroup", "Delete Export Preset Group", [], None, "{name}: its presets move to My presets → groups", always, delete_group),
-        cmd!("export.movePreset", "Move Export Preset", [], None, "{name, group?, before?}: a user preset into a group, in front of `before` → groups", always, move_preset),
-        cmd!("export.moveGroup", "Move Export Preset Group", [], None, "{name, before?}: a group in front of another, or last → groups", always, move_group),
+        cmd!(
+            "export.movePreset",
+            "Move Export Preset",
+            [],
+            None,
+            "{name, group?, before?}: a user preset into a group, in front of `before` → groups",
+            always,
+            move_preset
+        ),
+        cmd!(
+            "export.moveGroup",
+            "Move Export Preset Group",
+            [],
+            None,
+            "{name, before?}: a group in front of another, or last → groups",
+            always,
+            move_group
+        ),
         cmd!(query "naming.remember", "Remember File Naming", [], None, "{scope: rename|export, template, start, texts: {label: text}, preset?}: what a naming box holds, restored when it opens again", always, remember),
         cmd!(query "naming.recall", "Recall File Naming", [], None, "{scope} → {template, start, texts, preset} or null", always, recall),
     ]

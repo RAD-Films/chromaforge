@@ -339,7 +339,9 @@ pub fn find_blemishes(app: &mut LccApp, ui: &mut egui::Ui) {
         }
     }
     if crate::look::active(ui.ctx()) {
-        if let Some(on) = look_rows::tick_row_tip(ui, "blemishBody", tr("Include body skin"), app.ui.blemish_body, tr("Also look on shoulders, arms and back")) {
+        if let Some(on) =
+            look_rows::tick_row_tip(ui, "blemishBody", tr("Include body skin"), app.ui.blemish_body, tr("Also look on shoulders, arms and back"))
+        {
             app.ui.blemish_body = on;
         }
         return;

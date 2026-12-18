@@ -148,7 +148,8 @@ pub(super) fn template_browser(ui: &mut egui::Ui, app: &mut LccApp) {
         mf::section(ui, "print:Saved Prints", "Saved Prints", true, |ui| {
             let open = app.print.creation;
             for c in lcc_engine::creations::creations_of(&app.session, Some(lcc_layout::CreationKind::Print)) {
-                let r = mf::list_row(ui, &format!("print:creation:{}", c.id.0), &format!("{} ({})", c.name, c.photos.len()), "", open == Some(c.id.0));
+                let r =
+                    mf::list_row(ui, &format!("print:creation:{}", c.id.0), &format!("{} ({})", c.name, c.photos.len()), "", open == Some(c.id.0));
                 if r.clicked() {
                     cmd(app, &ctx, "creation.open", json!({"id": c.id.0}));
                 }
@@ -255,8 +256,7 @@ pub(super) fn settings_panels(ui: &mut egui::Ui, app: &mut LccApp) {
                 LayoutStyle::PicturePackage(spec) => {
                     let sizes = [(2.0, 2.5), (2.5, 3.5), (3.0, 7.0), (4.0, 6.0), (5.0, 7.0), (8.0, 10.0)];
                     let names: Vec<String> = sizes.iter().map(|(w, h)| format!("{w}×{h}")).collect();
-                    let keys: Vec<Key<'_>> =
-                        names.iter().zip(sizes).map(|(n, (w, h))| Key::new(n, format!("print:addCell:{w}x{h}"))).collect();
+                    let keys: Vec<Key<'_>> = names.iter().zip(sizes).map(|(n, (w, h))| Key::new(n, format!("print:addCell:{w}x{h}"))).collect();
                     if let Some(i) = mf::keys(ui, "", &keys)
                         && let Some((w, h)) = sizes.get(i)
                         && spec.cells.len() < 64
@@ -296,8 +296,7 @@ pub(super) fn settings_panels(ui: &mut egui::Ui, app: &mut LccApp) {
                     mf::note(ui, "Click a cell, then drag its corner to resize it.");
                     let sizes = [(2.5, 3.5), (4.0, 6.0), (5.0, 7.0), (8.0, 10.0)];
                     let names: Vec<String> = sizes.iter().map(|(w, h)| format!("{w}×{h}")).collect();
-                    let keys: Vec<Key<'_>> =
-                        names.iter().zip(sizes).map(|(n, (w, h))| Key::new(n, format!("print:addCell:{w}x{h}"))).collect();
+                    let keys: Vec<Key<'_>> = names.iter().zip(sizes).map(|(n, (w, h))| Key::new(n, format!("print:addCell:{w}x{h}"))).collect();
                     if let Some(i) = mf::keys(ui, "", &keys)
                         && let Some((w, h)) = sizes.get(i)
                         && let Some(pg) = pages.first_mut()
@@ -598,7 +597,10 @@ fn printer_trust_dense(ui: &mut egui::Ui, app: &mut LccApp, ctx: &egui::Context)
         mf::card(ui, None, |ui| {
             mf::note(
                 ui,
-                &format!("{printer}: {}", crate::i18n::tr("this printer's certificate isn't trusted. Compare its fingerprint with the printer's status page:")),
+                &format!(
+                    "{printer}: {}",
+                    crate::i18n::tr("this printer's certificate isn't trusted. Compare its fingerprint with the printer's status page:")
+                ),
             );
             mf::note(ui, &fp);
         });

@@ -31,7 +31,8 @@ pub(crate) fn primaries(app: &mut LccApp, ui: &mut egui::Ui, d: &DevelopSettings
     // the new look: Color and Log are the tabs of the card that holds the wheels and their sliders
     if crate::look::active(ui.ctx()) {
         let tabs = [("Color", "color"), ("color wheels|Log", "log")];
-        let picked = super::edit::look_rows::tabbed_card(ui, "primariesWheels", &tabs, usize::from(log_view), |ui| primaries_body(app, ui, d, log_view));
+        let picked =
+            super::edit::look_rows::tabbed_card(ui, "primariesWheels", &tabs, usize::from(log_view), |ui| primaries_body(app, ui, d, log_view));
         if let Some(i) = picked {
             app.ui.primaries_tab = if i == 1 { "log".into() } else { "color".into() };
         }

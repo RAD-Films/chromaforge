@@ -215,7 +215,13 @@ pub fn show(app: &mut LccApp, outer: &mut egui::Ui) {
     let look = if app.compact() { Some(crate::look::style_of(ui)) } else { None };
     let w_now = ui.available_width();
     let rows: u8 = if look.is_some() {
-        if w_now >= DENSE_ONE_ROW { 1 } else if w_now >= DENSE_TWO_ROWS { 2 } else { 3 }
+        if w_now >= DENSE_ONE_ROW {
+            1
+        } else if w_now >= DENSE_TWO_ROWS {
+            2
+        } else {
+            3
+        }
     } else if w_now < WIDE {
         2
     } else {

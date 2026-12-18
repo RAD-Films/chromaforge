@@ -377,10 +377,7 @@ fn show_groups(
     let step = crate::look::style_of(ui).grid.step;
     let mut i = 0;
     while i < nodes.len() {
-        let closed: Vec<bool> = nodes
-            .iter()
-            .map(|n| !group_open(app, n, last.as_ref().map(|l| l.id.as_str()), marked.as_deref()))
-            .collect();
+        let closed: Vec<bool> = nodes.iter().map(|n| !group_open(app, n, last.as_ref().map(|l| l.id.as_str()), marked.as_deref())).collect();
         let mut end = i + 1;
         if closed.get(i) == Some(&true) {
             while closed.get(end) == Some(&true) {
@@ -573,7 +570,11 @@ fn show_group(
             // key to make one while the pointer is on the row) and the key that hides the preset
             let d = crate::look::Draw::of(ui);
             let tails = [
-                crate::look::Tail { icon: if fav { Icon::StarFilled } else { Icon::Star }, name: if fav { "Remove from Favorites" } else { "Add to Favorites" }, on_hover: !fav },
+                crate::look::Tail {
+                    icon: if fav { Icon::StarFilled } else { Icon::Star },
+                    name: if fav { "Remove from Favorites" } else { "Add to Favorites" },
+                    on_hover: !fav,
+                },
                 crate::look::Tail { icon: Icon::EyeOff, name: "Hide", on_hover: true },
             ];
             let tex = if thumbs && let (Some(id), Some(s)) = (active, look.as_ref()) {

@@ -133,10 +133,7 @@ fn a_preset_that_crops_shows_cropped_and_toned_in_the_first_picture() {
     // long as it already has the photo's look (`known`: it says where it lies and was made with the preset) and
     // its crop is on screen in that very frame (checked below on `aspects[0]`).
     assert!(matches!(seen[0].0, "draft" | "thumb" | "small") && seen.iter().all(|s| s.1), "the first picture has the preset: {seen:?}");
-    assert!(
-        aspects.first().copied().flatten().is_some_and(|a| (a - 0.9).abs() < 0.03),
-        "the first picture is cut to the crop: {aspects:?} {seen:?}"
-    );
+    assert!(aspects.first().copied().flatten().is_some_and(|a| (a - 0.9).abs() < 0.03), "the first picture is cut to the crop: {aspects:?} {seen:?}");
     assert!(!seen.iter().any(|s| s.0 == "last"), "the as-shot preview never stands in: {seen:?}");
     // the crop's shape: 0.6 of a 3:2 frame across, all of it down = 0.9
     for a in aspects.iter().flatten() {

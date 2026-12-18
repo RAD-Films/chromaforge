@@ -2848,8 +2848,6 @@ mod tests_fuji;
 #[cfg(test)]
 mod tests_genfill;
 #[cfg(test)]
-mod tests_remove_sel;
-#[cfg(test)]
 mod tests_history_cursor;
 #[cfg(test)]
 mod tests_history_groups;
@@ -2942,6 +2940,8 @@ mod tests_process_golden;
 mod tests_profile_manager;
 #[cfg(test)]
 mod tests_recheck;
+#[cfg(test)]
+mod tests_remove_sel;
 #[cfg(test)]
 mod tests_retouch;
 #[cfg(test)]

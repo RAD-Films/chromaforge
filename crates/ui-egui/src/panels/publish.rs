@@ -84,10 +84,13 @@ pub fn show(app: &mut LccApp, ui: &mut egui::Ui, side: &[PanelId]) {
     }
     let dense = crate::look::dense(ui).is_some();
     let mut inner = |ui: &mut egui::Ui| {
-        egui::Frame::NONE.inner_margin(egui::Margin { left: 12, right: 12, top: if dense { 0 } else { 4 }, bottom: if dense { 0 } else { 8 } }).show(ui, |ui| {
-            ui.spacing_mut().item_spacing.y = if dense { 0.0 } else { 4.0 };
-            body(app, ui);
-        });
+        egui::Frame::NONE.inner_margin(egui::Margin { left: 12, right: 12, top: if dense { 0 } else { 4 }, bottom: if dense { 0 } else { 8 } }).show(
+            ui,
+            |ui| {
+                ui.spacing_mut().item_spacing.y = if dense { 0.0 } else { 4.0 };
+                body(app, ui);
+            },
+        );
     };
     if dense {
         // the services on the kit's sunken tray

@@ -63,7 +63,8 @@ fn groups(app: &LccApp) -> Vec<Group> {
     let arr = v.as_array().cloned().unwrap_or_default();
     arr.into_iter()
         .map(|g| {
-            let names: Vec<String> = g["presets"].as_array().map(|a| a.iter().filter_map(|n| n.as_str().map(str::to_string)).collect()).unwrap_or_default();
+            let names: Vec<String> =
+                g["presets"].as_array().map(|a| a.iter().filter_map(|n| n.as_str().map(str::to_string)).collect()).unwrap_or_default();
             let presets = names
                 .into_iter()
                 .filter_map(|n| all.iter().find(|(p, _)| p.name == n).map(|(p, b)| Entry { name: p.name.clone(), builtin: *b }))
@@ -130,7 +131,9 @@ fn changed(app: &LccApp, f: &ExportForm<'_>) -> bool {
 /// Test help: how the loaded preset and the screen differ.
 #[cfg(test)]
 pub(crate) fn why_changed(app: &mut LccApp) -> (Value, Value) {
-    let Some(crate::state::Dialog::Export { opts, full_size, resize, limit_kb, dir, preset_name }) = &mut app.ui.dialog.clone() else { return Default::default() };
+    let Some(crate::state::Dialog::Export { opts, full_size, resize, limit_kb, dir, preset_name }) = &mut app.ui.dialog.clone() else {
+        return Default::default();
+    };
     let f = ExportForm { opts, full_size, resize, preset_name, limit_kb, dir };
     let m = &app.ui.settings.export_popup;
     let saved = app.session.export_params(&json!({"preset": m.loaded})).unwrap_or_default();
@@ -182,7 +185,12 @@ pub(crate) fn open_dialog(app: &mut LccApp) -> crate::state::Dialog {
     use lcc_engine::export::{DestinationMode, ExportOptions};
     let prev = app.ui.settings.export_popup.draft.clone().or_else(|| app.session.last_export.clone()).unwrap_or_default();
     let u = |k: &str, d: u64| prev.get(k).and_then(Value::as_u64).unwrap_or(d);
-    let dir = prev.get("dir").and_then(Value::as_str).filter(|d| !d.trim().is_empty()).map(str::to_string).unwrap_or_else(crate::control::default_export_dir);
+    let dir = prev
+        .get("dir")
+        .and_then(Value::as_str)
+        .filter(|d| !d.trim().is_empty())
+        .map(str::to_string)
+        .unwrap_or_else(crate::control::default_export_dir);
     // stored settings: a depth the format lacks (saved before #1952) opens at the format's own
     let mut opts = ExportOptions::from_json(&ExportOptions::known_keys_only(&prev));
     // never exported: no folder picked for the person, it is asked for when the export starts
@@ -300,7 +308,13 @@ pub(crate) fn sidebar(app: &mut LccApp, ui: &mut egui::Ui, f: &mut ExportForm<'_
                     }
                     continue;
                 }
-                let (rect, r) = side_row(ui, ("group", &g.name), &Row { name: &label, fold: Some(open), ..Row::default() }, false, !g.builtin && !g.name.is_empty());
+                let (rect, r) = side_row(
+                    ui,
+                    ("group", &g.name),
+                    &Row { name: &label, fold: Some(open), ..Row::default() },
+                    false,
+                    !g.builtin && !g.name.is_empty(),
+                );
                 crate::widgets::register(ui.ctx(), format!("button:exportGroup-{gi}"), r.rect);
                 if r.clicked() {
                     app.ui.group_open.insert(key.clone(), !open);
@@ -334,7 +348,11 @@ pub(crate) fn sidebar(app: &mut LccApp, ui: &mut egui::Ui, f: &mut ExportForm<'_
                     let dot = if loaded && is_changed { "●" } else { "" };
                     let row = Row { depth: 1, tick: Some(ticked.then_some(crate::icons::Icon::Check)), name: &name, end: dot, ..Row::default() };
                     let (rect, r) = side_row(ui, ("preset", &p.name), &row, loaded, !p.builtin);
-                    crate::widgets::register(ui.ctx(), format!("button:exportPreset-{}-{gi}-{pi}", if p.builtin { "builtin" } else { "user" }), r.rect);
+                    crate::widgets::register(
+                        ui.ctx(),
+                        format!("button:exportPreset-{}-{gi}-{pi}", if p.builtin { "builtin" } else { "user" }),
+                        r.rect,
+                    );
                     if r.clicked() {
                         let on_tick = r.interact_pointer_pos().is_some_and(|pos| tick_rect(ui, rect, 1).contains(pos));
                         action = Some(if on_tick { Action::Tick(p.name.clone()) } else { Action::Load(p.name.clone()) });
@@ -510,7 +528,8 @@ fn group_menu(r: &egui::Response, g: &Group, action: &mut Option<Action>) {
 }
 
 fn preset_menu(app: &LccApp, r: &egui::Response, p: &Entry, group: &str, list: &[Group], action: &mut Option<Action>) {
-    let can_undo = app.session.export_presets.iter().any(|_| true) && r.ctx.data(|d| d.get_temp::<(String, Value)>(egui::Id::new(UNDO))).is_some_and(|(n, _)| n == p.name);
+    let can_undo = app.session.export_presets.iter().any(|_| true)
+        && r.ctx.data(|d| d.get_temp::<(String, Value)>(egui::Id::new(UNDO))).is_some_and(|(n, _)| n == p.name);
     r.context_menu(|ui| {
         if p.builtin {
             if ui.button(crate::i18n::tr("Save a copy to my presets")).clicked() {
@@ -566,7 +585,15 @@ enum DropOn<'a> {
 
 /// A row as a drop place: the blue line shows where the dragged row lands; a group lands between
 /// groups, never inside one.
-fn drop_target(ui: &egui::Ui, r: &egui::Response, rect: Rect, dragging: Option<&Drag>, on: DropOn<'_>, user_groups: &[&Group], action: &mut Option<Action>) {
+fn drop_target(
+    ui: &egui::Ui,
+    r: &egui::Response,
+    rect: Rect,
+    dragging: Option<&Drag>,
+    on: DropOn<'_>,
+    user_groups: &[&Group],
+    action: &mut Option<Action>,
+) {
     let Some(drag) = dragging else { return };
     if !r.contains_pointer() {
         return;
@@ -617,7 +644,14 @@ pub(crate) fn preset_params(app: &LccApp, f: &ExportForm<'_>) -> Value {
     p
 }
 
-fn run(app: &mut LccApp, ctx: &egui::Context, f: &mut ExportForm<'_>, a: Action, edit: &mut Option<(Edit, String)>, delete: &mut Option<(bool, String)>) {
+fn run(
+    app: &mut LccApp,
+    ctx: &egui::Context,
+    f: &mut ExportForm<'_>,
+    a: Action,
+    edit: &mut Option<(Edit, String)>,
+    delete: &mut Option<(bool, String)>,
+) {
     fn go(app: &mut LccApp, ctx: &egui::Context, id: &str, params: Value) -> bool {
         let r = app.run(id, params);
         say(app, ctx, r)
@@ -727,7 +761,8 @@ fn run(app: &mut LccApp, ctx: &egui::Context, f: &mut ExportForm<'_>, a: Action,
         }
         Action::Import => {
             if let Ok(v) = app.run("file.importPresets", json!({}))
-                && let Some(first) = v["exportPresets"].as_array().and_then(|a| a.iter().find(|r| r["skipped"] != true)).and_then(|r| r["name"].as_str())
+                && let Some(first) =
+                    v["exportPresets"].as_array().and_then(|a| a.iter().find(|r| r["skipped"] != true)).and_then(|r| r["name"].as_str())
             {
                 let first = first.to_string();
                 load_preset(app, &first, f);
@@ -817,12 +852,26 @@ pub(crate) fn body(app: &mut LccApp, ui: &mut egui::Ui, f: ExportForm<'_>, id: e
     let cols = crate::dialog_frame::TwoColumns::begin(ui, id.with("export"), left_w, 12.0, if two_columns { 320.0 } else { 0.0 }, max_h);
     if two_columns {
         ui.scope_builder(egui::UiBuilder::new().max_rect(cols.left).layout(egui::Layout::top_down(egui::Align::Min)), |ui| {
-            let mut f = ExportForm { opts: &mut *opts, full_size: &mut *full_size, resize: &mut *resize, preset_name: &mut *preset_name, limit_kb: &mut *limit_kb, dir: &mut *dir };
+            let mut f = ExportForm {
+                opts: &mut *opts,
+                full_size: &mut *full_size,
+                resize: &mut *resize,
+                preset_name: &mut *preset_name,
+                limit_kb: &mut *limit_kb,
+                dir: &mut *dir,
+            };
             sidebar(app, ui, &mut f, cols.left.height());
         });
     }
     cols.right(ui, |ui| {
-        let mut f = ExportForm { opts: &mut *opts, full_size: &mut *full_size, resize: &mut *resize, preset_name: &mut *preset_name, limit_kb: &mut *limit_kb, dir: &mut *dir };
+        let mut f = ExportForm {
+            opts: &mut *opts,
+            full_size: &mut *full_size,
+            resize: &mut *resize,
+            preset_name: &mut *preset_name,
+            limit_kb: &mut *limit_kb,
+            dir: &mut *dir,
+        };
         header(app, ui, &mut f);
         ui.add_space(4.0);
         crate::dialog_frame::form(ui, if two_columns { 150.0 } else { 178.0 }, |ui| {
@@ -886,7 +935,11 @@ pub(crate) fn summary(app: &mut LccApp, f: &ExportForm<'_>) -> [String; 2] {
     let first = crate::i18n::tr_format!("{files} × {kind} into {place}", files = files, kind = kind, place = place);
     let two = lcc_engine::gpu::adapters().iter().filter(|e| e.usable).count() >= 2;
     let st = &app.ui.settings;
-    let cards = if two && !st.export_cpu_only && st.export_cards == lcc_engine::export::ExportCards::Both { crate::i18n::tr("Using both graphics cards").to_string() } else { String::new() };
+    let cards = if two && !st.export_cpu_only && st.export_cards == lcc_engine::export::ExportCards::Both {
+        crate::i18n::tr("Using both graphics cards").to_string()
+    } else {
+        String::new()
+    };
     [first, cards]
 }
 
@@ -945,7 +998,8 @@ pub(crate) fn start(app: &mut LccApp, f: &ExportForm<'_>) -> Result<Value, Strin
             let mut p = json!({"preset": name, "ids": ids});
             let template = saved.get("naming").and_then(Value::as_str).unwrap_or(&f.opts.naming).to_string();
             let labels = lcc_engine::rename::text_labels(&template);
-            let texts: serde_json::Map<String, Value> = f.opts.texts.iter().filter(|(k, _)| labels.contains(k)).map(|(k, v)| (k.clone(), json!(v))).collect();
+            let texts: serde_json::Map<String, Value> =
+                f.opts.texts.iter().filter(|(k, _)| labels.contains(k)).map(|(k, v)| (k.clone(), json!(v))).collect();
             if !texts.is_empty() {
                 p["texts"] = Value::Object(texts);
             }
@@ -953,7 +1007,10 @@ pub(crate) fn start(app: &mut LccApp, f: &ExportForm<'_>) -> Result<Value, Strin
             if template.contains("{custom}") {
                 p["customText"] = json!(f.opts.custom_text);
             }
-            if saved.get("dir").is_none() && saved.get("destinationMode").is_none() && f.opts.destination_mode == lcc_engine::export::DestinationMode::SpecificFolder {
+            if saved.get("dir").is_none()
+                && saved.get("destinationMode").is_none()
+                && f.opts.destination_mode == lcc_engine::export::DestinationMode::SpecificFolder
+            {
                 p["dir"] = json!(f.dir);
                 p["destinationMode"] = json!("specificFolder");
             }

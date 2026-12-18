@@ -153,7 +153,7 @@ pub fn show(ui: &mut egui::Ui, ids: &Ids, rows: &[Row], listed: &[String], curre
             }
             continue;
         }
-        let header =egui::CollapsingHeader::new(format!("{f} ({n})")).id_salt((ids.salt, f)).default_open(true).show(ui, |ui| {
+        let header = egui::CollapsingHeader::new(format!("{f} ({n})")).id_salt((ids.salt, f)).default_open(true).show(ui, |ui| {
             for r in user_rows(rows, Some(f.as_str())) {
                 row_ui(ui, ids, r, current, listed, &mut out);
             }

@@ -198,13 +198,13 @@ pub fn body(app: &mut LccApp, ui: &mut Ui, t: &Tokens) {
             let (rect, _) = ui.allocate_exact_size(vec2(SETTINGS_W, height), Sense::hover());
             crate::module_form::column(ui, rect, "print-settings", |ui| dense::settings(app, ui, &mut pu, &st, ids.len()));
         } else {
-        ui.allocate_ui_with_layout(vec2(SETTINGS_W, height), egui::Layout::top_down(egui::Align::Min), |ui| {
-            ui.set_min_size(vec2(SETTINGS_W, height));
-            egui::ScrollArea::vertical().id_salt("print-settings").max_height(height).auto_shrink([false, false]).show(ui, |ui| {
-                ui.set_width(SETTINGS_W - 14.0);
-                settings(app, ui, t, &mut pu, &st, ids.len());
+            ui.allocate_ui_with_layout(vec2(SETTINGS_W, height), egui::Layout::top_down(egui::Align::Min), |ui| {
+                ui.set_min_size(vec2(SETTINGS_W, height));
+                egui::ScrollArea::vertical().id_salt("print-settings").max_height(height).auto_shrink([false, false]).show(ui, |ui| {
+                    ui.set_width(SETTINGS_W - 14.0);
+                    settings(app, ui, t, &mut pu, &st, ids.len());
+                });
             });
-        });
         }
         // (a `separator` would take the dialog's whole free height)
         let (line, _) = ui.allocate_exact_size(vec2(1.0, height), Sense::hover());

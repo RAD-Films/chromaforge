@@ -2318,16 +2318,16 @@ pub(super) fn view_options(app: &mut LccApp, ui: &mut egui::Ui, t: &Tokens, colu
     // (in two columns: the loupe's switch and the general ones on the left, the two Info lists on the right)
     let want = |c: u8| column.is_none_or(|x| x == c);
     if want(0) {
-    view_heading(ui, t, crate::i18n::tr("Loupe View"));
-    let mut show = app.ui.info_overlay != I::Off;
-    if check(ui, "viewOptions.showInfo", &mut show, "Show Info Overlay") {
-        app.ui.info_overlay = if show { I::Basic } else { I::Off };
-    }
-    ui.add_enabled_ui(show, |ui| {
-        ui.horizontal(|ui| {
-            choices(ui, "viewOptionsInfo", &[(I::Basic, "Info 1"), (I::Exposure, "Info 2")], &mut app.ui.info_overlay);
+        view_heading(ui, t, crate::i18n::tr("Loupe View"));
+        let mut show = app.ui.info_overlay != I::Off;
+        if check(ui, "viewOptions.showInfo", &mut show, "Show Info Overlay") {
+            app.ui.info_overlay = if show { I::Basic } else { I::Off };
+        }
+        ui.add_enabled_ui(show, |ui| {
+            ui.horizontal(|ui| {
+                choices(ui, "viewOptionsInfo", &[(I::Basic, "Info 1"), (I::Exposure, "Info 2")], &mut app.ui.info_overlay);
+            });
         });
-    });
     }
     for (n, title, defaults) in [(1, "Loupe Info 1", LoupeInfo::INFO1), (2, "Loupe Info 2", LoupeInfo::INFO2)] {
         if !want(1) {

@@ -1067,7 +1067,12 @@ fn toolbar_dense(ui: &mut egui::Ui, app: &mut LccApp, r: Rect) {
     let t = Tokens::get(ui.ctx());
     let views: Vec<BarKey<'_>> = BookView::ALL
         .iter()
-        .map(|v| BarKey { id: format!("book:view:{}", v.key()), mark: crate::look::Mark::Text(crate::i18n::tr(v.label())), tip: "", on: app.ui.book.view == *v })
+        .map(|v| BarKey {
+            id: format!("book:view:{}", v.key()),
+            mark: crate::look::Mark::Text(crate::i18n::tr(v.label())),
+            tip: "",
+            on: app.ui.book.view == *v,
+        })
         .collect();
     if let Some(i) = strip.keys(ui, true, &views, true)
         && let Some(v) = BookView::ALL.get(i)
@@ -1271,7 +1276,11 @@ fn filmstrip_dense(ui: &mut egui::Ui, app: &mut LccApp, r: Rect, s: &'static cra
                 let Some(ph) = app.session.catalog.photo(*id) else { continue };
                 crate::access::named(&resp, egui::WidgetType::Button, &ph.file_name);
                 let stem = ph.file_name.rsplit_once('.').map_or(ph.file_name.as_str(), |(n, _)| n).to_owned();
-                let video = if ph.kind == lcc_catalog::MediaKind::Video { ph.duration.map(crate::panels::film::clock).unwrap_or_default() } else { String::new() };
+                let video = if ph.kind == lcc_catalog::MediaKind::Video {
+                    ph.duration.map(crate::panels::film::clock).unwrap_or_default()
+                } else {
+                    String::new()
+                };
                 let copy = ph.virtual_copy_name().unwrap_or_default().to_owned();
                 let data = Cell {
                     name: &stem,
@@ -1320,7 +1329,16 @@ fn filmstrip_dense(ui: &mut egui::Ui, app: &mut LccApp, r: Rect, s: &'static cra
                         p.rect_filled(at, 0.0, s.badge);
                     }
                 };
-                d.film_cell(cr, &data, &size, state, sel != lcc_engine::SelectionState::NotSelected, sel == lcc_engine::SelectionState::Active, photo, &picture);
+                d.film_cell(
+                    cr,
+                    &data,
+                    &size,
+                    state,
+                    sel != lcc_engine::SelectionState::NotSelected,
+                    sel == lcc_engine::SelectionState::Active,
+                    photo,
+                    &picture,
+                );
                 // how many times the photo is in the book
                 if let Some(n) = used.get(&id.0.to_string()) {
                     let text = n.to_string();
@@ -1469,56 +1487,58 @@ fn templates_panel(ui: &mut egui::Ui, app: &mut LccApp) {
         } else {
             ui.label(egui::RichText::new(crate::i18n::tr(&name)).small().strong());
         }
-        crate::module_form::inset(ui, |ui| ui.horizontal_wrapped(|ui| {
-            for tpl in list {
-                let (rect, resp) = ui.allocate_exact_size(vec2(56.0, 44.0), Sense::click());
-                let p = ui.painter();
-                let on = tpl.id == cur_tpl;
-                crate::access::choice(&resp, tpl.name, on);
-                p.rect_filled(rect, 2.0, if on { Color32::from_gray(235) } else { Color32::from_gray(200) });
-                for c in &tpl.cells {
-                    let cr = Rect::from_min_size(
-                        rect.min + vec2(c.rect.x * rect.width(), c.rect.y * rect.height()),
-                        vec2(c.rect.w * rect.width(), c.rect.h * rect.height()),
-                    );
-                    if c.is_photo() {
-                        p.rect_filled(cr, 0.0, Color32::from_gray(120));
-                    } else {
-                        for l in 0..3 {
-                            let y = cr.top() + 3.0 + l as f32 * 4.0;
-                            if y < cr.bottom() {
-                                p.line_segment([pos2(cr.left() + 2.0, y), pos2(cr.right() - 2.0, y)], Stroke::new(1.0, Color32::from_gray(140)));
+        crate::module_form::inset(ui, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                for tpl in list {
+                    let (rect, resp) = ui.allocate_exact_size(vec2(56.0, 44.0), Sense::click());
+                    let p = ui.painter();
+                    let on = tpl.id == cur_tpl;
+                    crate::access::choice(&resp, tpl.name, on);
+                    p.rect_filled(rect, 2.0, if on { Color32::from_gray(235) } else { Color32::from_gray(200) });
+                    for c in &tpl.cells {
+                        let cr = Rect::from_min_size(
+                            rect.min + vec2(c.rect.x * rect.width(), c.rect.y * rect.height()),
+                            vec2(c.rect.w * rect.width(), c.rect.h * rect.height()),
+                        );
+                        if c.is_photo() {
+                            p.rect_filled(cr, 0.0, Color32::from_gray(120));
+                        } else {
+                            for l in 0..3 {
+                                let y = cr.top() + 3.0 + l as f32 * 4.0;
+                                if y < cr.bottom() {
+                                    p.line_segment([pos2(cr.left() + 2.0, y), pos2(cr.right() - 2.0, y)], Stroke::new(1.0, Color32::from_gray(140)));
+                                }
                             }
                         }
                     }
-                }
-                if favs.iter().any(|f| f == tpl.id) {
-                    p.text(
-                        rect.right_top() + vec2(-6.0, 6.0),
-                        Align2::CENTER_CENTER,
-                        "★",
-                        egui::FontId::proportional(10.0),
-                        Color32::from_rgb(240, 190, 40),
-                    );
-                }
-                register(ui.ctx(), format!("book:template:{}", tpl.id), rect);
-                let resp = resp.on_hover_text(crate::i18n::tr(tpl.name));
-                if resp.clicked() {
-                    op(app, ui.ctx(), "book.template", json!({"template": tpl.id}));
-                }
-                resp.context_menu(|ui| {
-                    let fav = favs.iter().any(|f| f == tpl.id);
-                    if ui.button(crate::i18n::tr(if fav { "Remove from Favorites" } else { "Add to Favorites" })).clicked() {
-                        op(app, ui.ctx(), "book.favorite", json!({"template": tpl.id, "on": !fav}));
-                        ui.close();
+                    if favs.iter().any(|f| f == tpl.id) {
+                        p.text(
+                            rect.right_top() + vec2(-6.0, 6.0),
+                            Align2::CENTER_CENTER,
+                            "★",
+                            egui::FontId::proportional(10.0),
+                            Color32::from_rgb(240, 190, 40),
+                        );
                     }
-                    if ui.button(crate::i18n::tr("Add Page with This Template")).clicked() {
-                        op(app, ui.ctx(), "book.addPage", json!({"template": tpl.id}));
-                        ui.close();
+                    register(ui.ctx(), format!("book:template:{}", tpl.id), rect);
+                    let resp = resp.on_hover_text(crate::i18n::tr(tpl.name));
+                    if resp.clicked() {
+                        op(app, ui.ctx(), "book.template", json!({"template": tpl.id}));
                     }
-                });
-            }
-        }));
+                    resp.context_menu(|ui| {
+                        let fav = favs.iter().any(|f| f == tpl.id);
+                        if ui.button(crate::i18n::tr(if fav { "Remove from Favorites" } else { "Add to Favorites" })).clicked() {
+                            op(app, ui.ctx(), "book.favorite", json!({"template": tpl.id, "on": !fav}));
+                            ui.close();
+                        }
+                        if ui.button(crate::i18n::tr("Add Page with This Template")).clicked() {
+                            op(app, ui.ctx(), "book.addPage", json!({"template": tpl.id}));
+                            ui.close();
+                        }
+                    });
+                }
+            })
+        });
     }
 }
 
@@ -1665,7 +1685,16 @@ fn settings_panel(ui: &mut egui::Ui, app: &mut LccApp) {
         op(app, &ctx, "book.settings", json!({"jpegQuality": q}));
     }
     let mut res = s.resolution;
-    if crate::module_form::slider(ui, "book:slider:File Resolution", "File Resolution", &mut res, 72..=600, crate::module_form::Slide::default().suffix(" ppi")).changed() {
+    if crate::module_form::slider(
+        ui,
+        "book:slider:File Resolution",
+        "File Resolution",
+        &mut res,
+        72..=600,
+        crate::module_form::Slide::default().suffix(" ppi"),
+    )
+    .changed()
+    {
         op(app, &ctx, "book.settings", json!({"resolution": res}));
     }
     if let Some(sh) = combo(
@@ -1680,7 +1709,9 @@ fn settings_panel(ui: &mut egui::Ui, app: &mut LccApp) {
     }
     crate::module_form::reading(ui, "Colour Profile", &s.color_profile);
     let mut bleed = s.bleed;
-    if crate::module_form::slider(ui, "book:slider:Bleed", "Bleed", &mut bleed, 0.0..=36.0, crate::module_form::Slide::default().suffix(" pt")).changed() {
+    if crate::module_form::slider(ui, "book:slider:Bleed", "Bleed", &mut bleed, 0.0..=36.0, crate::module_form::Slide::default().suffix(" pt"))
+        .changed()
+    {
         op(app, &ctx, "book.settings", json!({"bleed": bleed}));
     }
 }
@@ -1776,13 +1807,23 @@ fn cell_panel(ui: &mut egui::Ui, app: &mut LccApp) {
     }
     if pad.linked {
         let mut v = pad.top;
-        if crate::module_form::slider(ui, "book:slider:Padding", "Padding", &mut v, 0.0..=144.0, crate::module_form::Slide::default().suffix(" pt")).changed() {
+        if crate::module_form::slider(ui, "book:slider:Padding", "Padding", &mut v, 0.0..=144.0, crate::module_form::Slide::default().suffix(" pt"))
+            .changed()
+        {
             op(app, &ctx, "book.cell", json!({"padding": v}));
         }
     } else {
         let mut changed = false;
         for (label, v) in [("Top", &mut pad.top), ("Right", &mut pad.right), ("Bottom", &mut pad.bottom), ("Left", &mut pad.left)] {
-            changed |= crate::module_form::slider(ui, &format!("book:slider:{label}"), label, v, 0.0..=144.0, crate::module_form::Slide::default().suffix(" pt")).changed();
+            changed |= crate::module_form::slider(
+                ui,
+                &format!("book:slider:{label}"),
+                label,
+                v,
+                0.0..=144.0,
+                crate::module_form::Slide::default().suffix(" pt"),
+            )
+            .changed();
         }
         if changed {
             op(app, &ctx, "book.cell", json!({"padding": {"top": pad.top, "right": pad.right, "bottom": pad.bottom, "left": pad.left}}));
@@ -1855,7 +1896,16 @@ fn text_panel(ui: &mut egui::Ui, app: &mut LccApp) {
                     op(app, &ctx, "book.photoText", json!({"position": enum_key(pos)}));
                 }
                 let mut off = pt.offset;
-                if crate::module_form::slider(ui, "book:slider:Photo Text Offset", "Offset", &mut off, -72.0..=144.0, crate::module_form::Slide::default().suffix(" pt")).changed() {
+                if crate::module_form::slider(
+                    ui,
+                    "book:slider:Photo Text Offset",
+                    "Offset",
+                    &mut off,
+                    -72.0..=144.0,
+                    crate::module_form::Slide::default().suffix(" pt"),
+                )
+                .changed()
+                {
                     op(app, &ctx, "book.photoText", json!({"offset": off}));
                 }
             }
@@ -1885,7 +1935,16 @@ fn text_panel(ui: &mut egui::Ui, app: &mut LccApp) {
             op(app, &ctx, "book.pageText", json!({"position": enum_key(pos)}));
         }
         let mut off = pt.offset;
-        if crate::module_form::slider(ui, "book:slider:Page Text Offset", "Offset", &mut off, 0.0..=288.0, crate::module_form::Slide::default().suffix(" pt")).changed() {
+        if crate::module_form::slider(
+            ui,
+            "book:slider:Page Text Offset",
+            "Offset",
+            &mut off,
+            0.0..=288.0,
+            crate::module_form::Slide::default().suffix(" pt"),
+        )
+        .changed()
+        {
             op(app, &ctx, "book.pageText", json!({"offset": off}));
         }
     }
@@ -1983,11 +2042,15 @@ fn type_panel(ui: &mut egui::Ui, app: &mut LccApp) {
         set(app, json!({"style": enum_key(fs)}));
     }
     let mut v = s.size;
-    if crate::module_form::slider(ui, "book:slider:Size", "Size", &mut v, 1.0..=200.0, crate::module_form::Slide::default().suffix(" pt").log()).changed() {
+    if crate::module_form::slider(ui, "book:slider:Size", "Size", &mut v, 1.0..=200.0, crate::module_form::Slide::default().suffix(" pt").log())
+        .changed()
+    {
         set(app, json!({"size": v}));
     }
     let mut o = s.opacity * 100.0;
-    if crate::module_form::slider(ui, "book:slider:Opacity", "Opacity", &mut o, 0.0..=100.0, crate::module_form::Slide::default().suffix(" %")).changed() {
+    if crate::module_form::slider(ui, "book:slider:Opacity", "Opacity", &mut o, 0.0..=100.0, crate::module_form::Slide::default().suffix(" %"))
+        .changed()
+    {
         set(app, json!({"opacity": o / 100.0}));
     }
     let mut col = s.color;
@@ -1995,11 +2058,15 @@ fn type_panel(ui: &mut egui::Ui, app: &mut LccApp) {
         set(app, json!({"color": col}));
     }
     let mut tr = s.tracking;
-    if crate::module_form::slider(ui, "book:slider:Tracking", "book text|Tracking", &mut tr, -200.0..=1000.0, crate::module_form::Slide::default()).changed() {
+    if crate::module_form::slider(ui, "book:slider:Tracking", "book text|Tracking", &mut tr, -200.0..=1000.0, crate::module_form::Slide::default())
+        .changed()
+    {
         set(app, json!({"tracking": tr}));
     }
     let mut bl = s.baseline;
-    if crate::module_form::slider(ui, "book:slider:Baseline", "Baseline", &mut bl, -72.0..=72.0, crate::module_form::Slide::default().suffix(" pt")).changed() {
+    if crate::module_form::slider(ui, "book:slider:Baseline", "Baseline", &mut bl, -72.0..=72.0, crate::module_form::Slide::default().suffix(" pt"))
+        .changed()
+    {
         set(app, json!({"baseline": bl}));
     }
     let mut auto = s.leading.is_none();
@@ -2007,7 +2074,17 @@ fn type_panel(ui: &mut egui::Ui, app: &mut LccApp) {
     if crate::module_form::check(ui, &mut auto, "Auto Leading").changed() {
         set(app, json!({"leading": if auto { Value::Null } else { json!(lead) }}));
     }
-    if !auto && crate::module_form::slider(ui, "book:slider:Leading", "Leading", &mut lead, 1.0..=300.0, crate::module_form::Slide::default().suffix(" pt")).changed() {
+    if !auto
+        && crate::module_form::slider(
+            ui,
+            "book:slider:Leading",
+            "Leading",
+            &mut lead,
+            1.0..=300.0,
+            crate::module_form::Slide::default().suffix(" pt"),
+        )
+        .changed()
+    {
         set(app, json!({"leading": lead}));
     }
     if let Some(kk) =
@@ -2022,7 +2099,14 @@ fn type_panel(ui: &mut egui::Ui, app: &mut LccApp) {
         Some((t, caret)) if t == app.ui.book.type_target && caret > 0 => {
             let at = caret - 1;
             let mut k = s.kern_at(at);
-            let r = crate::module_form::slider(ui, "book:slider:Pair Kerning", "Pair Kerning", &mut k, -500.0..=500.0, crate::module_form::Slide::default());
+            let r = crate::module_form::slider(
+                ui,
+                "book:slider:Pair Kerning",
+                "Pair Kerning",
+                &mut k,
+                -500.0..=500.0,
+                crate::module_form::Slide::default(),
+            );
             crate::access::label(&r, "Pair Kerning");
             if r.changed() {
                 op(app, &ctx, "book.type", json!({"target": target, "kern": {"at": at, "amount": k.round()}}));
@@ -2040,7 +2124,9 @@ fn type_panel(ui: &mut egui::Ui, app: &mut LccApp) {
         set(app, json!({"columns": cols}));
     }
     let mut gut = s.gutter;
-    if crate::module_form::slider(ui, "book:slider:Gutter", "Gutter", &mut gut, 0.0..=72.0, crate::module_form::Slide::default().suffix(" pt")).changed() {
+    if crate::module_form::slider(ui, "book:slider:Gutter", "Gutter", &mut gut, 0.0..=72.0, crate::module_form::Slide::default().suffix(" pt"))
+        .changed()
+    {
         set(app, json!({"gutter": gut}));
     }
     ui.horizontal(|ui| {
@@ -2101,7 +2187,16 @@ fn background_panel(ui: &mut egui::Ui, app: &mut LccApp) {
         }
     }
     let mut po = bg.photo_opacity * 100.0;
-    if crate::module_form::slider(ui, "book:slider:Photo Opacity", "Photo Opacity", &mut po, 0.0..=100.0, crate::module_form::Slide::default().suffix(" %")).changed() {
+    if crate::module_form::slider(
+        ui,
+        "book:slider:Photo Opacity",
+        "Photo Opacity",
+        &mut po,
+        0.0..=100.0,
+        crate::module_form::Slide::default().suffix(" %"),
+    )
+    .changed()
+    {
         set(app, json!({"photoOpacity": po / 100.0}));
     }
     // (`Frame` here is a border, not a video frame: its own context)
@@ -2114,7 +2209,16 @@ fn background_panel(ui: &mut egui::Ui, app: &mut LccApp) {
         set(app, json!({"graphicColor": gc}));
     }
     let mut go = bg.graphic_opacity * 100.0;
-    if crate::module_form::slider(ui, "book:slider:Graphic Opacity", "Graphic Opacity", &mut go, 0.0..=100.0, crate::module_form::Slide::default().suffix(" %")).changed() {
+    if crate::module_form::slider(
+        ui,
+        "book:slider:Graphic Opacity",
+        "Graphic Opacity",
+        &mut go,
+        0.0..=100.0,
+        crate::module_form::Slide::default().suffix(" %"),
+    )
+    .changed()
+    {
         set(app, json!({"graphicOpacity": go / 100.0}));
     }
 }

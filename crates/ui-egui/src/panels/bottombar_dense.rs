@@ -77,7 +77,13 @@ fn slider(ui: &mut Ui, s: &Style, rect: Rect, id: &str, name: &str, share: f32) 
     let track = Rect::from_center_size(rect.center(), vec2(rect.width() - s.wheel[0], s.grid.track_h));
     let painter = ui.painter().clone();
     crate::look::paint::track(&painter, s, track, &[s.icon, s.icon], None, share, true);
-    crate::look::paint::thumb(&painter, s, track.left() + track.width() * share.clamp(0.0, 1.0), rect.center().y, crate::look::paint::Grip { state, moved: true });
+    crate::look::paint::thumb(
+        &painter,
+        s,
+        track.left() + track.width() * share.clamp(0.0, 1.0),
+        rect.center().y,
+        crate::look::paint::Grip { state, moved: true },
+    );
     let pos = resp.interact_pointer_pos().filter(|_| resp.dragged() || resp.clicked())?;
     (track.width() > 0.0).then(|| ((pos.x - track.left()) / track.width()).clamp(0.0, 1.0))
 }
@@ -124,7 +130,18 @@ pub(crate) fn show(app: &mut LccApp, ui: &mut Ui, s: &'static Style) {
         let mut left_limit = right;
         if matches!(app.ui.view, ViewMode::Compare | ViewMode::Survey) {
             let r = place(kh, &mut right);
-            if key(ui, &d, r, "icon:autoAdvance", Mark::Icon(Icon::ChevronRight, "Auto Advance"), "Auto Advance after rating or flagging", app.ui.auto_advance, true).clicked() {
+            if key(
+                ui,
+                &d,
+                r,
+                "icon:autoAdvance",
+                Mark::Icon(Icon::ChevronRight, "Auto Advance"),
+                "Auto Advance after rating or flagging",
+                app.ui.auto_advance,
+                true,
+            )
+            .clicked()
+            {
                 let _ = app.run("view.autoAdvance", json!({}));
             }
             right -= g.step;
@@ -137,9 +154,19 @@ pub(crate) fn show(app: &mut LccApp, ui: &mut Ui, s: &'static Style) {
             }
         } else if matches!(app.ui.view, ViewMode::Detail | ViewMode::Compare) {
             let detail = app.ui.view == ViewMode::Detail;
-            let mut items = vec![Item { id: "icon:filmstrip".into(), mark: Mark::Icon(Icon::Filmstrip, "Filmstrip"), tip: "Filmstrip (/)", on: app.ui.filmstrip }];
+            let mut items = vec![Item {
+                id: "icon:filmstrip".into(),
+                mark: Mark::Icon(Icon::Filmstrip, "Filmstrip"),
+                tip: "Filmstrip (/)",
+                on: app.ui.filmstrip,
+            }];
             if detail {
-                items.push(Item { id: "icon:faceBoxes".into(), mark: Mark::Icon(Icon::FaceBox, "Face boxes"), tip: "Face boxes", on: app.ui.face_boxes });
+                items.push(Item {
+                    id: "icon:faceBoxes".into(),
+                    mark: Mark::Icon(Icon::FaceBox, "Face boxes"),
+                    tip: "Face boxes",
+                    on: app.ui.face_boxes,
+                });
             }
             items.push(Item {
                 id: "icon:beforeAfter".into(),
@@ -169,7 +196,14 @@ pub(crate) fn show(app: &mut LccApp, ui: &mut Ui, s: &'static Style) {
             resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::ComboBox, true, &text));
             d.dropdown(r, crate::i18n::tr(&text), state_of(&resp, Is { selected: false, enabled: true }));
             egui::Popup::menu(&resp).show(|ui| {
-                for (label, z) in [("Fit", Zoom::Fit), ("Fill", Zoom::Fill), ("50%", Zoom::Percent(50.0)), ("100%", Zoom::Percent(100.0)), ("200%", Zoom::Percent(200.0)), ("400%", Zoom::Percent(400.0))] {
+                for (label, z) in [
+                    ("Fit", Zoom::Fit),
+                    ("Fill", Zoom::Fill),
+                    ("50%", Zoom::Percent(50.0)),
+                    ("100%", Zoom::Percent(100.0)),
+                    ("200%", Zoom::Percent(200.0)),
+                    ("400%", Zoom::Percent(400.0)),
+                ] {
                     if ui.selectable_label(app.ui.zoom == z, crate::i18n::tr(label)).clicked() {
                         app.ui.zoom = z;
                         app.ui.pan = (0.5, 0.5);
@@ -234,7 +268,8 @@ pub(crate) fn show(app: &mut LccApp, ui: &mut Ui, s: &'static Style) {
             let grid = library_grid(app);
             if grid {
                 let r = at(x, kh);
-                if key(ui, &d, r, "icon:painter", Mark::Icon(Icon::Brush, "Painter"), "Painter (⌥⌘K)", app.ui.lib.painter.is_some(), true).clicked() {
+                if key(ui, &d, r, "icon:painter", Mark::Icon(Icon::Brush, "Painter"), "Painter (⌥⌘K)", app.ui.lib.painter.is_some(), true).clicked()
+                {
                     let _ = app.run("tool.painter", json!({}));
                 }
                 x = r.right() + g.step;
@@ -280,7 +315,13 @@ pub(crate) fn show(app: &mut LccApp, ui: &mut Ui, s: &'static Style) {
         let copy_text = crate::i18n::tr(if has_clip { "Paste Edit Settings" } else { "Copy Edit Settings" });
         let stars_w = d.stars_w();
         let copy_w = d.key_w(copy_text);
-        let tail = if labels { 5.0 * kh } else if !library { copy_w + g.step + kh } else { 0.0 };
+        let tail = if labels {
+            5.0 * kh
+        } else if !library {
+            copy_w + g.step + kh
+        } else {
+            0.0
+        };
         let need = stars_w + g.gutter + 3.0 * kh + if tail > 0.0 { g.gutter + tail } else { 0.0 };
         let span = left_limit - x;
         if span < stars_w {
@@ -293,7 +334,8 @@ pub(crate) fn show(app: &mut LccApp, ui: &mut Ui, s: &'static Style) {
         let mut hover = 0usize;
         let mut set = None;
         for i in 0..5usize {
-            let cell = Rect::from_min_size(pos2(srect.left() + g.pad - g.step / 2.0 + i as f32 * (g.icon + g.step), srect.top()), vec2(g.icon + g.step, kh));
+            let cell =
+                Rect::from_min_size(pos2(srect.left() + g.pad - g.step / 2.0 + i as f32 * (g.icon + g.step), srect.top()), vec2(g.icon + g.step, kh));
             let n = i as u8 + 1;
             register(ui.ctx(), format!("star:bottom:{n}"), cell);
             let resp = ui.interact(cell, egui::Id::new(("bar-star", n)), Sense::click());
@@ -329,7 +371,13 @@ pub(crate) fn show(app: &mut LccApp, ui: &mut Ui, s: &'static Style) {
             cx = r.right() + g.gutter;
         }
         if with_flags && with_tail && labels {
-            let all = [(ColorLabel::Red, "red", "Red"), (ColorLabel::Yellow, "yellow", "Yellow"), (ColorLabel::Green, "green", "Green"), (ColorLabel::Blue, "blue", "Blue"), (ColorLabel::Purple, "purple", "Purple")];
+            let all = [
+                (ColorLabel::Red, "red", "Red"),
+                (ColorLabel::Yellow, "yellow", "Yellow"),
+                (ColorLabel::Green, "green", "Green"),
+                (ColorLabel::Blue, "blue", "Blue"),
+                (ColorLabel::Purple, "purple", "Purple"),
+            ];
             let items: Vec<Item<'_>> = all
                 .iter()
                 .enumerate()

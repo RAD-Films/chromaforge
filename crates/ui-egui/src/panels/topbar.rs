@@ -131,7 +131,10 @@ pub fn show(app: &mut LccApp, ui: &mut egui::Ui) {
                 Rect::from_min_size(pos2(sr.right() - 32.0, sr.center().y - 10.0), vec2(26.0, 20.0))
             };
             let text_sr = match dense {
-                Some(s) => Rect::from_min_max(pos2(sr.left() + 1.5 * s.grid.pad + s.grid.tick, sr.top() + 1.0), pos2(sr.right() - s.grid.pad, sr.bottom() - 1.0)),
+                Some(s) => Rect::from_min_max(
+                    pos2(sr.left() + 1.5 * s.grid.pad + s.grid.tick, sr.top() + 1.0),
+                    pos2(sr.right() - s.grid.pad, sr.bottom() - 1.0),
+                ),
                 None => Rect::from_min_max(sr.min + vec2(10.0, 4.0), pos2(ai_r.left() - 4.0, sr.max.y - 4.0)),
             };
             let mut child = ui.new_child(egui::UiBuilder::new().max_rect(text_sr).layout(egui::Layout::left_to_right(egui::Align::Center)));
@@ -149,7 +152,13 @@ pub fn show(app: &mut LccApp, ui: &mut egui::Ui) {
                 && !focused
             {
                 let painter = ui.painter().clone();
-                crate::look::Draw::new(&painter, s).text(text_sr, egui::Align::Min, sr.center().y, crate::look::Draw::new(&painter, s).dim(), placeholder);
+                crate::look::Draw::new(&painter, s).text(
+                    text_sr,
+                    egui::Align::Min,
+                    sr.center().y,
+                    crate::look::Draw::new(&painter, s).dim(),
+                    placeholder,
+                );
             }
             let resp = crate::text_field::TextField::singleline("field:search", &mut app.ui.search)
                 .label(placeholder)
@@ -186,30 +195,30 @@ pub fn show(app: &mut LccApp, ui: &mut egui::Ui) {
                 let state = crate::look::parts::state_of(&ai_resp, crate::look::Is { selected: app.ui.semantic_search, enabled: true });
                 crate::look::Draw::new(&painter, s).key(ai_r, crate::look::Mark::Text(crate::i18n::tr("AI")), state);
             } else {
-            ui.painter().rect_filled(
-                ai_r,
-                3.0,
-                if app.ui.semantic_search {
-                    t.accent
-                } else if ai_resp.hovered() {
-                    t.hover
-                } else {
-                    egui::Color32::TRANSPARENT
-                },
-            );
-            ui.painter().text(
-                ai_r.center(),
-                Align2::CENTER_CENTER,
-                crate::i18n::tr("AI"),
-                t.semibold(10.5),
-                if app.ui.semantic_search {
-                    t.canvas
-                } else if ai_resp.hovered() {
-                    t.text
-                } else {
-                    t.text_dim
-                },
-            );
+                ui.painter().rect_filled(
+                    ai_r,
+                    3.0,
+                    if app.ui.semantic_search {
+                        t.accent
+                    } else if ai_resp.hovered() {
+                        t.hover
+                    } else {
+                        egui::Color32::TRANSPARENT
+                    },
+                );
+                ui.painter().text(
+                    ai_r.center(),
+                    Align2::CENTER_CENTER,
+                    crate::i18n::tr("AI"),
+                    t.semibold(10.5),
+                    if app.ui.semantic_search {
+                        t.canvas
+                    } else if ai_resp.hovered() {
+                        t.text
+                    } else {
+                        t.text_dim
+                    },
+                );
             }
             if ai_resp.clicked() {
                 app.ui.semantic_search = !app.ui.semantic_search;
@@ -237,7 +246,10 @@ pub fn show(app: &mut LccApp, ui: &mut egui::Ui) {
             app.lap(&mut lap, "top.search");
             // filter icon right of the search field
             let fr = match dense {
-                Some(s) => Rect::from_min_size(pos2(ai_r.right() + s.grid.step, sr.center().y - s.grid.control_h / 2.0), vec2(s.grid.control_h, s.grid.control_h)),
+                Some(s) => Rect::from_min_size(
+                    pos2(ai_r.right() + s.grid.step, sr.center().y - s.grid.control_h / 2.0),
+                    vec2(s.grid.control_h, s.grid.control_h),
+                ),
                 None => Rect::from_center_size(pos2(sr.right() + 22.0, sr.center().y), vec2(28.0, 28.0)),
             };
             let fresp = ui.interact(fr, egui::Id::new("filter-btn"), Sense::click());
@@ -331,7 +343,16 @@ pub fn show(app: &mut LccApp, ui: &mut egui::Ui) {
                 ("share", Icon::Share, "Export", "file.export"),
                 ("import", Icon::Plus, import_tip.as_str(), "dialog.import"),
             ] {
-                let joint = dense.and_then(|_| joints.get(match id { "import" => 1, "share" => 2, "help" => 3, _ => 4 }).copied());
+                let joint = dense.and_then(|_| {
+                    joints
+                        .get(match id {
+                            "import" => 1,
+                            "share" => 2,
+                            "help" => 3,
+                            _ => 4,
+                        })
+                        .copied()
+                });
                 let r = joint.map_or_else(|| Rect::from_center_size(pos2(x, full.center().y), vec2(28.0, 28.0)), |j| j.content);
                 let resp = ui.interact(r, egui::Id::new(("top", id)), Sense::click()).on_hover_text(crate::i18n::tr(tip));
                 crate::widgets::announce(&resp, crate::i18n::tr(tip));

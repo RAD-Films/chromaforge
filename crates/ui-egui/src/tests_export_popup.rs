@@ -123,7 +123,11 @@ fn a_loaded_preset_shows_changed_and_update_preset_saves_it() {
         h.app.ui.dialog = dlg;
     }
     h.step();
-    assert!(!h.app.widgets.iter().any(|(w, _)| w == "button:exportUpdatePreset"), "unchanged: no Update Preset: {:?}", crate::export_popup::why_changed(&mut h.app));
+    assert!(
+        !h.app.widgets.iter().any(|(w, _)| w == "button:exportUpdatePreset"),
+        "unchanged: no Update Preset: {:?}",
+        crate::export_popup::why_changed(&mut h.app)
+    );
     if let Some(Dialog::Export { opts, .. }) = &mut h.app.ui.dialog {
         opts.quality = 85;
     }
@@ -321,7 +325,14 @@ fn rename_offers_the_first_free_start_number_for_real_files() {
     h.app.session.execute("library.import", &json!({"paths": paths})).unwrap();
     h.settle(T);
     h.app.session.execute("library.source", &json!({"kind": "all"})).unwrap();
-    let ids: Vec<u64> = h.app.session.visible_cloned().iter().filter(|p| h.app.session.catalog.photo(**p).is_some_and(|ph| ph.file_name.starts_with("IMG_"))).map(|p| p.0).collect();
+    let ids: Vec<u64> = h
+        .app
+        .session
+        .visible_cloned()
+        .iter()
+        .filter(|p| h.app.session.catalog.photo(**p).is_some_and(|ph| ph.file_name.starts_with("IMG_")))
+        .map(|p| p.0)
+        .collect();
     assert_eq!(ids.len(), 4);
     select_ids(&mut h, &ids);
     h.request("engine.execute", json!({"command": "dialog.rename", "params": {"template": "Trip-{seq:4}"}}), T);

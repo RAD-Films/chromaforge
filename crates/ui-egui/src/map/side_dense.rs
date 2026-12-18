@@ -187,7 +187,9 @@ fn gps_field(app: &mut LccApp, ui: &mut Ui, photos: &[std::sync::Arc<lcc_catalog
     let mut text: String = ui.data(|d| d.get_temp(gid)).unwrap_or_else(|| gps.clone());
     let hint = if shared.is_none() { MIXED } else { tr("latitude, longitude") };
     let h = crate::look::style_of(ui).grid.control_h;
-    let out = lib_form::row(ui, "GPS", h, |ui, rect| lib_form::text_in(ui, rect, TextField::singleline("field:gps", &mut text).hint(hint).label("GPS"), "field:gps", 1));
+    let out = lib_form::row(ui, "GPS", h, |ui, rect| {
+        lib_form::text_in(ui, rect, TextField::singleline("field:gps", &mut text).hint(hint).label("GPS"), "field:gps", 1)
+    });
     register(ui.ctx(), "field:gps", out.response.rect);
     if out.editing {
         ui.data_mut(|d| d.insert_temp(gid, text.clone()));
@@ -250,7 +252,9 @@ fn selected_section(app: &mut LccApp, ui: &mut Ui) {
             }
         });
         mf::card(ui, None, |ui| {
-            for (key, label, lines) in [("title", "Title", 1usize), ("headline", "Headline", 1), ("caption", "Caption", 3), ("keywords", "Keywords", 2)] {
+            for (key, label, lines) in
+                [("title", "Title", 1usize), ("headline", "Headline", 1), ("caption", "Caption", 3), ("keywords", "Keywords", 2)]
+            {
                 meta_field(app, ui, &photos, &ids, label, key, lines);
             }
         });
@@ -356,7 +360,9 @@ fn track_section(app: &mut LccApp, ui: &mut Ui) {
                     }
                 }
                 Some(_) => match app.run("map.autoTag", json!({})) {
-                    Ok(v) => app.toast(ui.ctx(), crate::i18n::tr_format!("Tagged {n} photos from the tracklog", n = v["tagged"].as_u64().unwrap_or(0))),
+                    Ok(v) => {
+                        app.toast(ui.ctx(), crate::i18n::tr_format!("Tagged {n} photos from the tracklog", n = v["tagged"].as_u64().unwrap_or(0)))
+                    }
                     Err(e) => app.toast_error(ui.ctx(), e),
                 },
                 None => {}
@@ -388,7 +394,9 @@ fn geocode_section(app: &mut LccApp, ui: &mut Ui) {
                         mf::note(ui, lcc_geo::geocode::GEONAMES_ATTRIBUTION);
                         let busy = app.map.jobs.iter().any(|j| matches!(j, Job::Download(_)));
                         let label = if have { "Update Place Names" } else { "Download Place Names" };
-                        if mf::keys(ui, "", &[Key::new(label, "button:map:downloadPlaces").when(!busy).tip("From geonames.org (about 3 MB)")]).is_some() {
+                        if mf::keys(ui, "", &[Key::new(label, "button:map:downloadPlaces").when(!busy).tip("From geonames.org (about 3 MB)")])
+                            .is_some()
+                        {
                             super::side::start_download(app);
                         }
                     }

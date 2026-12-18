@@ -1199,7 +1199,12 @@ fn toolbar(ui: &mut egui::Ui, app: &mut LccApp) {
     let photos = job_photos(app, false).len();
     egui::Panel::bottom("print_toolbar")
         .exact_size(crate::look::dense(ui).map_or(t.bottom_bar_h, |s| s.grid.footer_h))
-        .frame(egui::Frame::NONE.fill(crate::look::dense(ui).map_or(t.chrome, |s| s.panel)).inner_margin(egui::Margin { left: 12, right: 12, top: 0, bottom: 0 }))
+        .frame(egui::Frame::NONE.fill(crate::look::dense(ui).map_or(t.chrome, |s| s.panel)).inner_margin(egui::Margin {
+            left: 12,
+            right: 12,
+            top: 0,
+            bottom: 0,
+        }))
         .show(ui, |ui| {
             ui.horizontal_centered(|ui| {
                 let ctx = ui.ctx().clone();

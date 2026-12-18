@@ -96,7 +96,14 @@ pub(super) fn row(app: &mut LccApp, ui: &mut egui::Ui) {
 
 /// The joined tool strip of the new look: Edit, the tools in the user's order, then Reset, in cells that
 /// share the panel's width from margin to margin, with the room of one pad under it.
-fn dense_row(app: &mut LccApp, ui: &mut egui::Ui, s: &'static crate::look::Style, has_photo: bool, tools: &[PanelId], develop: Option<&lcc_develop::DevelopSettings>) {
+fn dense_row(
+    app: &mut LccApp,
+    ui: &mut egui::Ui,
+    s: &'static crate::look::Style,
+    has_photo: bool,
+    tools: &[PanelId],
+    develop: Option<&lcc_develop::DevelopSettings>,
+) {
     use crate::look::{Draw, Is, Mark, parts::state_of};
     let g = &s.grid;
     let width = ui.available_width();
@@ -123,7 +130,15 @@ fn dense_row(app: &mut LccApp, ui: &mut egui::Ui, s: &'static crate::look::Style
         let video = crate::video_ui::blocked(app, &format!("panel.{id}"));
         let sc = crate::shortcuts::shortcut_of(&app.ui.settings.keymap, &format!("panel.{id}"));
         let tip = if video { crate::i18n::tr(crate::video_ui::NOT_FOR_VIDEO).to_string() } else { crate::widgets::command_tooltip(ui, tip, sc) };
-        cells.push((id.to_string(), icon, app.ui.right == panel, (has_photo || !needs_photo) && !video, crate::i18n::tr(entry_name(*p)).to_string(), tip, Some(panel)));
+        cells.push((
+            id.to_string(),
+            icon,
+            app.ui.right == panel,
+            (has_photo || !needs_photo) && !video,
+            crate::i18n::tr(entry_name(*p)).to_string(),
+            tip,
+            Some(panel),
+        ));
     }
     cells.push((
         "toolsReset".into(),
@@ -137,7 +152,8 @@ fn dense_row(app: &mut LccApp, ui: &mut egui::Ui, s: &'static crate::look::Style
     let last = cells.len().saturating_sub(1);
     let mut action: Option<String> = None;
     // the chosen cell is drawn last: it lies in front of its neighbours
-    let order = (0..cells.len()).filter(|i| !cells.get(*i).is_some_and(|c| c.2)).chain((0..cells.len()).filter(|i| cells.get(*i).is_some_and(|c| c.2)));
+    let order =
+        (0..cells.len()).filter(|i| !cells.get(*i).is_some_and(|c| c.2)).chain((0..cells.len()).filter(|i| cells.get(*i).is_some_and(|c| c.2)));
     for i in order.collect::<Vec<_>>() {
         let (Some(j), Some((id, icon, on, enabled, name, tip, panel))) = (joints.get(i), cells.get(i)) else { continue };
         let resp = ui.interact(j.content, ui.id().with(("tool-strip", id)), if *enabled { egui::Sense::click() } else { egui::Sense::hover() });
@@ -153,10 +169,22 @@ fn dense_row(app: &mut LccApp, ui: &mut egui::Ui, s: &'static crate::look::Style
         let resp = if tip.is_empty() { resp } else { resp.on_hover_text(tip.as_str()) };
         if resp.clicked() {
             action = Some(match (i, panel) {
-                (0, _) => if *on { String::new() } else { "panel.edit".into() },
+                (0, _) => {
+                    if *on {
+                        String::new()
+                    } else {
+                        "panel.edit".into()
+                    }
+                }
                 (n, _) if n == last => "develop.reset".into(),
                 // the tool in use: its drawer closes, back to the panels
-                (_, _) => if *on { "panel.edit".into() } else { format!("panel.{id}") },
+                (_, _) => {
+                    if *on {
+                        "panel.edit".into()
+                    } else {
+                        format!("panel.{id}")
+                    }
+                }
             });
         }
         if panel.is_some() {

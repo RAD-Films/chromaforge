@@ -2026,7 +2026,15 @@ pub const MAX_BURST_GAP: f32 = 86_400.0;
 /// Keep what was typed in the Assisted Culling value fields within what `photo.analyze` accepts
 /// (a gap of 0 s to a day, a similarity of 0 to 1), not within the sliders' drag range.
 /// A drag-to-change number: the kit's field in the new look, else egui's drag value.
-fn drag<T: crate::dialog_look::Num + egui::emath::Numeric>(ui: &mut egui::Ui, id: &str, v: &mut T, [lo, hi]: [f64; 2], step: f64, decimals: usize, suffix: &str) {
+fn drag<T: crate::dialog_look::Num + egui::emath::Numeric>(
+    ui: &mut egui::Ui,
+    id: &str,
+    v: &mut T,
+    [lo, hi]: [f64; 2],
+    step: f64,
+    decimals: usize,
+    suffix: &str,
+) {
     if crate::look::dense(ui).is_some() {
         crate::dialog_look::number_field(ui, id, v, [lo, hi], step, decimals, suffix);
     } else {
@@ -2062,7 +2070,9 @@ fn kit_gap(ui: &mut egui::Ui, id: &str, label: &str, gap: &mut f32, max: f32) ->
 pub(crate) fn kit_linear(ui: &mut egui::Ui, id: &str, label: &str, v: &mut f32, [lo, hi]: [f32; 2], decimals: usize) -> bool {
     let at_of = move |x: f64| (((x as f32) - lo) / (hi - lo)).clamp(0.0, 1.0);
     let mut at = at_of(f64::from(*v));
-    let moved = crate::dialog_look::slider_row(ui, id, label, &mut at, &format!("{:.*}", decimals, *v), &|t| t.trim().parse::<f64>().ok().filter(|x| x.is_finite()).map(at_of));
+    let moved = crate::dialog_look::slider_row(ui, id, label, &mut at, &format!("{:.*}", decimals, *v), &|t| {
+        t.trim().parse::<f64>().ok().filter(|x| x.is_finite()).map(at_of)
+    });
     if moved {
         let scale = 10f32.powi(decimals as i32);
         *v = ((lo + at * (hi - lo)) * scale).round() / scale;
@@ -2533,7 +2543,14 @@ pub fn confirm_dialog(app: &mut LccApp, dlg: &Dialog) -> Result<serde_json::Valu
         Dialog::Export { opts, full_size, resize, limit_kb, dir, preset_name } => {
             let (mut opts, mut full_size, mut resize, mut limit_kb, mut dir, mut preset_name) =
                 (opts.clone(), *full_size, *resize, *limit_kb, dir.clone(), preset_name.clone());
-            let form = ExportForm { opts: &mut opts, full_size: &mut full_size, resize: &mut resize, preset_name: &mut preset_name, limit_kb: &mut limit_kb, dir: &mut dir };
+            let form = ExportForm {
+                opts: &mut opts,
+                full_size: &mut full_size,
+                resize: &mut resize,
+                preset_name: &mut preset_name,
+                limit_kb: &mut limit_kb,
+                dir: &mut dir,
+            };
             // keep what the naming box held, then start
             crate::export_popup::finish(app, &form);
             crate::export_popup::start(app, &form)
@@ -3136,7 +3153,8 @@ pub(crate) fn export_settings(app: &mut LccApp, ui: &mut egui::Ui, f: ExportForm
             }
         });
     }
-    let picked = ui.data(|d| d.get_temp::<String>(picked_id)).filter(|p| !p.is_empty()).unwrap_or_else(|| app.ui.settings.export_popup.loaded.clone());
+    let picked =
+        ui.data(|d| d.get_temp::<String>(picked_id)).filter(|p| !p.is_empty()).unwrap_or_else(|| app.ui.settings.export_popup.loaded.clone());
     if let Some(p) = app.session.export_presets.iter().find(|p| p.name.eq_ignore_ascii_case(&picked)).filter(|p| !p.unmapped.is_empty()) {
         let text = crate::i18n::tr_format!("Not carried over from “{}” (configure manually): {}", p.name, p.unmapped.join(", "));
         let r = crate::dialog_frame::note(ui, egui::RichText::new(text).color(t.text_dim));
@@ -3185,7 +3203,11 @@ pub(crate) fn export_settings(app: &mut LccApp, ui: &mut egui::Ui, f: ExportForm
                     });
                 });
                 field(ui, "", |ui| {
-                    let r = crate::dialog_frame::checkbox(ui, &mut app.ui.settings.export_popup.remember_folder, crate::i18n::tr("Remember this folder in the preset"));
+                    let r = crate::dialog_frame::checkbox(
+                        ui,
+                        &mut app.ui.settings.export_popup.remember_folder,
+                        crate::i18n::tr("Remember this folder in the preset"),
+                    );
                     crate::widgets::register(ui.ctx(), "toggle:exportRememberFolder", r.rect);
                 });
             }
@@ -3470,7 +3492,11 @@ pub(crate) fn export_settings(app: &mut LccApp, ui: &mut egui::Ui, f: ExportForm
         let sharp = if opts.sharpen == S::None {
             crate::i18n::tr("no sharpening").to_string()
         } else {
-            format!("{}, {}", crate::i18n::tr(&label_of(&SHARPEN, opts.sharpen)), crate::i18n::tr(&label_of(&AMOUNTS, opts.sharpen_amount)).to_lowercase())
+            format!(
+                "{}, {}",
+                crate::i18n::tr(&label_of(&SHARPEN, opts.sharpen)),
+                crate::i18n::tr(&label_of(&AMOUNTS, opts.sharpen_amount)).to_lowercase()
+            )
         };
         if export_section(app, ui, "Sizing", "Size and sharpening", &format!("{size}, {sharp}, {} ppi", opts.ppi)) {
             export_size(ui, full_size, resize, &mut opts.ppi);
@@ -4054,7 +4080,10 @@ fn choices<V: PartialEq + Copy>(ui: &mut egui::Ui, label: &str, id: &str, option
                 let rows: Vec<&[crate::look::parts::Mark]> = marks.chunks(3).collect();
                 let chosen = options.iter().position(|(v, _)| *v == *value);
                 for i in 0..9 {
-                    let cell = egui::Rect::from_min_size(rect.min + egui::vec2(each * (i % 3) as f32, g.control_h * (i / 3) as f32), egui::vec2(each, g.control_h));
+                    let cell = egui::Rect::from_min_size(
+                        rect.min + egui::vec2(each * (i % 3) as f32, g.control_h * (i / 3) as f32),
+                        egui::vec2(each, g.control_h),
+                    );
                     crate::widgets::register(ui.ctx(), format!("button:{id}-{i}"), cell);
                 }
                 if let Some(i) = crate::look::parts::array(ui, rect, ("choices", id), &rows, chosen, true)

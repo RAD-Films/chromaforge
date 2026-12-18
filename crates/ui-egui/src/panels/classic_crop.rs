@@ -163,7 +163,8 @@ pub(crate) fn transform_body(app: &mut LccApp, ui: &mut egui::Ui, id: PhotoId) {
                 ui.horizontal_wrapped(|ui| keys(app, ui));
             }
             if guided {
-                let text = crate::i18n::tr_format!("{} of 4 guides. Drag along lines that should be vertical or horizontal.", d.geometry.guides.len());
+                let text =
+                    crate::i18n::tr_format!("{} of 4 guides. Drag along lines that should be vertical or horizontal.", d.geometry.guides.len());
                 if look {
                     look_rows::note(ui, &text);
                 } else {

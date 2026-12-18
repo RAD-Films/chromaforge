@@ -268,15 +268,15 @@ pub fn show_setup(app: &mut crate::LccApp, ctx: &egui::Context) {
                             actions.push(("view.identityPlate", json!({"size": size})));
                         }
                     } else {
-                    ui.horizontal(|ui| {
-                        ui.label(crate::i18n::tr("Size"));
-                        let mut size = plate.size;
-                        let r = ui.add(egui::Slider::new(&mut size, 9.0..=32.0).step_by(1.0).suffix(" pt"));
-                        crate::widgets::register(ui.ctx(), "slider:identityPlateSize", r.rect);
-                        if r.changed() {
-                            actions.push(("view.identityPlate", json!({"size": size})));
-                        }
-                    });
+                        ui.horizontal(|ui| {
+                            ui.label(crate::i18n::tr("Size"));
+                            let mut size = plate.size;
+                            let r = ui.add(egui::Slider::new(&mut size, 9.0..=32.0).step_by(1.0).suffix(" pt"));
+                            crate::widgets::register(ui.ctx(), "slider:identityPlateSize", r.rect);
+                            if r.changed() {
+                                actions.push(("view.identityPlate", json!({"size": size})));
+                            }
+                        });
                     }
                     ui.horizontal(|ui| {
                         let mut bold = plate.bold;
@@ -311,7 +311,8 @@ pub fn show_setup(app: &mut crate::LccApp, ctx: &egui::Context) {
             layout.footer(ui, |ui| {
                 ui.add_space(6.0);
                 if crate::look::dense(ui).is_some() {
-                    match crate::dialog_look::foot_keys(ui, &[("Cancel", "button:identityPlateCancel", true), ("OK", "button:identityPlateOk", true)]) {
+                    match crate::dialog_look::foot_keys(ui, &[("Cancel", "button:identityPlateCancel", true), ("OK", "button:identityPlateOk", true)])
+                    {
                         Some(0) => actions.push(("dialog.identityPlateSetup", json!({"close": "cancel"}))),
                         Some(_) => actions.push(("dialog.identityPlateSetup", json!({"close": "ok"}))),
                         None => {}

@@ -223,14 +223,22 @@ fn no_dialog_row_passes_its_card() {
         let behind: Vec<(String, egui::Rect)> = h.app.widgets.clone();
         let _ = h.request("engine.execute", json!({"command": id, "params": {}}), T);
         h.settle(Duration::from_secs(60));
-        if id != "dialog.print" && h.app.ui.dialog.is_some()
+        if id != "dialog.print"
+            && h.app.ui.dialog.is_some()
             && let Some(window) = h.app.widgets.iter().find(|(w, _)| w == "dialog:window").map(|(_, r)| *r)
         {
             for (w, r) in h.app.widgets.iter() {
                 // (the rows a dialog draws: ticks, fields, drop-downs, sliders, radios and its own keys)
-                let mine = ["check:", "field:", "combo:", "radio:", "slider:", "formBand:", "button:dialog", "dropdown:"].iter().any(|p| w.starts_with(p));
+                let mine =
+                    ["check:", "field:", "combo:", "radio:", "slider:", "formBand:", "button:dialog", "dropdown:"].iter().any(|p| w.starts_with(p));
                 let skip = !mine || w.starts_with("dialog:");
-                if skip || behind.iter().any(|(b, br)| b == w && br == r) || !window.contains(r.center()) || r.width() < 2.0 || r.width() > window.width() * 0.95 || r.height() > window.height() * 0.95 {
+                if skip
+                    || behind.iter().any(|(b, br)| b == w && br == r)
+                    || !window.contains(r.center())
+                    || r.width() < 2.0
+                    || r.width() > window.width() * 0.95
+                    || r.height() > window.height() * 0.95
+                {
                     continue;
                 }
                 if r.right() > window.right() - 6.0 || r.left() < window.left() + 6.0 {

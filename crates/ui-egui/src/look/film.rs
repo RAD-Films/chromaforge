@@ -136,7 +136,17 @@ const COUNT: [&str; 6] = ["0", "1", "2", "3", "4", "5"];
 impl Draw<'_> {
     /// One photo of the strip. `photo` is where its picture is, inside `size.room(rect)`; `picture` paints it. The
     /// cell round the photo is part of the cell: the caller makes it one click target.
-    pub fn film_cell(&self, rect: Rect, c: &Cell<'_>, size: &Size, state: State, selected: bool, active: bool, photo: Rect, picture: &dyn Fn(&egui::Painter, Rect)) -> Placed {
+    pub fn film_cell(
+        &self,
+        rect: Rect,
+        c: &Cell<'_>,
+        size: &Size,
+        state: State,
+        selected: bool,
+        active: bool,
+        photo: Rect,
+        picture: &dyn Fn(&egui::Painter, Rect),
+    ) -> Placed {
         let s = self.s;
         let foot = rect.with_min_y(rect.bottom() - MARKS);
         let ink = self.thumb_frame(rect, foot, c.flag, state, selected, active);

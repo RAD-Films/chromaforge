@@ -267,7 +267,11 @@ pub fn show(app: &mut LccApp, ctx: &egui::Context) {
                 if crate::look::dense(ui).is_some() {
                     match crate::dialog_look::foot_keys(
                         ui,
-                        &[("Copy Report", "button:importWarnings.copy", true), ("Save Report…", "button:importWarnings.save", true), ("Close", "button:importWarnings.close", true)],
+                        &[
+                            ("Copy Report", "button:importWarnings.copy", true),
+                            ("Save Report…", "button:importWarnings.save", true),
+                            ("Close", "button:importWarnings.close", true),
+                        ],
                     ) {
                         Some(0) => copy = true,
                         Some(1) => save = true,

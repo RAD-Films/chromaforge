@@ -1366,7 +1366,13 @@ fn paint_title(ui: &egui::Ui, r: &egui::Response, galley: std::sync::Arc<egui::G
     if let Some(s) = crate::look::dense(ui) {
         // the new look: the title lights as a list row does
         let [hover, pressed, _] = s.row;
-        let fill = if r.is_pointer_button_down_on() { Some(pressed) } else if open || r.hovered() { Some(hover) } else { None };
+        let fill = if r.is_pointer_button_down_on() {
+            Some(pressed)
+        } else if open || r.hovered() {
+            Some(hover)
+        } else {
+            None
+        };
         if let Some(fill) = fill {
             ui.painter().add(crate::look::paint::plate(ui.painter(), r.rect, egui::CornerRadius::same(s.grid.radius), fill, fill));
         }

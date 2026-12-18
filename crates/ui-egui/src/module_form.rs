@@ -554,7 +554,17 @@ fn from_share(t: f64, lo: f64, hi: f64, log: bool) -> f64 {
 
 /// The number at the end of a slider row: with its unit when that fits the box.
 fn number_text(d: &Draw<'_>, v: f64, integral: bool, span: f64, o: &Slide<'_>) -> (String, String) {
-    let decimals = if integral { 0 } else { o.decimals.unwrap_or(if span <= 2.0 { 2 } else if span <= 20.0 { 1 } else { 0 }) };
+    let decimals = if integral {
+        0
+    } else {
+        o.decimals.unwrap_or(if span <= 2.0 {
+            2
+        } else if span <= 20.0 {
+            1
+        } else {
+            0
+        })
+    };
     let plain = format!("{v:.decimals$}");
     let g = &d.s.grid;
     let room = g.number_w - g.step - g.pad;
@@ -896,7 +906,13 @@ pub fn bar_slider(strip: &mut Strip, ui: &mut Ui, from_left: bool, id: &str, val
     let y = rect.center().y;
     let track = Rect::from_min_size(pos2(rect.left(), y - s.grid.track_h / 2.0), vec2(rect.width(), s.grid.track_h));
     let [_, middle, _] = s.track;
-    let state = if resp.dragged() { State::Pressed } else if resp.hovered() { State::Hover } else { State::Normal };
+    let state = if resp.dragged() {
+        State::Pressed
+    } else if resp.hovered() {
+        State::Hover
+    } else {
+        State::Normal
+    };
     look::paint::track(ui.painter(), s, track, &[middle, middle], None, at, true);
     look::paint::thumb(ui.painter(), s, track.left() + track.width() * at, y, look::paint::Grip { state, moved: false });
     register(ui.ctx(), id.to_owned(), rect);

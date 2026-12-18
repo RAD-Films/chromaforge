@@ -1250,7 +1250,10 @@ fn approval_ui(ctx: &egui::Context, s: &mut State, installs: &Installs, actions:
                 ui.separator();
                 if crate::look::dense(ui).is_some() {
                     let label = if downgrade { "Install Older Version" } else { "Install" };
-                    match crate::dialog_look::foot_keys(ui, &[("Cancel", "button:pluginInstallCancel", true), (label, "button:pluginInstall", !blocked)]) {
+                    match crate::dialog_look::foot_keys(
+                        ui,
+                        &[("Cancel", "button:pluginInstallCancel", true), (label, "button:pluginInstall", !blocked)],
+                    ) {
                         Some(0) => keep = false,
                         Some(_) => {
                             actions.push(("plugins.userInstall", json!({"path": pending.path, "allowDowngrade": downgrade})));
@@ -1448,16 +1451,16 @@ fn dialog_ui(ctx: &egui::Context, s: &mut State, actions: &mut Vec<(&'static str
                     None => {}
                 }
             } else {
-            button_row(ui, |ui| {
-                use crate::button::{Button, Kind};
-                if Button::new("Run").kind(Kind::Primary).widget("button:pluginRun").show(ui).clicked() {
-                    actions.push(("plugin.run", json!({"plugin": d.plugin, "command": d.command, "args": d.values})));
-                    keep = false;
-                }
-                if Button::new("Cancel").widget("button:pluginRunCancel").show(ui).clicked() {
-                    keep = false;
-                }
-            });
+                button_row(ui, |ui| {
+                    use crate::button::{Button, Kind};
+                    if Button::new("Run").kind(Kind::Primary).widget("button:pluginRun").show(ui).clicked() {
+                        actions.push(("plugin.run", json!({"plugin": d.plugin, "command": d.command, "args": d.values})));
+                        keep = false;
+                    }
+                    if Button::new("Cancel").widget("button:pluginRunCancel").show(ui).clicked() {
+                        keep = false;
+                    }
+                });
             }
         },
     );
@@ -2034,45 +2037,43 @@ fn field_ui(ui: &mut egui::Ui, scope: &str, f: &Value, values: &mut Value) -> bo
     let v = &mut values[k];
     // (the new look in a form: the name right-aligned in the label column, the control beside it)
     let formed = crate::look::dense(ui).is_some() && crate::dialog_frame::in_form(ui);
-    let mut row = |ui: &mut egui::Ui| {
-        match f["type"].as_str() {
-            Some("number") => {
-                let (min, max) = (f["min"].as_f64().unwrap_or(0.0), f["max"].as_f64().unwrap_or(1.0));
-                let mut x = v.as_f64().unwrap_or(min);
-                let r = ui.add(egui::Slider::new(&mut x, min..=max));
-                crate::access::label(&r, label);
-                *v = json!(x);
-                r.changed()
-            }
-            Some("bool") => {
-                let mut b = v.as_bool().unwrap_or(false);
-                let r = ui.checkbox(&mut b, "");
-                crate::access::label(&r, label);
-                *v = json!(b);
-                r.changed()
-            }
-            Some("choice") => {
-                let was = v.as_str().unwrap_or("").to_string();
-                let mut cur = was.clone();
-                let r = egui::ComboBox::from_id_salt(("plugin-field", scope, k)).selected_text(cur.clone()).show_ui(ui, |ui| {
-                    for o in f["options"].as_array().into_iter().flatten().filter_map(Value::as_str) {
-                        ui.selectable_value(&mut cur, o.to_string(), o);
-                    }
-                });
-                crate::widgets::register(ui.ctx(), format!("pluginChoice:{scope}:{k}"), r.response.rect);
-                crate::access::label(&r.response, label);
-                *v = json!(cur);
-                cur != was
-            }
-            _ => {
-                let was = v.as_str().unwrap_or("").to_string();
-                let mut t = was.clone();
-                let widget = format!("pluginText:{scope}:{k}");
-                let r = crate::text_field::TextField::singleline(&widget, &mut t).width(ui.available_width().min(240.0)).show(ui);
-                crate::access::label(&r.response, label);
-                *v = json!(t);
-                t != was
-            }
+    let mut row = |ui: &mut egui::Ui| match f["type"].as_str() {
+        Some("number") => {
+            let (min, max) = (f["min"].as_f64().unwrap_or(0.0), f["max"].as_f64().unwrap_or(1.0));
+            let mut x = v.as_f64().unwrap_or(min);
+            let r = ui.add(egui::Slider::new(&mut x, min..=max));
+            crate::access::label(&r, label);
+            *v = json!(x);
+            r.changed()
+        }
+        Some("bool") => {
+            let mut b = v.as_bool().unwrap_or(false);
+            let r = ui.checkbox(&mut b, "");
+            crate::access::label(&r, label);
+            *v = json!(b);
+            r.changed()
+        }
+        Some("choice") => {
+            let was = v.as_str().unwrap_or("").to_string();
+            let mut cur = was.clone();
+            let r = egui::ComboBox::from_id_salt(("plugin-field", scope, k)).selected_text(cur.clone()).show_ui(ui, |ui| {
+                for o in f["options"].as_array().into_iter().flatten().filter_map(Value::as_str) {
+                    ui.selectable_value(&mut cur, o.to_string(), o);
+                }
+            });
+            crate::widgets::register(ui.ctx(), format!("pluginChoice:{scope}:{k}"), r.response.rect);
+            crate::access::label(&r.response, label);
+            *v = json!(cur);
+            cur != was
+        }
+        _ => {
+            let was = v.as_str().unwrap_or("").to_string();
+            let mut t = was.clone();
+            let widget = format!("pluginText:{scope}:{k}");
+            let r = crate::text_field::TextField::singleline(&widget, &mut t).width(ui.available_width().min(240.0)).show(ui);
+            crate::access::label(&r.response, label);
+            *v = json!(t);
+            t != was
         }
     };
     if formed {

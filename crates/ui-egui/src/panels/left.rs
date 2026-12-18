@@ -269,7 +269,8 @@ fn dense_row(
     let g = &s.grid;
     let d = Draw::of(ui);
     let [hover, pressed, chosen] = s.row;
-    let bar = Rect::from_min_max(pos2(r.left() + g.step + g.line, r.top()), pos2((edge - g.step - g.line).max(r.left() + g.step + g.line), r.bottom()));
+    let bar =
+        Rect::from_min_max(pos2(r.left() + g.step + g.line, r.top()), pos2((edge - g.step - g.line).max(r.left() + g.step + g.line), r.bottom()));
     let fill = if selected {
         chosen
     } else if resp.is_pointer_button_down_on() {
@@ -296,9 +297,18 @@ fn dense_row(
     }
     let ink = s.ink;
     // a count of nothing is there, but fainter: the rows that hold photos stand out
-    let count_ink = |n: usize| if n == 0 { s.ink_off } else if selected { s.ink } else { s.ink_dim };
+    let count_ink = |n: usize| {
+        if n == 0 {
+            s.ink_off
+        } else if selected {
+            s.ink
+        } else {
+            s.ink_dim
+        }
+    };
     let count_text = count.filter(|_| app.ui.show_counts).map(|n| (n, n.to_string()));
-    let count_w = count_text.as_ref().map_or(0.0, |(_, t)| ui.painter().layout_no_wrap(t.clone(), egui::FontId::proportional(look.count_font), ink).size().x);
+    let count_w =
+        count_text.as_ref().map_or(0.0, |(_, t)| ui.painter().layout_no_wrap(t.clone(), egui::FontId::proportional(look.count_font), ink).size().x);
     let right = edge - look.end_x;
     if let Some((n, text)) = &count_text {
         let room = Rect::from_min_max(pos2(right - count_w - 2.0, r.top()), pos2(right, r.bottom()));
@@ -2125,7 +2135,12 @@ fn dense_group_header(app: &mut LccApp, ui: &mut egui::Ui, s: &'static crate::lo
     let edge = r.right().min(visible_right(ui));
     let d = Draw::of(ui);
     let y = r.center().y + g.step / 2.0;
-    d.icon(pos2(r.left() + g.margin + g.tick / 2.0, y), g.tick, if open { Icon::ChevronDown } else { Icon::ChevronRight }, if resp.hovered() { s.ink } else { s.icon });
+    d.icon(
+        pos2(r.left() + g.margin + g.tick / 2.0, y),
+        g.tick,
+        if open { Icon::ChevronDown } else { Icon::ChevronRight },
+        if resp.hovered() { s.ink } else { s.icon },
+    );
     let room = Rect::from_min_max(pos2(r.left() + g.margin + g.tick + g.step, r.top()), pos2(edge - g.margin, r.bottom()));
     d.text(room, egui::Align::Min, y, crate::look::parts::Text { strong: true, ..d.body() }, title);
     (r, open)

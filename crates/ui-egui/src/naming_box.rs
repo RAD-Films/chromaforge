@@ -96,15 +96,7 @@ pub(crate) fn remembered(app: &LccApp, scope: &str) -> Option<NamingMemory> {
 
 /// Keeps what the box holds. The disk is written when `persist` (the box is left or a button
 /// ends a field), so typing never writes a file per key.
-pub(crate) fn remember(
-    app: &mut LccApp,
-    scope: &str,
-    template: &str,
-    start: u32,
-    texts: &BTreeMap<String, String>,
-    preset: &str,
-    persist: bool,
-) {
+pub(crate) fn remember(app: &mut LccApp, scope: &str, template: &str, start: u32, texts: &BTreeMap<String, String>, preset: &str, persist: bool) {
     let kept = app.session.naming_memory.get(scope).map(|m| m.preset.clone()).unwrap_or_default();
     let preset = if preset.is_empty() { kept.as_str() } else { preset };
     let mut m = NamingMemory { template: template.to_string(), start, texts: texts.clone(), preset: preset.to_string() };
@@ -339,9 +331,7 @@ pub(crate) fn show(app: &mut LccApp, ui: &mut egui::Ui, mut n: Naming<'_>) -> bo
     {
         app.toast(ui.ctx(), e);
     }
-    if save_changes
-        && let Some(name) = loaded.as_ref()
-    {
+    if save_changes && let Some(name) = loaded.as_ref() {
         match app.run("naming.savePreset", json!({"name": name, "template": n.template.trim()})) {
             Ok(_) => app.toast(ui.ctx(), crate::i18n::tr_format!("Saved naming preset “{}”", name)),
             Err(e) => app.toast(ui.ctx(), e),
@@ -376,7 +366,8 @@ pub(crate) fn show(app: &mut LccApp, ui: &mut egui::Ui, mut n: Naming<'_>) -> bo
     if numbered || n.always_start {
         crate::dialog_frame::form_row(ui, "Start at", |ui| {
             let id = egui::Id::new(("naming-start", &scope));
-            let mut text: String = ui.data(|d| d.get_temp::<(u32, String)>(id)).filter(|(v, _)| *v == *n.start).map_or_else(|| n.start.to_string(), |(_, s)| s);
+            let mut text: String =
+                ui.data(|d| d.get_temp::<(u32, String)>(id)).filter(|(v, _)| *v == *n.start).map_or_else(|| n.start.to_string(), |(_, s)| s);
             let r = crate::text_field::TextField::singleline(&format!("field:{scope}Start"), &mut text).width(96.0).show(ui);
             if r.response.changed() {
                 if let Ok(v) = text.trim().parse::<u32>() {
@@ -482,7 +473,6 @@ fn remember_preset(app: &mut LccApp, scope: &str, preset: &str) {
     }
 }
 
-
 /// Rows of new names the Rename window lists before "and N more".
 pub(crate) const PREVIEW_ROWS: usize = 6;
 
@@ -527,7 +517,19 @@ fn summary(app: &mut LccApp, ctx: &egui::Context, template: &str, start: usize) 
 pub(crate) fn rename_body(app: &mut LccApp, ui: &mut egui::Ui, template: &mut String, start: &mut u32, texts: &mut BTreeMap<String, String>) {
     let t = Tokens::get(ui.ctx());
     crate::dialog_frame::form(ui, 90.0, |ui| {
-        show(app, ui, Naming { scope: "rename", preset_label: "Preset", template: &mut *template, start: &mut *start, texts: &mut *texts, custom: None, always_start: true });
+        show(
+            app,
+            ui,
+            Naming {
+                scope: "rename",
+                preset_label: "Preset",
+                template: &mut *template,
+                start: &mut *start,
+                texts: &mut *texts,
+                custom: None,
+                always_start: true,
+            },
+        );
     });
     let persist = ui.memory(|m| m.focused().is_none());
     remember(app, "rename", template, *start, texts, "", persist);

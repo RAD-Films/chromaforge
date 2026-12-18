@@ -210,11 +210,7 @@ pub(super) fn body(app: &mut LccApp, ui: &mut Ui, query: &mut String, confirm: &
     });
     if right.is_empty() {
         let room = Rect::from_min_max(pos2(right_list.left() + name_x, right_list.top() + 4.0), right_list.right_bottom());
-        let text = if needle.is_empty() {
-            tr("Drag presets here from another group.")
-        } else {
-            tr("Presets matching your search appear here.")
-        };
+        let text = if needle.is_empty() { tr("Drag presets here from another group.") } else { tr("Presets matching your search appear here.") };
         let d = Draw::of(ui);
         d.text(room, Align::Min, room.top() + s.grid.list_row / 2.0, d.dim(), text);
     }

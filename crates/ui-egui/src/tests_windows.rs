@@ -127,7 +127,13 @@ fn windows() {
             h.app.ui.dialog = None;
             exec(h, "dialog.presetsManager", json!({}));
         });
-        for (name, module) in [("11-map", "module.map"), ("12-book", "module.book"), ("13-slideshow", "module.slideshow"), ("14-print", "module.print"), ("15-web", "module.web")] {
+        for (name, module) in [
+            ("11-map", "module.map"),
+            ("12-book", "module.book"),
+            ("13-slideshow", "module.slideshow"),
+            ("14-print", "module.print"),
+            ("15-web", "module.web"),
+        ] {
             go(&mut h, name, &|h| {
                 h.app.ui.dialog = None;
                 exec(h, module, json!({}));

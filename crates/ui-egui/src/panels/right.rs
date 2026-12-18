@@ -1842,7 +1842,12 @@ fn keywording_dense(app: &mut LccApp, ui: &mut egui::Ui, selection: &[PhotoId], 
                 let d = Draw::of(ui);
                 let dim = d.dim();
                 ui.scope_builder(egui::UiBuilder::new().max_rect(rect).layout(egui::Layout::top_down(egui::Align::Min)), |ui| {
-                    ui.add(egui::Label::new(egui::RichText::new(crate::i18n::tr("Photos you add to this set appear here.")).size(dim.size).color(dim.color)).wrap());
+                    ui.add(
+                        egui::Label::new(
+                            egui::RichText::new(crate::i18n::tr("Photos you add to this set appear here.")).size(dim.size).color(dim.color),
+                        )
+                        .wrap(),
+                    );
                 });
                 None
             })

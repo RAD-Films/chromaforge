@@ -280,10 +280,15 @@ pub fn body(app: &mut LccApp, ui: &mut egui::Ui, opts: &mut EnhanceDialog) {
                     let each = names.iter().map(|n| n.chars().count() as f32 * 6.0 + 2.0 * g.pad).fold(g.number_w, f32::max);
                     let (rect, _) = ui.allocate_exact_size(egui::vec2(each * 2.0, g.control_h), egui::Sense::hover());
                     for (i, id) in ["enhanceAfter", "enhanceBefore"].into_iter().enumerate() {
-                        crate::widgets::register(ui.ctx(), format!("button:{id}"), egui::Rect::from_min_size(rect.min + egui::vec2(each * i as f32, 0.0), egui::vec2(each, rect.height())));
+                        crate::widgets::register(
+                            ui.ctx(),
+                            format!("button:{id}"),
+                            egui::Rect::from_min_size(rect.min + egui::vec2(each * i as f32, 0.0), egui::vec2(each, rect.height())),
+                        );
                     }
                     let marks = [crate::look::parts::Mark::Text(&names[0]), crate::look::parts::Mark::Text(&names[1])];
-                    if let Some(i) = crate::look::parts::segments(ui, rect, "enhanceBeforeAfter", &marks, Some(usize::from(app.enhance.before)), true) {
+                    if let Some(i) = crate::look::parts::segments(ui, rect, "enhanceBeforeAfter", &marks, Some(usize::from(app.enhance.before)), true)
+                    {
                         app.enhance.before = i == 1;
                     }
                     ui.label(egui::RichText::new(crate::i18n::tr("Click to zoom")).color(t.text_dim));

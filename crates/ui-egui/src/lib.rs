@@ -64,7 +64,6 @@ mod enhance_pump;
 pub mod enhance_ui;
 pub mod export_module;
 pub mod export_popup;
-pub mod naming_box;
 pub mod export_task;
 pub mod eye_strip;
 pub mod eyedropper;
@@ -87,7 +86,6 @@ pub mod lightroom_destination;
 pub mod lightroom_import;
 pub mod links;
 pub mod look;
-pub mod module_form;
 pub mod loupe_timing;
 pub mod lrc_menus;
 pub mod machine_test;
@@ -105,7 +103,9 @@ mod modern_library;
 mod modern_menu;
 pub mod modern_sheets;
 pub mod module;
+pub mod module_form;
 pub mod motion;
+pub mod naming_box;
 pub mod overlay;
 pub mod panels;
 pub mod popup_guard;
@@ -202,8 +202,6 @@ mod tests_chart_profile;
 #[cfg(test)]
 mod tests_classic;
 #[cfg(test)]
-mod tests_windows;
-#[cfg(test)]
 mod tests_clipping;
 #[cfg(test)]
 mod tests_color_readout;
@@ -236,8 +234,6 @@ mod tests_cull_stand_ins;
 #[cfg(test)]
 mod tests_culling_cells;
 #[cfg(test)]
-mod tests_film_strip;
-#[cfg(test)]
 mod tests_curve;
 #[cfg(test)]
 mod tests_date_picker;
@@ -245,10 +241,6 @@ mod tests_date_picker;
 mod tests_develop_panels;
 #[cfg(test)]
 mod tests_dialog_fit;
-#[cfg(test)]
-mod tests_nui_dialogs;
-#[cfg(test)]
-mod tests_nui_modules;
 #[cfg(test)]
 mod tests_dialog_frame;
 #[cfg(test)]
@@ -259,8 +251,6 @@ mod tests_dialog_tab;
 mod tests_dialog_width;
 #[cfg(test)]
 mod tests_dialogs;
-#[cfg(test)]
-mod tests_export_popup;
 #[cfg(test)]
 mod tests_drop_import;
 #[cfg(test)]
@@ -274,11 +264,17 @@ mod tests_enhance_dialog;
 #[cfg(test)]
 mod tests_error_kinds;
 #[cfg(test)]
+mod tests_export_popup;
+#[cfg(test)]
+mod tests_film_strip;
+#[cfg(test)]
 mod tests_filmstrip;
 #[cfg(test)]
 mod tests_filmstrip_resize;
 #[cfg(test)]
 mod tests_filter_search;
+#[cfg(test)]
+mod tests_filterbar_fit;
 #[cfg(test)]
 mod tests_focus_point;
 #[cfg(test)]
@@ -364,8 +360,6 @@ mod tests_loading_cell;
 #[cfg(test)]
 mod tests_look_perf;
 #[cfg(test)]
-mod tests_quiet;
-#[cfg(test)]
 mod tests_loupe_area;
 #[cfg(test)]
 mod tests_lrc_menus;
@@ -410,7 +404,9 @@ mod tests_mouse_nav;
 #[cfg(test)]
 mod tests_new_grid;
 #[cfg(test)]
-mod tests_filterbar_fit;
+mod tests_nui_dialogs;
+#[cfg(test)]
+mod tests_nui_modules;
 #[cfg(test)]
 mod tests_offline;
 #[cfg(test)]
@@ -447,6 +443,8 @@ mod tests_profile_menu;
 mod tests_profiles_layout;
 #[cfg(test)]
 mod tests_progress;
+#[cfg(test)]
+mod tests_quiet;
 #[cfg(test)]
 mod tests_quit_unsaved;
 #[cfg(test)]
@@ -527,6 +525,8 @@ mod tests_view_state;
 mod tests_viewperf;
 #[cfg(test)]
 mod tests_wb_selector;
+#[cfg(test)]
+mod tests_windows;
 #[cfg(test)]
 mod tests_witchcraft;
 #[cfg(test)]

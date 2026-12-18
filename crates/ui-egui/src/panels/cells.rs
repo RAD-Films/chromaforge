@@ -215,13 +215,13 @@ pub fn view_options(app: &mut LccApp, ui: &mut egui::Ui) {
             expanded = i == 1;
         }
     } else {
-    ui.label(egui::RichText::new(crate::i18n::tr("Grid View Style")).strong());
-    ui.horizontal(|ui| {
-        let r = ui.radio_value(&mut expanded, false, crate::i18n::tr("Compact Cells"));
-        register(ui.ctx(), "radio:viewOptions.compact", r.rect);
-        let r = ui.radio_value(&mut expanded, true, crate::i18n::tr("Expanded Cells"));
-        register(ui.ctx(), "radio:viewOptions.expanded", r.rect);
-    });
+        ui.label(egui::RichText::new(crate::i18n::tr("Grid View Style")).strong());
+        ui.horizontal(|ui| {
+            let r = ui.radio_value(&mut expanded, false, crate::i18n::tr("Compact Cells"));
+            register(ui.ctx(), "radio:viewOptions.compact", r.rect);
+            let r = ui.radio_value(&mut expanded, true, crate::i18n::tr("Expanded Cells"));
+            register(ui.ctx(), "radio:viewOptions.expanded", r.rect);
+        });
     }
     ui.add_space(6.0);
     let r = ui.checkbox(&mut index, crate::i18n::tr("Show Index Numbers"));
