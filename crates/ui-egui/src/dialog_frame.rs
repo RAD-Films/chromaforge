@@ -410,7 +410,9 @@ fn dense_check(ui: &mut Ui, value: &mut bool, text: &str) -> egui::Response {
     use crate::look::{Draw, Is, parts::state_of};
     let s = crate::look::style_of(ui);
     let t = Tokens::get(ui.ctx());
-    let w = ui.available_width().max(40.0);
+    // inside a Settings card the row ends at the card's inner edge
+    let card_right: Option<f32> = ui.ctx().data(|d| d.get_temp(egui::Id::new("settings-card-right")));
+    let w = card_right.map_or(f32::INFINITY, |r| r - ui.cursor().left()).min(ui.available_width()).max(40.0);
     let (side, gap) = (s.grid.tick, s.grid.pad);
     let galley = ui.painter().layout(text.to_string(), t.font(s.text.body), s.ink, (w - side - gap).max(20.0));
     // (the name's own measure, as the tick box draws it, must fit too: its hit area runs a little past the text)
