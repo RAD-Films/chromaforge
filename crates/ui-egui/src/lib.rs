@@ -13,6 +13,7 @@ pub mod advanced_search;
 pub mod album_picker;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod backup_ui;
+pub mod auto_locate;
 pub mod book;
 pub mod brush_live;
 pub mod button;
@@ -454,6 +455,8 @@ mod tests_menubar;
 mod tests_merge_preview;
 #[cfg(test)]
 mod tests_midi;
+#[cfg(test)]
+mod tests_missing_photos;
 #[cfg(test)]
 mod tests_module_help;
 #[cfg(test)]
