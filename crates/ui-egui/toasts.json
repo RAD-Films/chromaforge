@@ -2555,7 +2555,7 @@
    "class": "failure"
   },
   {
-   "key": "crates/ui-egui/src/pick.rs::failed::toast_error::{} {error}/n{}",
+   "key": "crates/ui-egui/src/pick.rs::failed::toast_error::{} {error}\\n{}",
    "class": "failure"
   },
   {
