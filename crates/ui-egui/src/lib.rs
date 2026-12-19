@@ -11,9 +11,9 @@
 pub mod access;
 pub mod advanced_search;
 pub mod album_picker;
+pub mod auto_locate;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod backup_ui;
-pub mod auto_locate;
 pub mod book;
 pub mod brush_live;
 pub mod button;

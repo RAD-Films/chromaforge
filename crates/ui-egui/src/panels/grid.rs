@@ -2789,7 +2789,8 @@ pub fn context_menu(app: &mut LccApp, ui: &mut egui::Ui, id: PhotoId) {
             t.select_for_dialog(app);
             let _ = app.run("photo.locate", json!({}));
         }
-        if missing && row(app, ui, "Auto Locate This Photo", "photo.autoLocate", true).clicked()
+        if missing
+            && row(app, ui, "Auto Locate This Photo", "photo.autoLocate", true).clicked()
             && let Err(e) = app.run("photo.autoLocate", json!({"id": id.0}))
         {
             app.toast_error(ui.ctx(), e);
