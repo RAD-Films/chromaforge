@@ -861,8 +861,9 @@ pub struct MediaCache {
     pub smart_dir: Option<std::path::PathBuf>,
     /// A phone's grid thumbnails ([`crate::memory::COMPACT`]; tests of the phone's turn it on): a smart preview
     /// standing in for an original is decoded at the thumbnail's size ([`SourceRef::Smart`]'s `max_edge`, a
-    /// [`SourceRef::File`]'s `fallback_fit`), and a cell is served from a thumbnail of the same look stored at a
-    /// larger size ([`KeptThumb`]'s `serve_larger`). A computer decodes the proxy whole and renders each size.
+    /// [`SourceRef::File`]'s `fallback_fit`). A computer decodes the proxy whole. On phones and computers alike, a
+    /// thumbnail of the same look stored at a larger size serves a smaller cell, fitted down ([`KeptThumb`]'s
+    /// `serve_larger`).
     pub phone_thumbs: bool,
     /// The library's thumbnails folder ([`crate::smart::thumb_dir`]): small smart previews device sync
     /// brings; a photo with no smart preview renders from its thumbnail the same way.
@@ -2641,8 +2642,8 @@ pub struct KeptThumb {
     version: u64,
     sensor: u64,
     salt: u64,
-    /// A thumbnail of this look stored at a larger size serves this job, fitted down ([`Self::larger_keys`]): a
-    /// phone's ([`MediaCache::phone_thumbs`]). A computer renders each size.
+    /// A thumbnail of this look stored at a larger size serves this job, fitted down ([`Self::larger_keys`]), on a
+    /// phone and on a computer: Build Previews stores one size, and a smaller cell (the filmstrip's) uses it.
     serve_larger: bool,
 }
 
@@ -2962,7 +2963,7 @@ impl crate::Session {
             version,
             sensor,
             salt: thumb_salt,
-            serve_larger: self.media.phone_thumbs,
+            serve_larger: true,
         });
         let placement = (!before).then(|| self.placement_with(&p, &settings, apply_crop));
         Some(RenderJob {
@@ -4707,8 +4708,8 @@ mod tests {
 
     /// A computer keeps its thumbnails as they were before the phone's rules ([`MediaCache::phone_thumbs`] off, its
     /// default off Android): a smart preview standing in for an offline original is decoded whole, both when it is
-    /// known to be the source and as the render worker's fallback, and a cell renders its own size even when a larger
-    /// thumbnail of the same look is stored.
+    /// known to be the source and as the render worker's fallback, and a cell is served from a larger thumbnail of the
+    /// same look when one is stored.
     #[test]
     fn a_computers_grid_thumbnails_keep_the_desktop_rules() {
         assert_eq!(crate::Session::new().media.phone_thumbs, cfg!(target_os = "android"), "a phone's rules only on a phone");
@@ -4741,15 +4742,29 @@ mod tests {
         let r = job.run();
         assert_eq!(r.loaded.expect("the decoded source").image.width, 1600, "the fallback decoded whole");
         let _ = std::fs::remove_dir_all(&dir);
-        // a stored 384 px thumbnail does not serve a 256 px cell: it renders
+        // a stored 384 px thumbnail serves a 256 px cell on a computer too: fitted down, no render
         let mut s = crate::Session::with_demo();
         s.media.phone_thumbs = false;
         let id = s.active().unwrap();
         assert!(s.thumb_job(id, 384).unwrap().run().loaded.is_some());
         let r = s.thumb_job(id, 256).unwrap().run();
-        assert!(r.loaded.is_some(), "a computer renders the 256 px thumbnail afresh");
+        assert!(r.loaded.is_none(), "a computer serves the 256 px cell from the stored 384 px thumbnail");
         let img = r.rendered.unwrap().image;
         assert_eq!(img.width.max(img.height), 256);
+    }
+
+    /// Build Previews stores the 512 px thumbnail; the filmstrip's 256 px cell of the same photo and look takes it,
+    /// fitted down, and renders nothing (a computer too).
+    #[test]
+    fn a_stored_512_thumbnail_serves_the_filmstrip_s_256_cell_without_rendering() {
+        let mut s = crate::Session::with_demo();
+        s.media.phone_thumbs = false;
+        let id = s.active().unwrap();
+        assert!(s.thumb_job(id, 512).unwrap().run().loaded.is_some(), "the first one renders");
+        let r = s.thumb_job(id, 256).unwrap().run();
+        assert!(r.loaded.is_none(), "nothing is rendered for the smaller cell");
+        let img = r.rendered.unwrap().image;
+        assert_eq!(img.width.max(img.height), 256, "fitted down to the cell's size");
     }
 
     /// A photo edited since its last view (an Auto Sync edit, its thumbnail built with the edit)

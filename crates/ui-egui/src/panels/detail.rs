@@ -7713,7 +7713,13 @@ fn filmstrip_strip(app: &mut LccApp, ui: &mut egui::Ui, r: Rect) {
                 // asked for first: a failure left by an earlier request is not this tile's verdict once a new one is on its way
                 // (the tiles drawn ahead of the scroll wait while Auto Sync changes their photos)
                 if local.intersects(vp) || !super::grid::synced_hold(app, *id) {
-                    super::grid::request_thumb(app, *id, thumb_px, 8);
+                    super::grid::request_thumb(app, *id, thumb_px, if local.intersects(vp) { super::grid::FILM_ON_SCREEN } else { 8 });
+                }
+                // a cell with no thumbnail yet shows the photo's tiny copy at once
+                if app.renderer.thumb(*id).is_none()
+                    && let Some(photo) = app.session.catalog.photo(*id).cloned()
+                {
+                    super::grid::show_tiny_first(app, ui.ctx(), &photo);
                 }
                 if local.intersects(vp) {
                     super::grid::note_cell(app, *id);
@@ -7764,7 +7770,7 @@ fn filmstrip_strip(app: &mut LccApp, ui: &mut egui::Ui, r: Rect) {
                     register(ui.ctx(), format!("filmmarks:{}", id.0), bar);
                     super::grid::paint_badges(p, &t, bar, ph, false, app.session.catalog.is_vignetting_reference(ph.id), ph.meta.gps.is_some());
                 }
-                let thumb = app.renderer.thumb(*id);
+                let thumb = app.renderer.thumb_or_tiny(*id);
                 // the picture: a click outside it (on the frame) selects this photo alone
                 let mut picture = img_area;
                 if thumb.is_none() {

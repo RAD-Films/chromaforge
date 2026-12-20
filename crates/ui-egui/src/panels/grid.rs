@@ -1437,6 +1437,9 @@ pub(crate) fn note_cell(app: &mut LccApp, id: PhotoId) {
 /// render ("lowest and fastest resolution first, then the next cheap one, then anything bigger").
 pub const STAND_IN_ON_SCREEN: u32 = 97;
 
+/// A filmstrip cell in view: before the loupe's look-ahead (98) and its stand-ins (99), after the loupe's own picture (110, 111).
+pub const FILM_ON_SCREEN: u32 = 100;
+
 /// The priority of a cell's stand-in when the cell asks at `priority` (10: on screen).
 pub(crate) fn stand_in_priority(priority: u32) -> u32 {
     if (10..STAND_IN_ON_SCREEN).contains(&priority) { STAND_IN_ON_SCREEN } else { priority.saturating_add(1) }

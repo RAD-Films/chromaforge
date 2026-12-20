@@ -316,6 +316,8 @@ mod tests_export_custom_metadata;
 #[cfg(test)]
 mod tests_export_preview;
 #[cfg(test)]
+mod tests_film_no_dots;
+#[cfg(test)]
 mod tests_film_strip;
 #[cfg(test)]
 mod tests_filmstrip;
