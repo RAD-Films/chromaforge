@@ -1476,9 +1476,10 @@ impl Renderer {
             return;
         }
         let key = job.key;
-        // the loupe's picture is cached (a built preview, the render of an earlier visit): reading it is
-        // quick, and it does not wait behind raw decodes that hold every ordinary worker for seconds
-        let cached = slot == Slot::Main && job.cached_view_ready();
+        // the loupe's picture is cached (a built preview, the render of an earlier visit), or a filmstrip
+        // cell's thumbnail is stored (at its size or a larger one): reading it is quick, and it does not wait
+        // behind raw decodes that hold every ordinary worker for seconds
+        let cached = (slot == Slot::Main && job.cached_view_ready()) || (matches!(slot, Slot::Thumb(_)) && job.stored_thumb_ready());
         let background = matches!(slot, Slot::Thumb(_) | Slot::ThumbQuick(_) | Slot::Prefetch(_));
         let display = self.display.clone();
         let headroom = self.hdr_headroom;
@@ -1852,6 +1853,41 @@ impl Renderer {
 
     pub fn is_pending(&self, slot: Slot) -> bool {
         self.pending.contains_key(&slot)
+    }
+
+    /// Tests: every ordinary worker busy (as raw decodes keep them) until `release` is set: `n` jobs of slots no one asks
+    /// for, each holding a worker.
+    #[cfg(test)]
+    pub(crate) fn hold_ordinary_workers(&mut self, n: usize, release: Arc<std::sync::atomic::AtomicBool>) {
+        for i in 0..n {
+            let release = release.clone();
+            let photo = PhotoId(u64::MAX - i as u64);
+            let run: lcc_preview::pool::Job<Finished> = Box::new(move || {
+                while !release.load(std::sync::atomic::Ordering::Relaxed) {
+                    std::thread::sleep(std::time::Duration::from_millis(2));
+                }
+                Finished {
+                    result: RenderResult {
+                        request_id: 0,
+                        source_key: None,
+                        photo,
+                        level: lcc_engine::media::SourceLevel::Thumb,
+                        key: 0,
+                        rendered: Err("held".into()),
+                        gpu_fallback: None,
+                        loaded: None,
+                        quick: None,
+                        display: None,
+                        hdr_texels: None,
+                        frame: None,
+                        placement: None,
+                    },
+                    color: None,
+                    texels: None,
+                }
+            });
+            self.pool.submit(Slot::Prefetch(250_u8.saturating_sub(i as u8)), u64::MAX - i as u64, 255, run);
+        }
     }
 
     /// The app is closing: drop the jobs that have not started and wait up to `timeout` for the

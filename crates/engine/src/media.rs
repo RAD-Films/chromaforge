@@ -1685,6 +1685,19 @@ impl RenderJob {
         dims.is_some_and(|(iw, ih)| cached_fits(iw, ih, w, h))
     }
 
+    /// Whether this thumbnail job finds its picture stored, at its own size or at a larger size it is fitted down
+    /// from ([`KeptThumb`]'s `serve_larger`), in memory or on the disk cache (only the file's header is read). It then
+    /// runs without a render, and the frontend gives it a worker of the fast lane, so a filmstrip cell never waits
+    /// behind raw decodes that hold every other worker.
+    pub fn stored_thumb_ready(&self) -> bool {
+        let Some((cache, key)) = self.cache.as_ref() else { return false };
+        if cache.generation() != self.cache_generation {
+            return false;
+        }
+        let stored = |k: Hash128| cache.get_in_memory(k).is_some() || cache.disk().is_some_and(|d| d.dims(k).is_some());
+        stored(*key) || self.kept.as_ref().filter(|k| k.serve_larger).is_some_and(|k| k.larger_keys().any(stored))
+    }
+
     /// See [`Self::drawn_view_cache`].
     pub fn with_drawn_view_cache(mut self) -> Self {
         self.drawn_view_cache = true;
@@ -4765,6 +4778,26 @@ mod tests {
         assert!(r.loaded.is_none(), "nothing is rendered for the smaller cell");
         let img = r.rendered.unwrap().image;
         assert_eq!(img.width.max(img.height), 256, "fitted down to the cell's size");
+    }
+
+    /// A filmstrip cell whose picture is stored (at its size, or at a larger one it is fitted down from) says so, so the
+    /// frontend gives it a worker of the fast lane; a size larger than the stored one renders.
+    #[test]
+    fn a_thumbnail_with_a_larger_one_stored_says_it_is_ready() {
+        let mut s = crate::Session::with_demo();
+        s.media.phone_thumbs = false;
+        let id = s.active().unwrap();
+        assert!(!s.thumb_job(id, 256).unwrap().stored_thumb_ready(), "nothing stored yet");
+        let job = s.thumb_job(id, 512).unwrap();
+        let (cache, key) = job.cache.clone().expect("a thumbnail job keeps its picture");
+        let _ = job.run();
+        let t0 = std::time::Instant::now();
+        while cache.get_in_memory(key).is_none() && t0.elapsed() < std::time::Duration::from_secs(10) {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert!(s.thumb_job(id, 256).unwrap().stored_thumb_ready(), "the 512 px thumbnail serves the 256 px cell");
+        assert!(s.thumb_job(id, 512).unwrap().stored_thumb_ready(), "the stored size itself");
+        // (512 is the largest of THUMB_SIZES: no larger size to ask for)
     }
 
     /// A photo edited since its last view (an Auto Sync edit, its thumbnail built with the edit)

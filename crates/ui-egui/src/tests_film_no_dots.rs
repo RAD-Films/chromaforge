@@ -113,3 +113,33 @@ fn compact_strip_cells_in_view_ask_for_their_thumbnails_before_the_look_ahead() 
 fn classic_strip_cells_in_view_ask_for_their_thumbnails_before_the_look_ahead() {
     cells_in_view_ask_first(false);
 }
+
+/// Every ordinary worker busy (raw decodes for the loupe's look-ahead hold them for seconds): a cell whose thumbnail
+/// is stored still gets it, from a worker of the fast lane.
+fn a_stored_strip_thumbnail_runs_while_every_worker_decodes_in(compact: bool) {
+    let mut h = strip(compact);
+    h.app.renderer = crate::render::Renderer::with_worker_threads(2);
+    h.settle(T);
+    let release = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    h.app.renderer.hold_ordinary_workers(2, release.clone());
+    std::thread::sleep(Duration::from_millis(100));
+    forget_and_step(&mut h);
+    let view = strip_rect(&h);
+    let inside: Vec<_> = cells(&h).into_iter().filter(|(_, r)| view.contains_rect(*r)).map(|(id, _)| id).collect();
+    assert!(inside.len() >= 5, "cells in view: {}", inside.len());
+    let t0 = std::time::Instant::now();
+    let mut back = false;
+    while t0.elapsed() < Duration::from_secs(2) && !back {
+        h.step();
+        std::thread::sleep(Duration::from_millis(5));
+        back = inside.iter().all(|id| h.app.renderer.thumb(*id).is_some() && !h.app.renderer.is_pending(Slot::Thumb(*id)));
+    }
+    let missing: Vec<_> = inside.iter().filter(|id| h.app.renderer.thumb(**id).is_none() || h.app.renderer.is_pending(Slot::Thumb(**id))).collect();
+    release.store(true, std::sync::atomic::Ordering::Relaxed);
+    assert!(back, "stored thumbnails arrive while the ordinary workers are held; still waiting: {missing:?}");
+}
+
+#[test]
+fn a_stored_strip_thumbnail_runs_while_every_worker_decodes() {
+    a_stored_strip_thumbnail_runs_while_every_worker_decodes_in(true);
+}
