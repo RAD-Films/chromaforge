@@ -42,11 +42,7 @@ fn strip(compact: bool) -> Headless {
 
 /// The photos whose strip cell was drawn in the last frame: (id, rect).
 fn cells(h: &Headless) -> Vec<(PhotoId, egui::Rect)> {
-    h.app
-        .widgets
-        .iter()
-        .filter_map(|(w, r)| w.strip_prefix("film:").and_then(|n| n.parse::<u64>().ok()).map(|n| (PhotoId(n), *r)))
-        .collect()
+    h.app.widgets.iter().filter_map(|(w, r)| w.strip_prefix("film:").and_then(|n| n.parse::<u64>().ok()).map(|n| (PhotoId(n), *r))).collect()
 }
 
 fn strip_rect(h: &Headless) -> egui::Rect {
@@ -88,10 +84,7 @@ fn classic_strip_draws_the_tiny_copy_of_a_cell_with_no_thumbnail() {
 
 /// The priority a cell's thumbnail request went in at (its stand-in's is one above).
 fn asked_at(h: &Headless, id: PhotoId) -> Option<u32> {
-    h.app
-        .renderer
-        .pending_priority(Slot::Thumb(id))
-        .or_else(|| h.app.renderer.pending_priority(Slot::ThumbQuick(id)).map(|p| p.saturating_sub(1)))
+    h.app.renderer.pending_priority(Slot::Thumb(id)).or_else(|| h.app.renderer.pending_priority(Slot::ThumbQuick(id)).map(|p| p.saturating_sub(1)))
 }
 
 fn cells_in_view_ask_first(compact: bool) {
